@@ -194,6 +194,8 @@ fmt::fmt 12.2.1
   [prebuilt library](#prebuilt-libraries).
 - `fetched by <dependency>, not in deps.lock` is a library that a dependency downloads by
   itself. Its version isn't locked. To lock it, import it before that dependency.
+  If an installed library uses that dependency, add the import to the library's `DEPS` too:
+  otherwise it isn't installed.
 - What was already drawn says `(above)`. Tests appear only with `--who`, or when you name
   one.
 

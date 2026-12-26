@@ -76,7 +76,7 @@ endfunction()
 set(fetch_base "FetchContent_Declare(base # a comment
   GIT_REPOSITORY \"${url}/base\"
   GIT_TAG \${BASE_VERSION})")
-lib(base 1.0 11 "" "")
+lib(base 1.0 11 "file(WRITE \"\${CMAKE_CURRENT_BINARY_DIR}/base_made.h\" \"\")" "")
 lib(base 2.0 12 "" "")
 # Fetches its own, and uses its sources.
 lib(fetcher 1.0 "base()" "set(BASE_VERSION v2.0)
@@ -84,6 +84,9 @@ ${fetch_base}
 FetchContent_MakeAvailable(base)
 if(NOT EXISTS \"\${base_SOURCE_DIR}/include/base.hpp\")
   message(FATAL_ERROR \"no sources of base\")
+endif()
+if(NEEDS_MADE AND NOT EXISTS \"\${base_BINARY_DIR}/base_made.h\")
+  message(FATAL_ERROR \"no build dir of base\")
 endif()" "target_link_libraries(fetcher PUBLIC base::base)")
 file(WRITE "${WORK}/fetcher/fetcher.cpp" "#include \"base.hpp\"\nint fetcher() { return base(); }\n")
 commit(fetcher v1.1)
@@ -179,6 +182,24 @@ tree("taker::taker v1.0\n`- base::base v1.0  maybe: v2.0 is asked for\n" taker)
 px(1 "no target or dependency nope. There are: app, base::base," tree nope)
 # Said once, then a line.
 px(0 "px warning: maybe: fetcher::fetcher asks for base::base v2.0, v1.0 is used .in full" config)
+# In the other order, with what base makes in its build dir: the later one still
+# gets base's dirs.
+deps(base@v1.0 oldest@v1.0 fetcher@v1.1 taker@v1.0 easy@v1.0)
+file(READ "${src}/cmake/deps.cmake" text)
+foreach(order 1 2)
+  file(WRITE "${src}/cmake/deps.cmake" "set(NEEDS_MADE ON)\n${text}")
+  execute_process(COMMAND ${CMAKE_COMMAND} -E rm -rf "${src}/.build")
+  px(11 "" run app)
+  deps(base@v1.0 fetcher@v1.1 oldest@v1.0 taker@v1.0 easy@v1.0)
+  file(READ "${src}/cmake/deps.cmake" text)
+endforeach()
+# One name, two libraries: the first dep only names it, the second fetches it.
+file(APPEND "${src}/cmake/deps.cmake" "px_import_dependency(namesake::namesake REPOSITORY \"${url}/namesake\" TAG v1.0)\n")
+px(1 "maybe: namesake::namesake fetches another library called base, but gets base::base: .*import that library too, before namesake::namesake" config)
+deps(base@v1.0 packager@v1.0 fetcher@v1.1 taker@v1.0 easy@v1.0 oldest@v1.0)
+px(0 "" config)
+px(11 "" run app)
+px(0 "" tree project::util)
 # What a version gives: nothing more to say.
 px(0 "" update base@v2.0)
 px(12 "" run app)

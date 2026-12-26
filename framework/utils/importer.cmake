@@ -6,7 +6,8 @@
 #   TAG              tag, branch or commit
 #   INCLUDE_DIR      include dir, relative to the repo root; default: the one its
 #                    target declares (needed without a target, or with several)
-#   OPTIONS          KEY=VALUE cache entries for the dep's own CMake
+#   OPTIONS          KEY=VALUE cache entries for the dep's own CMake; CMAKE_*: variables
+#                    of its directory only
 #   DEFINES          macros for px targets using the dep; the dep's own build
 #                    never sees them (ABI switches go in OPTIONS)
 #   PATCH            .patch/.diff files or CMake scripts (PX_DEP_SOURCE_DIR:
@@ -18,7 +19,7 @@
 #   PACKAGE          find_package name, when it isn't <ns>
 #   INSTALL_HEADERS  px installs the INCLUDE_DIR headers instead of the dep's own
 #                    install rules; automatic for header-only targets linking
-#                    nothing. With dirs or files in it, only those (Eigen,
+#                    nothing but the system's libraries. With dirs or files in it, only those (Eigen,
 #                    whose INCLUDE_DIR is its whole repo)
 #   DUPLICATE_OK     a copy in each shared lib linking it is fine (no state to
 #                    share): no end-of-configure warning about it
@@ -215,6 +216,9 @@ function(px_import_dependency qualified)
     set_property(GLOBAL APPEND PROPERTY __px_dep_ids ${fetch_id})
   endif()
   __px_build_dep(${qualified} ${fetch_id} "${src}" "${build_type}" ${ARG_OPTIONS})
+  if(NOT configured)
+    __px_shared_sources(${fetch_id} "${src}")
+  endif()
   if(NOT configured AND ARG_OPTIONS AND EXISTS "${src}/CMakeLists.txt")
     __px_check_options(${qualified} ${fetch_id} "${src}" "${ARG_TAG}" ${ARG_OPTIONS})
   endif()
@@ -826,7 +830,7 @@ endfunction()
 
 
 # CACHE FORCE: the only way to override the dep's own cache entries before its
-# add_subdirectory (CMAKE_ARGS doesn't apply there).
+# add_subdirectory (CMAKE_ARGS doesn't apply there). Not CMAKE_* (__px_build_dep).
 function(__px_set_options)
   foreach(opt IN LISTS ARGN)
     if(NOT opt MATCHES "^([^=]+)=(.*)$")
@@ -1173,7 +1177,7 @@ function(__px_build_dep qualified fetch_id src build_type)
   __px_log_level_restore()
   __px_quiet_dep("${${fetch_id}_SOURCE_DIR}")
 
-  __px_guard_cache(${qualified})
+  __px_guard_cache(${qualified} ${ARGN})
   __px_guard_launchers(${qualified})
   set(${fetch_id}_BINARY_DIR "${${fetch_id}_BINARY_DIR}" PARENT_SCOPE)
 endfunction()
@@ -1296,6 +1300,11 @@ function(__px_guard_cache qualified)
       # No warning: they change nothing it builds.
       unset(${var} CACHE)
     endif()
+  endforeach()
+  # Its own default for one that OPTIONS gives it: it has that value.
+  foreach(option IN LISTS ARGN)
+    string(REGEX REPLACE "=.*" "" option "${option}")
+    list(REMOVE_ITEM touched "${option}")
   endforeach()
   if(touched)
     list(JOIN touched ", " touched)
@@ -1475,13 +1484,13 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
     endif()
     get_target_property(type ${aliased} TYPE)
     get_target_property(links ${aliased} INTERFACE_LINK_LIBRARIES)
-    __px_system_links(system ${aliased} "${src}" "${bin}" "${links}")
+    __px_system_links(system ${aliased} "${src}" "${bin}" "${headers}" "${links}")
     if(type STREQUAL "INTERFACE_LIBRARY" AND system AND NOT nested)
       set(install_headers ON)
       set_target_properties(${wrapper} PROPERTIES __px_dep_headers_auto ON)
       foreach(prop INTERFACE_COMPILE_DEFINITIONS INTERFACE_COMPILE_OPTIONS INTERFACE_COMPILE_FEATURES INTERFACE_LINK_LIBRARIES INTERFACE_LINK_OPTIONS)
         get_target_property(value ${aliased} ${prop})
-        if(value)
+        if(value AND NOT (prop STREQUAL "INTERFACE_LINK_OPTIONS" AND value MATCHES "BUILD_INTERFACE"))
           set_property(TARGET ${wrapper} APPEND PROPERTY ${prop} "$<INSTALL_INTERFACE:${value}>")
         endif()
       endforeach()
@@ -1531,9 +1540,9 @@ endfunction()
 
 # Whether links, target's INTERFACE_LINK_LIBRARIES, are libraries of the system by
 # name only, or none: no target, no path. $<...> around them is fine. With some,
-# also that px's install of its headers is all of it: no sources, no
-# header made in its build dir.
-function(__px_system_links out target src bin links)
+# also that px's install of `headers`, its include dir, is all of it: no other one,
+# no sources, no header made in its build dir, nothing for the build tree only.
+function(__px_system_links out target src bin headers links)
   set(${out} OFF PARENT_SCOPE)
   if(links)
     if(links MATCHES "::|/|\\\\|TARGET_|@")
@@ -1559,9 +1568,21 @@ function(__px_system_links out target src bin links)
     get_target_property(link_dirs ${target} INTERFACE_LINK_DIRECTORIES)
     get_target_property(dirs ${target} INTERFACE_INCLUDE_DIRECTORIES)
     string(FIND "${dirs}" "${bin}" made)
-    if(sources OR link_dirs OR (bin AND NOT made EQUAL -1))
+    get_target_property(options ${target} INTERFACE_LINK_OPTIONS)
+    if(sources OR link_dirs OR (bin AND NOT made EQUAL -1) OR "${links};${options}" MATCHES "BUILD_INTERFACE")
       return()
     endif()
+    string(REGEX REPLACE "[$]<[A-Z_]+:|>" ";" dirs "${dirs}")
+    foreach(dir IN LISTS dirs)
+      if(IS_ABSOLUTE "${dir}" AND IS_DIRECTORY "${dir}")
+        file(REAL_PATH "${dir}" dir)
+        file(REAL_PATH "${src}" root)
+        cmake_path(IS_PREFIX root "${dir}" NORMALIZE inside)
+        if(inside AND NOT dir STREQUAL headers)
+          return()
+        endif()
+      endif()
+    endforeach()
   endif()
   set(${out} ON PARENT_SCOPE)
 endfunction()
@@ -1650,8 +1671,6 @@ function(__px_probe_system last)
 endfunction()
 
 
-# A component is named as its target (Qt6::Widgets), tried when the target
-# isn't there without.
 # Who defines each imported target of a directory: CMAKE_FIND_PACKAGE_NAME, which
 # CMake sets while a find_package runs, watched. What is new since its last
 # change is of the package it named, also in one that finds another, or itself.
@@ -1677,6 +1696,28 @@ function(__px_probe_watch variable access value)
 endfunction()
 
 
+# The libraries a package's files make with their name as text: IMPORTED_TARGETS
+# has no aliases, nor those that aren't imported.
+function(__px_probe_written out package)
+  set(names "")
+  if(${package}_DIR)
+    file(GLOB files "${${package}_DIR}/*.cmake")
+    foreach(file IN LISTS files)
+      file(READ "${file}" text)
+      string(REPLACE ";" " " text "${text}")
+      string(REGEX MATCHALL "(^|\n)[ \t]*[Aa][Dd][Dd]_[Ll][Ii][Bb][Rr][Aa][Rr][Yy][ \t]*\\([ \t\r\n]*\"?[A-Za-z0-9_.+:-]+[ \t\r\n\"]" calls "${text}")
+      foreach(call IN LISTS calls)
+        string(REGEX MATCH "([A-Za-z0-9_.+:-]+)[ \t\r\n\"]$" call "${call}")
+        list(APPEND names "${CMAKE_MATCH_1}")
+      endforeach()
+    endforeach()
+  endif()
+  set(${out} "${names}" PARENT_SCOPE)
+endfunction()
+
+
+# A component is named as its target (Qt6::Widgets), tried when the target
+# isn't there without.
 function(__px_probe_package index spec)
   string(REGEX MATCH "^([^:@]+)(::([^@]+))?(@(.+))?$" match "${spec}")
   set(package "${CMAKE_MATCH_1}")
@@ -1696,10 +1737,16 @@ function(__px_probe_package index spec)
   set(found "${${package}_FOUND}")
   # Found so, without components.
   get_property(targets DIRECTORY PROPERTY IMPORTED_TARGETS)
-  foreach(name IN LISTS targets)
-    string(APPEND lines "plain ${name}\n")
+  set(wanted "$ENV{__PX_PROBE_TARGET}")
+  __px_probe_written(others ${package})
+  foreach(name IN LISTS targets others wanted)
+    if(TARGET "${name}")
+      string(APPEND lines "plain ${name}\n")
+    endif()
   endforeach()
-  if(target AND NOT "${package}::${target}" IN_LIST targets)
+  if(target AND TARGET ${package}::${target})
+    string(APPEND lines "plain ${package}::${target}\n")
+  elseif(target)
     find_package(${package} ${min} QUIET COMPONENTS ${target})
     if(${package}_FOUND AND TARGET ${package}::${target})
       set(found ON)
@@ -1727,26 +1774,20 @@ function(__px_probe_package index spec)
   get_property(targets DIRECTORY PROPERTY IMPORTED_TARGETS)
   __px_probe_watch("" MODIFIED_ACCESS "")
   get_property(used GLOBAL PROPERTY __px_probe_used)
-  # Those CMake doesn't list, aliases and not imported ones: by its files, and
-  # the one asked for.
-  set(others "")
-  if(${package}_DIR)
-    file(GLOB files "${${package}_DIR}/*.cmake")
-    foreach(file IN LISTS files)
-      file(STRINGS "${file}" added REGEX "^[ \t]*add_library[ \t]*\\([ \t]*\"?[^ \t\"$]+")
-      foreach(line IN LISTS added)
-        string(REGEX REPLACE "^[^(]*\\([ \t]*\"?([^ \t\"]+).*$" "\\1" line "${line}")
-        list(APPEND others "${line}")
-      endforeach()
-    endforeach()
-  endif()
-  set(wanted "$ENV{__PX_PROBE_TARGET}")
+  __px_probe_written(others ${package})
   foreach(name IN LISTS others wanted)
     if(NOT TARGET "${name}" OR name IN_LIST targets)
       continue()
     endif()
     get_target_property(real ${name} ALIASED_TARGET)
     get_target_property(imported ${name} IMPORTED)
+    if(NOT real AND NOT imported AND NOT name IN_LIST others)
+      # The project's own, or a dep's: not made here.
+      get_target_property(made ${name} SOURCE_DIR)
+      if(NOT made STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+        continue()
+      endif()
+    endif()
     if(real AND real IN_LIST used)
       list(APPEND used ${name})
     elseif(NOT real AND imported AND NOT name STREQUAL wanted)
@@ -1766,7 +1807,7 @@ function(__px_probe_package index spec)
     get_target_property(type ${name} TYPE)
     if(NOT type STREQUAL "EXECUTABLE")
       string(APPEND lines "target ${name}\n")
-      # Nothing in it here (OpenSSL::applink off Windows): not offered.
+      # Nothing in it here (OpenSSL::applink off Windows): listed last.
       set(holds OFF)
       foreach(prop LINK_LIBRARIES INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS COMPILE_FEATURES
           LINK_OPTIONS LINK_DIRECTORIES SOURCES PRECOMPILE_HEADERS HEADER_SETS)

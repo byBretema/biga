@@ -527,6 +527,8 @@ class Tree:
     def find(self, name):
         """The nodes of that name, as given on the command line: util, fmt::fmt, fmt."""
         exact = [n for n, (short, _, _) in self.nodes.items() if name in (n, short)]
+        # project::util, as in DEPS.
+        exact = exact or [n for n, (short, _, _) in self.nodes.items() if self.own(n) and name.endswith(f"::{short}")]
         return exact or [n for n, (short, _, _) in self.nodes.items() if name.lower() in short.lower().split("::")]
 
     def draw(self, node, users=False, seen=None, line="", bars=""):
@@ -872,9 +874,9 @@ def tag_version(tag, repo):
     """The release a tag names, as numbers: v1.2.3, 1.2, release-1.2.3,
     <repo>-1_2_3, 2025-08-12. None for others: a pre-release (-rc1, beta), a
     variant (-docking), nightly, one number alone (v3: some repos move it)."""
-    prefix = "|".join(["v", "release", "version", "ver", "rel", "r", re.escape(repo.lower())])
+    prefix = "|".join(["v", "release", "version", "ver", "rel", "r"])
     # foo2-1.2 isn't foo's 2.1.2.
-    m = re.fullmatch(rf"(?:(?:{prefix})(?:[-_./]|(?!\d+-)))??v?(\d+(?:[._-]\d+)+)", tag.lower())
+    m = re.fullmatch(rf"(?:(?:{prefix})[-_./]?|{re.escape(repo.lower())}(?:[-_./]|(?!\d+-)))??v?(\d+(?:[._-]\d+)+)", tag.lower())
     if not m:
         return None
     return tuple(int(n) for n in re.findall(r"\d+", m[1]))
@@ -1738,6 +1740,8 @@ def choose_target(found, aliases, repo, asked, how="--target with one of", by_na
         if len(found) == 1:
             return found[0]
         question = f"{repo} has several libraries"
+    if not found:
+        die(f"{question}: px add --system {repo} --all lists what it has")
     if not terminal():
         die(f"{question}: {how}\n" + "\n".join(f"  {t}" for t in found))
     more = " (--all lists the rest)" if "--all" in how else ""
@@ -1812,10 +1816,12 @@ def system_block(spec, info, known, asked, every):
     targets = info.get("target", [])
     pieces = {t for t in targets if GENERATED.match(t)}
     aside = pieces | set(info.get("empty", []))
-    likely = [t for t in targets if t not in aside] or targets
+    # Boost's Boost::thread, of its package boost_thread, is its own.
+    used = {t for t in info.get("used", []) if t.split("::")[0] != package}
+    mine = [t for t in targets if t not in used | pieces]
+    likely = [t for t in mine if t not in aside] or mine or [t for t in targets if t not in aside] or targets
     own = [t for t in likely if package.lower() in t.lower().split("::")]
-    used = set(info.get("used", []))
-    named_ = own + [t for t in likely if t not in used and t not in own] or likely
+    named_ = own + [t for t in likely if t not in own]
     same = {t.lower().split("::")[-1] for t in named_ if "::" in t}
     last = [t for t in named_ if "::" not in t and t.lower() in same]
     named_ = [t for t in named_ if t not in last]
@@ -1843,18 +1849,27 @@ def system_block(spec, info, known, asked, every):
     if "part" in info:
         last = []
     rest = [t for t in dict.fromkeys([*within, *targets]) if t not in named_ + last]
-    how = "name one, px add --system <library>" + (", or see them all with --all" if rest and not every else "")
+    offered = named_ + last + (rest if every else [])
+    how = "name one, px add --system " + ("<library>" if all(t.split("::")[0] == package for t in offered) else
+                                          f"{package} --target <library>") + (", or see them all with --all" if rest and not every else "")
     if every:
         named_, last, rest = named_ + last + sorted(rest, key=lambda t: (t in used, t in aside, t)), [], []
     if target:
         name = f"{package}::{target}"
-        if name not in named_ + last + rest:
+        spelt = [t for t in named_ + last + rest if "::" in t and t not in used and t.split("::")[-1] == target]
+        if name not in named_ + last + rest and len(spelt) == 1:
+            name = spelt[0]
+        elif name not in named_ + last + rest:
             # Not one of a package it uses, of that name: asked for as this one's.
             name = choose_target([t for t in named_ + last if t not in used], [t for t in rest if t not in used], package, target, how)
     elif every and not asked:
         if not terminal():
             die(f"{package} defines these: {how}\n" + "\n".join(f"  {t}" for t in named_))
         name = named_[select(f"All that {package} defines. Which one?", named_)]
+    elif not mine and not asked and "part" not in info:
+        if not terminal():
+            die(f"{package} has no library of its own, these are of the packages it uses: {how}\n" + "\n".join(f"  {t}" for t in named_))
+        name = named_[select(f"{package} has no library of its own, these are of the packages it uses. Which one?", named_)]
     else:
         name = choose_target(named_ + last if asked or len(named_) > 1 else named_, rest, package, asked, how, by_name)
     words = [name]
@@ -1867,10 +1882,13 @@ def system_block(spec, info, known, asked, every):
         component = name.split("::")[1] if name in info.get("part", []) else within.get(name, name.split("::")[1])
         words += ["COMPONENTS", component]
     # Taken without a question: what else there was.
-    others = [] if target or asked or every or "part" in info else [
-        t for t in targets if t != name and t not in used | pieces]
-    if not others and "part" not in info and not (target or asked or every):
-        others = [f"{t} (of a package it uses)" for t in targets if t in used and t != name][:6]
+    others = []
+    if mine and not (target or asked or every or "part" in info) and (
+            len(named_) == 1 or by_name and name.lower().replace("-", "_") == f"{package}::{package}".lower().replace("-", "_")):
+        others = [t for t in mine if t != name]
+        if not others:
+            others = [f"{t} (of a package it uses)" for t in targets if t in used]
+            others = others[:6] + (["..."] if len(others) > 6 else [])
     return name, component, f"px_find_dependency({' '.join(words)})\n", others
 
 

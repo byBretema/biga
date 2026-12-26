@@ -12,19 +12,33 @@ Added:
   `px tree <target>` shows a part of it, and `px tree --who <dependency>` who uses it.
 - Configure warns when a dependency asks for another version of one that the
   project imports: a newer one, or of another major.
+- Configure and `px add --system` say when an installed package is there for
+  other build types only (Conan's, installed for Release and used in Debug),
+  which until now was just a missing header or symbol in the build.
 
 Changed:
 - A dependency that downloads, with `FetchContent` or CPM, a library the project
   imports before it gets that import, instead of failing with `cannot create target`.
   `-D PX_DEPS_ONE_COPY=OFF` turns it off. Imported after it, configure says to
   move the import up.
+- `px add --system OpenSSL` with Conan's packages asks which one, `OpenSSL::SSL`
+  and `OpenSSL::Crypto` first, instead of adding `openssl::openssl`, which only
+  Conan has.
+- `px add --system --all` and `--target` reach every library the package
+  defines, also those of the packages it uses. When px takes one without
+  asking, it names the others.
+- The Conan 2 steps in `docs/dependencies.md` are complete: the `conanfile.txt`,
+  one install per build type, the generator (it failed with Visual Studio's
+  compiler), and Conan's own presets, which stopped every
+  preset from loading once `.build` was deleted.
 
 Fixed:
 - `px add` of a library that stops because it needs a newer C++ standard than the
   compiler's default (abseil with Visual Studio) tries with the project's, and
   adds `OPTIONS CMAKE_CXX_STANDARD=<n>` if it works.
 - `OPTIONS` named `CMAKE_*` reached the dependencies after that one and the
-  project's own targets, and stayed when removed.
+  project's own targets, and stayed when removed. A build directory made before
+  keeps them: `px config --fresh`, once.
 - A header-only dependency that links the system's libraries by name (CLI11 on
   Windows: `shell32`) couldn't be in an installed library.
 - `px add <repo> --keep` could name a program of the dependency instead of its
@@ -40,27 +54,6 @@ Fixed:
   while copying the same DLL (ASan's, a prebuilt library's) into `bin/`.
 - A nested px project importing another version of a dependency was ignored
   without a word: its warning was hidden with the rest of its messages.
-
-## 0.13.8
-
-Added:
-- Configure and `px add --system` say when an installed package is there for
-  other build types only (Conan's, installed for Release and used in Debug),
-  which until now was just a missing header or symbol in the build.
-
-Changed:
-- `px add --system OpenSSL` with Conan's packages asks which one, `OpenSSL::SSL`
-  and `OpenSSL::Crypto` first, instead of adding `openssl::openssl`, which only
-  Conan has.
-- `px add --system --all` and `--target` reach every library the package
-  defines, also those of the packages it uses. When px takes one without
-  asking, it names the others.
-- The Conan 2 steps in `docs/dependencies.md` are complete: the `conanfile.txt`,
-  one install per build type, the generator (it failed with Visual Studio's
-  compiler), and Conan's own presets, which stopped every
-  preset from loading once `.build` was deleted.
-
-Fixed:
 - `px add` and `px update` missed the releases tagged `<repo>-<version>` when
   the repository's name has a hyphen (yaml-cpp: 0.8.0 instead of 0.9.0).
 - `px add --target` didn't know an alias written with variables
