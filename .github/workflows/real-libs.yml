@@ -11,6 +11,9 @@ on:
         required: false
         default: ""
 
+permissions:
+  contents: read
+
 jobs:
   real:
     name: ${{ matrix.os }}
@@ -32,7 +35,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build libssl-dev libboost-filesystem-dev libglfw3-dev qt6-base-dev
+          sudo apt-get install -y --no-install-recommends ninja-build zlib1g-dev libssl-dev libboost-filesystem-dev libglfw3-dev qt6-base-dev
       - name: Install tools (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -62,6 +65,8 @@ jobs:
           NAMES: ${{ inputs.names }}
         run: |
           read -ra names <<< "$NAMES"
+          # All are installed on Linux: one not found is px's fault.
+          [ "$RUNNER_OS" = Linux ] && names+=(--no-skip)
           python tests/real_libs.py "${names[@]}"
 
       - name: Logs

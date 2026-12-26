@@ -20,6 +20,17 @@ Changed:
   move the import up.
 
 Fixed:
+- `px add` of a library that stops because it needs a newer C++ standard than the
+  compiler's default (abseil with Visual Studio) tries with the project's, and
+  adds `OPTIONS CMAKE_CXX_STANDARD=<n>` if it works.
+- `OPTIONS` named `CMAKE_*` reached the dependencies after that one and the
+  project's own targets, and stayed when removed.
+- A header-only dependency that links the system's libraries by name (CLI11 on
+  Windows: `shell32`) couldn't be in an installed library.
+- `px add <repo> --keep` could name a program of the dependency instead of its
+  library (curl's). Importing a program now warns.
+- `px add --system` leaves out of its question the libraries of the packages a
+  package uses: `Qt6Widgets` lists its own, not Qt's internal ones.
 - A nested px project importing another version of a dependency was ignored
   without a word: its warning was hidden with the rest of its messages.
 
@@ -31,9 +42,12 @@ Added:
   which until now was just a missing header or symbol in the build.
 
 Changed:
-- `px add --system OpenSSL` with Conan's packages asks for one of `OpenSSL::SSL`
-  and `OpenSSL::Crypto`, as with the system's, instead of adding
-  `openssl::openssl`, which only Conan has. By name, `OpenSSL::openssl`, it is still added.
+- `px add --system OpenSSL` with Conan's packages asks which one, `OpenSSL::SSL`
+  and `OpenSSL::Crypto` first, instead of adding `openssl::openssl`, which only
+  Conan has.
+- `px add --system --all` and `--target` reach every library the package
+  defines, also those of the packages it uses. When px takes one without
+  asking, it names the others.
 - The Conan 2 steps in `docs/dependencies.md` are complete: the `conanfile.txt`,
   one install per build type, the generator (it failed with Visual Studio's
   compiler), and Conan's own presets, which stopped every

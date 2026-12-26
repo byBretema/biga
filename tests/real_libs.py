@@ -27,7 +27,7 @@ PX = BIN / ("px.exe" if os.name == "nt" else "px")  # this checkout's, not the i
 
 # name: (what px add takes, target in DEPS, include, an int expression that is 0,
 #        the OPTIONS it doesn't configure without: px link finds the install ones).
-# --system ones are skipped when they aren't installed.
+# Those that aren't installed, or need a package that isn't, are skipped (--no-skip: fail).
 LIBS = {
     "fmt": ("fmtlib/fmt", "fmt::fmt", "fmt/format.h", 'fmt::format("{}", 42) != "42"', ""),
     "spdlog": ("gabime/spdlog", "spdlog::spdlog", "spdlog/spdlog.h", "SPDLOG_VER_MAJOR < 1", ""),
@@ -102,12 +102,15 @@ def check(name, jobs):
     px("new", "--lib", "wrap", cwd=own)
     deps = own / "cmake/deps.cmake"
     failed = px("add", *source.split(), *([] if system or name == "stb" else ["--target", target]),
-                *(["--keep"] if options else []), cwd=own, may_fail=system)
+                *(["--keep"] if options else []), cwd=own, may_fail=True)
     if failed:
         text = log.read_text(encoding="utf-8", errors="replace")
-        if "CMake finds no package" not in text:
-            raise Failed("\n".join(["px add --system failed", *text.splitlines()[-25:]]))
-        return "skipped, not installed"
+        needs = re.search(r"packages it needs aren't installed: (.*?)\. Install", text)
+        if "CMake finds no package" in text:
+            return "skipped, not installed"
+        if needs:
+            return f"skipped, it needs {needs[1]}"
+        raise Failed("\n".join(["px add failed", *text.splitlines()[-25:]]))
     if options:
         text = deps.read_text(encoding="utf-8")
         text, kept = re.subn(r"# OPTIONS( +)<NAME>=<value>", lambda m: f"OPTIONS{m[1]}{options}", text)
@@ -154,6 +157,7 @@ def main():
     parser = argparse.ArgumentParser(description="Real libraries through px: add, install, use from plain CMake.")
     parser.add_argument("names", nargs="*", metavar="<name>[@<version>]", help=f"default all: {', '.join(LIBS)}")
     parser.add_argument("-j", type=int, default=2, help="libraries at once (default 2)")
+    parser.add_argument("--no-skip", action="store_true", help="one that isn't installed fails, where all should be")
     args = parser.parse_args()
     unknown = [n for n in args.names if n.partition("@")[0] not in LIBS]
     if unknown:
@@ -164,7 +168,7 @@ def main():
         subprocess.run([str(BIN / "python"), "-m", "pip", "install", "-q", "--disable-pip-version-check",
                         "-e", str(REPO)], check=True)
     jobs = max(1, (os.cpu_count() or 2) // args.j)
-    failed = []
+    failed, skipped = [], []
 
     def one(name):
         start = time.monotonic()
@@ -177,10 +181,14 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(args.j) as pool:
         for future in concurrent.futures.as_completed([pool.submit(one, n) for n in names]):
             name, ok, result, seconds = future.result()
-            print(f"{'ok  ' if ok else 'FAIL'} {name:15} {seconds:4.0f}s  {result}", flush=True)
+            if result.startswith("skipped"):
+                skipped.append(name)
+                ok = not args.no_skip
+            print(f"{'FAIL' if not ok else 'skip' if name in skipped else 'ok  '} {name:15} {seconds:4.0f}s  {result}", flush=True)
             if not ok:
                 failed.append(name)
-    print(f"\n{len(names) - len(failed)} of {len(names)} fine" + (f"; failed: {', '.join(failed)}" if failed else "")
+    fine = len(names) - len({*failed, *skipped})
+    print(f"\n{fine} of {len(names)} fine" + (f"; skipped: {', '.join(skipped)}" if skipped else "") + (f"; failed: {', '.join(failed)}" if failed else "")
           + f". Logs: {OUT}/<name>/log.txt")
     return bool(failed)
 

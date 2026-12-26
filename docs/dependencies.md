@@ -225,7 +225,7 @@ with `-D PX_DEPS_ONE_COPY=OFF`, and keep only one of the two.
 | `GITHUB`, `GITLAB`, `BITBUCKET`, `CODEBERG` | `<org>/<repo>`. |
 | `REPOSITORY` | Any git URL, instead of the above. |
 | `TAG` | A tag, a branch or a commit. |
-| `OPTIONS` | The library's CMake options, as `NAME=value`. px warns about one the library never reads. |
+| `OPTIONS` | The library's CMake options, as `NAME=value`. px warns about one the library never reads. Dependencies use the compiler's default C++ standard, C++14 in Visual Studio: for one that needs a newer one, `CMAKE_CXX_STANDARD=23`. `px add` tries it by itself. |
 | `DEFINES` | Preprocessor definitions for the targets that use it, such as `ASIO_STANDALONE`. |
 | `INCLUDE_DIR` | Its include directory, relative to its root (`include`, or `.`). Usually px finds it. |
 | `PATCH` | Changes to apply after fetching: [Changing a dependency](#changing-a-dependency). |
@@ -421,12 +421,14 @@ it with your preset, so it also sees vcpkg's and Conan's. It must be installed a
 Some packages name their library without `::`, and it works the same: `px add --system
 glfw3` writes `px_find_dependency(glfw PACKAGE glfw3)`, and the target lists `glfw`.
 
-A package with components lists only those. To also see what else it defines, such as
-Qt's private libraries, use `--all`. By its name you can add it directly:
+When px isn't sure which library you want, it asks. The question leaves out what is probably
+not it, such as Qt's private libraries, or those of the packages it uses. `--all` lists
+everything the package defines, and you can add any of it by its name:
 
 ```sh
 px add --system Qt6 --all
 px add --system Qt6::GuiPrivate              # in component Gui, which px writes
+px add --system VulkanHeaders --target Vulkan::Headers   # named unlike its package
 ```
 
 It writes a line like these, which you can also write by hand:
@@ -528,8 +530,8 @@ Then run `px build --preset ana-vcpkg`, and `px_find_dependency()` finds their p
 - `user_presets=` keeps Conan from adding its own presets to `CMakeUserPresets.json`. They
   point at `.build/conan`, so without that directory no preset would load.
 - `px clean` deletes `.build/conan` too: run `conan install` again after it.
-- A project that uses your installed library needs the packages in its headers too, from
-  its own `conan install`.
+- A project that uses your installed library needs, from its own `conan install`, the
+  packages in its headers too. If the library is STATIC, it needs all of them.
 
 Get each library from one place: with `px_import_dependency`, or from the package
 manager.

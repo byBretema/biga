@@ -873,7 +873,8 @@ def tag_version(tag, repo):
     <repo>-1_2_3, 2025-08-12. None for others: a pre-release (-rc1, beta), a
     variant (-docking), nightly, one number alone (v3: some repos move it)."""
     prefix = "|".join(["v", "release", "version", "ver", "rel", "r", re.escape(repo.lower())])
-    m = re.fullmatch(rf"(?:(?:{prefix})[-_./]?)??v?(\d+(?:[._-]\d+)+)", tag.lower())
+    # foo2-1.2 isn't foo's 2.1.2.
+    m = re.fullmatch(rf"(?:(?:{prefix})(?:[-_./]|(?!\d+-)))??v?(\d+(?:[._-]\d+)+)", tag.lower())
     if not m:
         return None
     return tuple(int(n) for n in re.findall(r"\d+", m[1]))
@@ -1297,6 +1298,16 @@ def export_hint(p, run, tried=None):
             "(px docs install)")
 
 
+def wanted_standard(run):
+    """The OPTIONS for a dependency that stopped at its C++ standard, "" if it
+    didn't: they get the compiler's default (C++14 in Visual Studio), not the project's."""
+    error = " ".join(configure_error(run).split())
+    if not re.search(r"C\+\+ ?(?:>=?|<=?|standard)? ?\d\d\b|CXX_STANDARD", error):
+        return ""
+    m = re.search(r"C\+\+ standard +-> (\d+)", run.stdout)
+    return f"CMAKE_CXX_STANDARD={m[1]}" if m else ""
+
+
 def missing_packages(run):
     """The packages find_package(REQUIRED) stopped at."""
     names = []
@@ -1693,12 +1704,13 @@ def cmd_remove(p, args, rest):
         print(f"Removed {dep} from cmake/deps.cmake" + (f" and from {names}: their code may still include it" if users else ""))
 
 
-def choose_target(found, aliases, repo, asked, how="--target with one of"):
+def choose_target(found, aliases, repo, asked, how="--target with one of", by_name=True):
     """The dep's target to import: the one asked for (--target), the one named
     as the repo, the only one, else a question. A misspelt --target: what
     differs only in case or -/_ is taken, a close one is asked about, as a
     wrong library would build and fail later. aliases: other names of the same
-    targets, taken when asked for, left out of the question."""
+    targets, taken when asked for, left out of the question. by_name: whether
+    one named as the repo needs no question."""
     def key(name):
         return name.lower().replace("-", "_")
 
@@ -1707,16 +1719,16 @@ def choose_target(found, aliases, repo, asked, how="--target with one of"):
             matches = [t for t in [*found, *aliases] if same(t)]
             if matches:
                 return matches[0]
-        by_name = {n: t for t in reversed([*found, *aliases]) for n in (key(t.split("::")[-1]), key(t))}
-        near = difflib.get_close_matches(key(asked), by_name, n=1, cutoff=0.75)
-        if near and terminal() and yes(f"{repo} has no {asked}. Did you mean {by_name[near[0]]}?"):
-            return by_name[near[0]]
+        names = {n: t for t in reversed([*found, *aliases]) for n in (key(t.split("::")[-1]), key(t))}
+        near = difflib.get_close_matches(key(asked), names, n=1, cutoff=0.75)
+        if near and terminal() and yes(f"{repo} has no {asked}. Did you mean {names[near[0]]}?"):
+            return names[near[0]]
         question = f"{repo} has no {asked}"
         if near and not terminal():
-            question += f" (did you mean {by_name[near[0]]}?)"
+            question += f" (did you mean {names[near[0]]}?)"
     else:
         plain = key(repo)
-        if f"{plain}::{plain}" in map(key, found):
+        if by_name and f"{plain}::{plain}" in map(key, found):
             return next(t for t in found if key(t) == f"{plain}::{plain}")
         if len(found) == 1:
             return found[0]
@@ -1762,8 +1774,13 @@ def probe_packages(p, specs, every):
     return packages, sorted(set(known))
 
 
+# Conan's, behind each library: CONAN_LIB::fmt_fmt_RELEASE, fmt_DEPS_TARGET.
+GENERATED = re.compile(r"CONAN_LIB::|.*_DEPS_TARGET$")
+
+
 def system_block(spec, info, known, asked, every):
-    """(name, its component if named otherwise, the px_find_dependency call)
+    """(name, its component if named otherwise, the px_find_dependency call, the
+    package's other libraries if none was asked for)
     for a package asked for. every: choose among all it defines."""
     package, _, version = spec.partition("@")
     package, _, target = package.partition("::")
@@ -1781,18 +1798,25 @@ def system_block(spec, info, known, asked, every):
         die(f"CMake finds no package {package}{part}" + (f": did you mean {near}?" if near else
             ": is it installed, with its development files? From vcpkg or Conan, the preset needs their toolchain file "
             '(px docs dependencies, "vcpkg and Conan")'))
-    # Not those of the packages it uses, if it has its own; <ns>::<name> first,
-    # and those with nothing in them here only by name.
+    # What to ask about. The rest it defines is only left out of the question, never
+    # out of reach: --all, or by name. By name only: those with nothing in them
+    # here, a package generator's own pieces, and, if it has others, what the packages
+    # it uses define, and those not named as it.
     targets = info.get("target", [])
-    own = [t for t in targets if package.lower() in t.lower().split("::")]
-    if not own:
-        inner = info.get("inner", [])
-        others = {t.rpartition("::")[0] for t in inner} - {""}  # with what those link in turn
-        targets = [t for t in targets if t not in inner and t.rpartition("::")[0] not in others] or targets
-    named_ = [t for t in own or targets if "::" in t] or own or targets
-    # Conan's openssl::openssl, all of OpenSSL, isn't in others' OpenSSL: by name.
-    named_ = [t for t in named_ if t.split("::")[0] == package] or named_
-    named_ = [t for t in named_ if t not in info.get("empty", [])] or named_
+    pieces = {t for t in targets if GENERATED.match(t)}
+    aside = pieces | set(info.get("empty", []))
+    likely = [t for t in targets if t not in aside] or targets
+    own = [t for t in likely if package.lower() in t.lower().split("::")]
+    used = set(info.get("used", []))
+    named_ = own or [t for t in likely if t not in used] or likely
+    # ssh beside ssh::ssh: another name of it.
+    same = {t.lower().split("::")[-1] for t in named_ if "::" in t}
+    named_ = [t for t in named_ if "::" in t or t.lower() not in same]
+    # openssl::openssl beside OpenSSL::SSL, in the package OpenSSL: Conan's name
+    # for all of it, which others' don't have. Its own first, and asked.
+    exact = [t for t in named_ if t.split("::")[0] == package]
+    by_name = not exact or any(t.lower() == f"{package}::{package}".lower() for t in exact)
+    named_ = exact + [t for t in named_ if t not in exact]
     if not named_:
         if target:
             die(f"{package} is there, without {package}::{target}. If a component of another name brings it, by hand: "
@@ -1805,10 +1829,10 @@ def system_block(spec, info, known, asked, every):
         named_ = info["part"] + [t for t in named_ if target and t not in info["part"]]
     # The rest it defines, and the component each is in: Qt6::GuiPrivate, in Gui.
     within = dict(line.split(" ") for line in info.get("in", []))
-    rest = [t for t in dict.fromkeys([*within, *(own or targets)]) if t not in named_]
+    rest = [t for t in dict.fromkeys([*within, *targets]) if t not in named_]
     how = "name one, px add --system <library>" + (", or see them all with --all" if rest and not every else "")
     if every:
-        named_, rest = named_ + sorted(rest), []
+        named_, rest = named_ + sorted(rest, key=lambda t: (t in used, t in aside, t)), []
     if target:
         name = f"{package}::{target}"
         if name not in named_:
@@ -1818,7 +1842,7 @@ def system_block(spec, info, known, asked, every):
             die(f"{package} defines these: {how}\n" + "\n".join(f"  {t}" for t in named_))
         name = named_[select(f"All that {package} defines. Which one?", named_)]
     else:
-        name = choose_target(named_, rest, package, asked, how)
+        name = choose_target(named_, rest, package, asked, how, by_name)
     words = [name]
     if name.split("::")[0] != package:
         words += ["PACKAGE", package]
@@ -1828,7 +1852,10 @@ def system_block(spec, info, known, asked, every):
     if name not in info.get("plain", []) and "::" in name and name.split("::")[0] == package:
         component = name.split("::")[1] if name in info.get("part", []) else within.get(name, name.split("::")[1])
         words += ["COMPONENTS", component]
-    return name, component, f"px_find_dependency({' '.join(words)})\n"
+    # Taken without a question: what else there was.
+    others = [] if target or asked or every or "part" in info else [
+        t for t in targets if t != name and t not in used | pieces and t.lower() != name.lower().split("::")[-1]]
+    return name, component, f"px_find_dependency({' '.join(words)})\n", others
 
 
 def add_system(p, args):
@@ -1866,7 +1893,7 @@ def add_system(p, args):
             left = [t for t in info.get("part", info.get("target", [])) if t.startswith(f"{package}::") and t.lower() not in declared]
             die(f"{package} is already in cmake/deps.cmake:{used[package]}"
                 + (f"; another of its libraries, by name: {', '.join(left)}" if left else ""))
-        name, component, block = system_block(spec, info, known, args.target, args.all)
+        name, component, block, others = system_block(spec, info, known, args.target, args.all)
         new(name)
         if name not in added:
             inside = f", in component {component}" if component not in ("", name.split("::")[-1]) else ""
@@ -1874,6 +1901,8 @@ def add_system(p, args):
             out += block
         if "part" in info and "::" not in package and not args.target:
             more[name] = info["part"]
+        elif others:
+            more[name] = others
     names = list(added)
     there = deps.is_file()
     if not there:
@@ -1929,7 +1958,7 @@ def cmd_add(p, args, rest):
         return
     if args.all:
         die("--all is for --system")
-    guessed = False
+    guessed, options = False, ""
     if len(args.repo) > 1:
         die("px add takes one repository at a time")
     keyword, value, url, version = dep_source(args.repo[0])
@@ -1948,7 +1977,8 @@ def cmd_add(p, args, rest):
     print(f"px: {value} {tag}: fetching and configuring", flush=True)
 
     def write(name, include_dir=None, unfinished=False):
-        rows = [(keyword, value), ("TAG", tag)] + ([("INCLUDE_DIR", include_dir)] if include_dir else [])
+        rows = [(keyword, value), ("TAG", tag)] + ([("INCLUDE_DIR", include_dir)] if include_dir else []) \
+            + ([("OPTIONS", options)] if options else [])
         width = max(len(k) for k, _ in rows)
         block = f"px_import_dependency({name}\n" + "".join(f"  {k:{width}}  {v}\n" for k, v in rows) + ")\n"
         if unfinished:
@@ -1988,11 +2018,25 @@ def cmd_add(p, args, rest):
         # First, what the dep defines (importer.cmake, __px_probe_dep), with
         # deps.cmake untouched: an import takes a name that is only near one
         # of the dep's targets, so a misspelt one would pass.
-        run = quiet_configure(p, __PX_PROBE_DEP=f"{keyword};{value};{tag}", __PX_PROBE_OUT=probe.as_posix())
-        if not probe.is_file():
+        def look(options):
+            probe.unlink(missing_ok=True)
+            run = quiet_configure(p, __PX_PROBE_DEP=f"{keyword};{value};{tag}", __PX_PROBE_OPTIONS=options,
+                                  __PX_PROBE_OUT=probe.as_posix())
+            return run, probe.is_file() and probe.read_text(encoding="utf-8").splitlines()
+
+        run, lines = look("")
+        options = wanted_standard(run) if lines and "fetched" in lines else ""
+        if options:
+            print(f"px: it wants another C++ standard than the compiler's default: trying OPTIONS {options}", flush=True)
+            again = look(options)
+            if again[1] and "fetched" not in again[1]:
+                run, lines = again
+            else:
+                options = ""
+        if lines is False:
             die_configure(p, run, f"can't fetch {value}, or the project doesn't configure as it is (above); "
                           "cmake/deps.cmake is as it was")
-        rows = [line.partition(" ")[::2] for line in probe.read_text(encoding="utf-8").splitlines()]
+        rows = [line.partition(" ")[::2] for line in lines]
         if ("fetched", "") in rows:
             guesses = [v for k, v in rows if k == "guess"]
             named_ = args.target if args.target and "::" in args.target else ""
@@ -2036,7 +2080,7 @@ def cmd_add(p, args, rest):
     if others and not args.target and name.lower().replace("-", "_") == f"{repo}::{repo}".lower().replace("-", "_"):
         print(f"px: the repo has others too, --target takes one: {', '.join(others)}")
     headers = "" if found else f" (headers only, from {include_dir or 'the repo'})"
-    print(f"Added {name} {tag} to cmake/deps.cmake{headers}")
+    print(f"Added {name} {tag} to cmake/deps.cmake{headers}" + (f", with OPTIONS {options}" if options else ""))
     offer_links(p, [name])
 
 
