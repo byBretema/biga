@@ -422,6 +422,7 @@ Some packages name their library without `::`, and it works the same: `px add --
 glfw3` writes `px_find_dependency(glfw PACKAGE glfw3)`, and the target lists `glfw`.
 
 When px isn't sure which library you want, it asks, with all the package's own libraries.
+Those that add nothing on your system, such as `OpenSSL::applink` outside Windows, come last.
 Those of the packages it uses are listed with `--all`, as are the internal ones of a package
 with components, such as Qt's. You can add any of them by its name:
 

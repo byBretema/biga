@@ -32,7 +32,8 @@ Fixed:
 - `px add --system` leaves out of its question the libraries of the packages a
   package uses: `Qt6Widgets` lists its own, not Qt's internal ones.
 - `px add --system` asks with every library of the package's own, not only those
-  named as it (`Foo::a` and `extra::c`): `--all` is for what others define.
+  named as it (`Foo::a` and `extra::c`): `--all` is for what others
+  define. Those empty on this system come last.
 - `px add --system` and `px_find_dependency` take names with more than one `::`
   (`unofficial::sqlite3::sqlite3`), aliases, and packages that only have components.
 - Windows: programs linked at the same time could fail with `Permission denied`
