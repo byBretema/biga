@@ -33,6 +33,8 @@ Fixed:
   package uses: `Qt6Widgets` lists its own, not Qt's internal ones.
 - `px add --system` and `px_find_dependency` take names with more than one `::`
   (`unofficial::sqlite3::sqlite3`), aliases, and packages that only have components.
+- Windows: programs linked at the same time could fail with `Permission denied`
+  while copying the same DLL (ASan's, a prebuilt library's) into `bin/`.
 - A nested px project importing another version of a dependency was ignored
   without a word: its warning was hidden with the rest of its messages.
 

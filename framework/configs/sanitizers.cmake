@@ -138,7 +138,8 @@ function(__px_setup_sanitizers project_name)
       endif()
       if(type STREQUAL "EXECUTABLE" AND __px_san_asan_dll)
         add_custom_command(TARGET ${project_name} POST_BUILD
-          COMMAND ${CMAKE_COMMAND} -E copy_if_different "${__px_san_asan_dll}" "$<TARGET_FILE_DIR:${project_name}>")
+          COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../utils/copy_dlls.cmake"
+            "${CMAKE_BINARY_DIR}/CMakeFiles/px_dlls.lock" "$<TARGET_FILE_DIR:${project_name}>" "${__px_san_asan_dll}" VERBATIM)
       endif()
     endif()
     if(NOT __px_san_clang_cl)

@@ -114,8 +114,8 @@ def check(name, jobs):
     if options:
         text = deps.read_text(encoding="utf-8")
         text, kept = re.subn(r"# OPTIONS( +)<NAME>=<value>", lambda m: f"OPTIONS{m[1]}{options}", text)
-        if not kept and "  OPTIONS " in text:  # px's own
-            text, kept = re.subn(r"(  OPTIONS +[^\n]+)", rf"\1 {options}", text)
+        if not kept:  # px's own, not the comment's example
+            text, kept = re.subn(r"(?m)^(  OPTIONS +[^\n]+)", rf"\1 {options}", text)
         if not kept:  # it configures here without them
             end = text.rindex(")")
             text = f"{text[:end]}  OPTIONS {options}\n)\n"

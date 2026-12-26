@@ -545,6 +545,9 @@ add_test(NAME dep_install_unused
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_install" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_install.cmake")
 set_tests_properties(dep_install_unused PROPERTIES PASS_REGULAR_EXPRESSION "unused targets a dep installs: built")
+add_test(NAME copy_dlls COMMAND ${CMAKE_COMMAND} -D "PX_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/copy dlls" -P "${CMAKE_CURRENT_SOURCE_DIR}/copy_dlls.cmake")
+set_tests_properties(copy_dlls PROPERTIES PASS_REGULAR_EXPRESSION "DLLs copied by several exes at once: checked")
 add_test(NAME dep_scope COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_scope" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_scope.cmake")
 set_tests_properties(dep_scope PROPERTIES PASS_REGULAR_EXPRESSION "OPTIONS CMAKE_[*] and header-only deps: checked")
