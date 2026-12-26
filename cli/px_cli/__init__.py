@@ -1276,7 +1276,7 @@ def export_hint(p, run, tried=None):
         line = next((source.count("\n", 0, c[2]) + 1 for c in cmake_calls(source)
                      if (declares(c) or "").split("::")[0] == clash[1].split("::")[0]), None)
         # px's own warning, before the error, says it better.
-        fetched = re.search(r"\S+, imported before, already fetched its own.*?(?:both use it|keep one of them)", text)
+        fetched = re.search(r"\S+, imported before, already fetched its own.*?both use it", text)
         return (f"\npx: two dependencies bring {clash[1]}" + (f", one declared in cmake/deps.cmake:{line}" if line else "")
                 + (f": {fetched[0]}" if fetched else ". Keep one: px remove <dependency>"))
     missing = missing_packages(run)

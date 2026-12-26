@@ -211,13 +211,12 @@ It is only a warning, for a newer version or another major one. `maybe` means th
 it in the dependency's CMake files and can't tell if that part runs.
 
 **One copy.** If a dependency downloads a library that you import too, it gets yours
-instead of failing with `cannot create target`. For this to work:
+instead of failing with `cannot create target`. This works for `FetchContent` and CPM. Your
+import must come first in `cmake/deps.cmake`: configure tells you if it doesn't.
 
-- Your import must come first in `cmake/deps.cmake`. Configure tells you if it doesn't.
-- The dependency must use `FetchContent_MakeAvailable`. px can't replace what it downloads
-  with CPM or `FetchContent_Populate`: keep only one of the two.
-
-`-D PX_DEPS_ONE_COPY=OFF` turns this off.
+With CPM, or if the dependency calls `FetchContent_Populate` and `add_subdirectory`, it
+gets your library's targets but not its source files. If it needs those too, turn this off
+with `-D PX_DEPS_ONE_COPY=OFF`, and keep only one of the two.
 
 ## Keywords of px_import_dependency
 

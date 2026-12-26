@@ -14,8 +14,8 @@ Added:
   project imports: a newer one, or of another major.
 
 Changed:
-- A dependency that downloads with `FetchContent` a library the project imports
-  before it gets that import, instead of failing with `cannot create target`.
+- A dependency that downloads, with `FetchContent` or CPM, a library the project
+  imports before it gets that import, instead of failing with `cannot create target`.
   `-D PX_DEPS_ONE_COPY=OFF` turns it off. Imported after it, configure says to
   move the import up.
 

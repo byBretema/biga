@@ -106,10 +106,21 @@ file(WRITE "${WORK}/other/CMakeLists.txt" "${text}")
 commit(other v1.1)
 lib(namesake 1.0 6 "FetchContent_Declare(base GIT_REPOSITORY \"${url}/other\" GIT_TAG v1.1)
 FetchContent_MakeAvailable(base)" "target_link_libraries(namesake PUBLIC other::base)")
-# CPM's, that px can't replace.
+# With CPM, or what matters of it here: it adds the dir of CPM_<name>_SOURCE.
 lib(packager 1.0 7 "function(CPMAddPackage)
+  if(NOT CPM_base_SOURCE)
+    message(FATAL_ERROR \"packager gets its own base\")
+  endif()
+  add_subdirectory(\"\${CPM_base_SOURCE}\" cpm_base)
 endfunction()
-CPMAddPackage(NAME base GIT_REPOSITORY \"${url}/base\" VERSION 2.0)" "")
+CPMAddPackage(GIT_REPOSITORY \"${url}/base\" VERSION 2.0)" "target_link_libraries(packager PUBLIC base::base)")
+# As before FetchContent_MakeAvailable.
+lib(oldest 1.0 8 "FetchContent_Declare(Base GIT_REPOSITORY \"${url}/base\" GIT_TAG v2.0)
+FetchContent_GetProperties(Base)
+if(NOT base_POPULATED)
+  FetchContent_Populate(Base)
+  add_subdirectory(\${base_SOURCE_DIR} \${base_BINARY_DIR} EXCLUDE_FROM_ALL)
+endif()" "target_link_libraries(oldest PUBLIC base::base)")
 
 execute_process(COMMAND "${PX}" init project WORKING_DIRECTORY "${WORK}" OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
 foreach(args "app" "util;--lib" "util;--test")
@@ -120,20 +131,22 @@ file(GLOB mains "${src}/projects/app/*.cpp")
 if(NOT mains STREQUAL "${src}/projects/app/main.cpp")
   message(FATAL_ERROR "px new app no longer writes main.cpp: ${mains}")
 endif()
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app NO_INSTALL DEPS fetcher::fetcher project::util)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app NO_INSTALL DEPS fetcher::fetcher project::util oldest::oldest)\n")
 file(WRITE "${src}/tests/CMakeLists.txt" "px_make_tests(DEPS project::util)\n")
 file(WRITE "${src}/projects/util/CMakeLists.txt"
   "px_make_lib(util STATIC NO_INSTALL DEPS base::base windows:taker::taker linux:taker::taker macos:taker::taker PRIVATE_DEPS easy::easy)\n")
 
 # Imported before: one copy, the project's, built and run. Each asks for 2.0.
-deps(base@v1.0 fetcher@v1.1 taker@v1.0 easy@v1.0 packager@v1.0)
+deps(base@v1.0 packager@v1.0 fetcher@v1.1 taker@v1.0 easy@v1.0 oldest@v1.0)
 px(11 "maybe: fetcher::fetcher asks for base::base v2.0, but v1.0 is used, imported by project. To use that one: px update base::base@v2.0. Who uses it: px tree --who base::base.*maybe: taker::taker asks for base::base v2.0" run app)
 if(NOT out MATCHES "If fetcher::fetcher fetches base, it gets base::base v1.0" OR out MATCHES "easy::easy asks|asks for taker"
-    OR NOT out MATCHES "packager::packager may fetch its own base with CPM")
-  message(FATAL_ERROR "expected fetcher's base shared, packager's not, and nothing of easy:\n${out}")
+    OR NOT out MATCHES "If packager::packager fetches base, it gets" OR NOT out MATCHES "If oldest::oldest fetches Base, it gets")
+  message(FATAL_ERROR "expected base shared by its three fetchers, and nothing of easy:\n${out}")
 endif()
 tree("app
 |- fetcher::fetcher v1.1
+|  `- base::base v1.0  maybe: v2.0 is asked for
+|- oldest::oldest v1.0
 |  `- base::base v1.0  maybe: v2.0 is asked for
 `- util (static)
    |- base::base v1.0
@@ -152,6 +165,9 @@ tree("base::base v1.0
 |     `- test_util (test)
 |- fetcher::fetcher v1.1  maybe: asks for v2.0
 |  `- app
+|- oldest::oldest v1.0  maybe: asks for v2.0
+|  `- app
+|- packager::packager v1.0  maybe: asks for 2.0
 |- taker::taker v1.0  maybe: asks for v2.0
 |  `- util (static)  DEPS  (above)
 `- util (static)  DEPS  (above)
@@ -171,7 +187,7 @@ if(out MATCHES "maybe")
   message(FATAL_ERROR "nobody asks for another version now:\n${out}")
 endif()
 # Off: CMake's error, as each makes its own.
-deps(base@v1.0 fetcher@v1.1 taker@v1.0 easy@v1.0)
+deps(base@v1.0 fetcher@v1.1 taker@v1.0 easy@v1.0 oldest@v1.0)
 execute_process(COMMAND ${CMAKE_COMMAND} --preset debug -D PX_DEPS_ONE_COPY=OFF WORKING_DIRECTORY "${src}"
   OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
 if(NOT rc OR NOT out MATCHES "cannot create target \"base\"")
@@ -180,13 +196,14 @@ endif()
 execute_process(COMMAND ${CMAKE_COMMAND} -E rm -rf "${src}/.build")
 
 # Imported after: said, with what to do.
-deps(fetcher@v1.1 base@v1.0 taker@v1.0 easy@v1.0)
+deps(fetcher@v1.1 base@v1.0 taker@v1.0 easy@v1.0 oldest@v1.0)
 px(1 "bring base::base, one declared in cmake/deps.cmake:2: fetcher::fetcher, imported before, already fetched its own v2.0. Put this import above fetcher::fetcher's, and both use it" tree)
 execute_process(COMMAND ${CMAKE_COMMAND} -E rm -rf "${src}/.build")
 
 # Not imported: the dep's own, which the lock doesn't hold. One of the same
 # name from another repo is another library.
 deps(fetcher@v1.1)
+file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app NO_INSTALL DEPS fetcher::fetcher project::util)\n")
 file(APPEND "${src}/cmake/deps.cmake" "px_import_prebuilt(sdk::sdk DIR \"${WORK}/base\")\nfind_package(Threads REQUIRED)\n")
 file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED NO_INSTALL DEPS sdk::sdk PRIVATE_DEPS Threads::Threads)\n")
 tree("app
