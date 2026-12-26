@@ -1856,20 +1856,22 @@ def system_block(spec, info, known, asked, every):
         named_, last, rest = named_ + last + sorted(rest, key=lambda t: (t in used, t in aside, t)), [], []
     if target:
         name = f"{package}::{target}"
-        spelt = [t for t in named_ + last + rest if "::" in t and t not in used and t.split("::")[-1] == target]
-        if name not in named_ + last + rest and len(spelt) == 1:
-            name = spelt[0]
-        elif name not in named_ + last + rest:
+        if name not in named_ + last + rest:
             # Not one of a package it uses, of that name: asked for as this one's.
-            name = choose_target([t for t in named_ + last if t not in used], [t for t in rest if t not in used], package, target, how)
+            # Nor a flat one, if others with :: have it.
+            mine_ = [t for t in named_ + last if t not in used], [t for t in rest if t not in used]
+            spelt = [t for t in mine_[0] + mine_[1] if "::" in t and t.split("::")[-1].lower() == target.lower()]
+            name = choose_target(spelt, [], package, target, how) if spelt else choose_target(*mine_, package, target, how)
     elif every and not asked:
         if not terminal():
             die(f"{package} defines these: {how}\n" + "\n".join(f"  {t}" for t in named_))
         name = named_[select(f"All that {package} defines. Which one?", named_)]
     elif not mine and not asked and "part" not in info:
+        why = f"{package} has no library of its own" + (", these are of the packages it uses" if used else "")
+        named_ += last
         if not terminal():
-            die(f"{package} has no library of its own, these are of the packages it uses: {how}\n" + "\n".join(f"  {t}" for t in named_))
-        name = named_[select(f"{package} has no library of its own, these are of the packages it uses. Which one?", named_)]
+            die(f"{why}: {how}\n" + "\n".join(f"  {t}" for t in named_))
+        name = named_[select(f"{why}. Which one?", named_)]
     else:
         name = choose_target(named_ + last if asked or len(named_) > 1 else named_, rest, package, asked, how, by_name)
     words = [name]
@@ -1933,7 +1935,7 @@ def add_system(p, args):
             inside = f", in component {component}" if component not in ("", name.split("::")[-1]) else ""
             added[name] = (info["found"][0], inside)
             out += block
-        if "part" in info and "::" not in package and not args.target:
+        if "part" in info and "::" not in package and not args.target and name not in info["part"]:
             more[name] = info["part"]
         elif others:
             more[name] = others
