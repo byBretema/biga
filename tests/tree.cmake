@@ -114,8 +114,12 @@ lib(packager 1.0 7 "function(CPMAddPackage)
   if(NOT CPM_base_SOURCE)
     message(FATAL_ERROR \"packager gets its own base\")
   endif()
-  add_subdirectory(\"\${CPM_base_SOURCE}\" cpm_base)
-  FetchContent_SetPopulated(base SOURCE_DIR \"\${CPM_base_SOURCE}\" BINARY_DIR \"\${CMAKE_CURRENT_BINARY_DIR}/cpm_base\")
+  FetchContent_Declare(base SOURCE_DIR \"\${CPM_base_SOURCE}\")
+  FetchContent_GetProperties(base)
+  if(NOT base_POPULATED)
+    FetchContent_Populate(base)
+  endif()
+  add_subdirectory(\"\${base_SOURCE_DIR}\" \"\${base_BINARY_DIR}\")
 endfunction()
 CPMAddPackage(GIT_REPOSITORY \"${url}/base\" VERSION 2.0)" "target_link_libraries(packager PUBLIC base::base)")
 # As before FetchContent_MakeAvailable.
@@ -126,6 +130,15 @@ if(NOT base_POPULATED)
   add_subdirectory(\${base_SOURCE_DIR} \${base_BINARY_DIR} EXCLUDE_FROM_ALL)
 endif()" "target_link_libraries(oldest PUBLIC base::base)")
 
+# Fetches without looking whether another did; and one that never runs its own.
+lib(unchecked 1.0 9 "FetchContent_Declare(base GIT_REPOSITORY \"${url}/base\" GIT_TAG v2.0)
+FetchContent_Populate(base)
+add_subdirectory(\${base_SOURCE_DIR} \${base_BINARY_DIR})" "target_link_libraries(unchecked PUBLIC base::base)")
+lib(guarded 1.0 9 "if(NOT TARGET base::base)
+  FetchContent_Declare(base GIT_REPOSITORY \"${url}/base\" GIT_TAG v2.0)
+  FetchContent_Populate(base)
+  add_subdirectory(\${base_SOURCE_DIR} \${base_BINARY_DIR})
+endif()" "target_link_libraries(guarded PUBLIC base::base)")
 # Adds its dir also when another dep fetched it.
 lib(always 1.0 9 "FetchContent_Declare(base GIT_REPOSITORY \"${url}/base\" GIT_TAG v2.0)
 FetchContent_GetProperties(base)
@@ -194,7 +207,8 @@ px(0 "px warning: maybe: fetcher::fetcher asks for base::base v2.0, v1.0 is used
 # In the other order, with what base makes in its build dir: the later one still
 # gets base's dirs.
 deps(base@v1.0 oldest@v1.0 fetcher@v1.1 taker@v1.0 easy@v1.0)
-foreach(order "oldest fetcher taker" "fetcher oldest taker" "taker oldest always fetcher" "packager fetcher taker always oldest")
+foreach(order "oldest fetcher taker" "fetcher oldest taker" "taker oldest always fetcher" "packager fetcher taker always oldest"
+    "taker packager fetcher oldest" "guarded unchecked fetcher oldest taker")
   separate_arguments(order)
   list(TRANSFORM order APPEND "@v1.0")
   list(TRANSFORM order REPLACE "fetcher@v1.0" "fetcher@v1.1")

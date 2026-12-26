@@ -269,6 +269,9 @@ package(Same 1.0 "foreach(lib same_lib::util util)\n  add_library(\${lib} INTERF
 # Its own name for a library of a package it uses. Three of one name.
 package(Renamed 1.0 "find_package(Major QUIET)\nadd_library(re::named ALIAS major::major)\n")
 package(Threes 1.0 "foreach(lib one::util two::util util)\n  add_library(\${lib} INTERFACE IMPORTED)\nendforeach()\n")
+# No components, and it says so when asked for one; global, so there for the next one.
+package(Whole 1.0 "foreach(lib a b)\n  if(NOT TARGET Whole::\${lib})\n    add_library(Whole::\${lib} INTERFACE IMPORTED GLOBAL)\n  endif()\nendforeach()
+foreach(part IN LISTS Whole_FIND_COMPONENTS)\n  set(Whole_FOUND FALSE)\nendforeach()\n")
 # One of its components brings another.
 package(Brings 1.0 "foreach(part IN LISTS Brings_FIND_COMPONENTS ITEMS \${Brings_FIND_COMPONENTS})
   if(NOT TARGET Brings::A)\n    add_library(Brings::A INTERFACE IMPORTED)\n  endif()
@@ -408,6 +411,15 @@ foreach(case "Group::one;Group::One" "Shell;hollow_lib::api" "Same::util;same_li
   px(0 "Added ${name} " add --system ${spec})
   px(0 "Removed ${name}" remove ${name})
 endforeach()
+foreach(specs "Whole::a;Whole::b" "Whole::b")
+  px(0 "Added Whole::b" add --system ${specs})
+  file(READ "${src}/cmake/deps.cmake" text)
+  if(NOT text MATCHES "px_find_dependency\\(Whole::b\\)")
+    message(FATAL_ERROR "Whole has no components:\n${text}")
+  endif()
+  px(0 "Removed Whole::b" remove Whole::b)
+endforeach()
+px(0 "Removed Whole::a" remove Whole::a)
 # Found only where deps.cmake says, after a line that brings it.
 file(READ "${src}/cmake/deps.cmake" kept)
 file(APPEND "${src}/cmake/deps.cmake" "list(APPEND CMAKE_PREFIX_PATH \"${WORK}/late\")\npx_find_dependency(Late::B COMPONENTS B)\n")
