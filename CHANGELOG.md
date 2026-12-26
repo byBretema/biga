@@ -31,6 +31,8 @@ Fixed:
   library (curl's). Importing a program now warns.
 - `px add --system` leaves out of its question the libraries of the packages a
   package uses: `Qt6Widgets` lists its own, not Qt's internal ones.
+- `px add --system` and `px_find_dependency` take names with more than one `::`
+  (`unofficial::sqlite3::sqlite3`), aliases, and packages that only have components.
 - A nested px project importing another version of a dependency was ignored
   without a word: its warning was hidden with the rest of its messages.
 

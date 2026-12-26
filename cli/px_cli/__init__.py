@@ -1715,10 +1715,15 @@ def choose_target(found, aliases, repo, asked, how="--target with one of", by_na
         return name.lower().replace("-", "_")
 
     if asked:
-        for same in (lambda t: asked in (t, t.split("::")[-1]), lambda t: key(asked) in (key(t), key(t.split("::")[-1]))):
-            matches = [t for t in [*found, *aliases] if same(t)]
-            if matches:
+        for same in (lambda t: asked == t, lambda t: asked == t.split("::")[-1], lambda t: key(asked) == key(t),
+                     lambda t: key(asked) == key(t.split("::")[-1])):
+            matches = [t for t in found if same(t)] or [t for t in aliases if same(t)]
+            if len(matches) == 1:
                 return matches[0]
+            if matches:
+                if not terminal():
+                    die(f"{repo} has several libraries named {asked}: name one, with its ::\n" + "\n".join(f"  {t}" for t in matches))
+                return matches[select(f"{repo} has several libraries named {asked}. Which one?", matches)]
         names = {n: t for t in reversed([*found, *aliases]) for n in (key(t.split("::")[-1]), key(t))}
         near = difflib.get_close_matches(key(asked), names, n=1, cutoff=0.75)
         if near and terminal() and yes(f"{repo} has no {asked}. Did you mean {names[near[0]]}?"):
@@ -1735,10 +1740,11 @@ def choose_target(found, aliases, repo, asked, how="--target with one of", by_na
         question = f"{repo} has several libraries"
     if not terminal():
         die(f"{question}: {how}\n" + "\n".join(f"  {t}" for t in found))
-    return found[select(f"{question}. Which one?", found)]
+    more = " (--all lists the rest)" if "--all" in how else ""
+    return found[select(f"{question}. Which one?{more}", found)]
 
 
-def probe_packages(p, specs, every):
+def probe_packages(p, specs, every, target=None):
     """What find_package gets for each spec, in the project's preset
     (importer.cmake, __px_probe_system): [{key: [values]}], and the names of
     the packages it knows."""
@@ -1748,6 +1754,7 @@ def probe_packages(p, specs, every):
     seed(p.root, p.loader, p.setting)
     try:
         run = quiet_configure(p, __PX_PROBE_SYSTEM=";".join(specs), __PX_PROBE_ALL="1" if every else "",
+                              __PX_PROBE_TARGET=target or "",
                               __PX_PROBE_OUT=out.as_posix())
         if not out.is_file():
             die_configure(p, run, "the project doesn't configure as it is (above): nothing changed")
@@ -1817,16 +1824,19 @@ def system_block(spec, info, known, asked, every):
     exact = [t for t in named_ if t.split("::")[0] == package]
     by_name = not exact or any(t.lower() == f"{package}::{package}".lower() for t in exact)
     named_ = exact + [t for t in named_ if t not in exact]
+    # Components it has (Qt6::Widgets), not what the bare package defines, unless
+    # that is a library named as it (Boost::boost). Not if it gives them all without
+    # being asked for: another package beside it, named alike.
+    if "part" in info and all(t in info.get("plain", []) for t in info["part"]):
+        del info["part"]
+    if "part" in info and (target or not any(t.lower() == f"{package}::{package}".lower() for t in named_)):
+        named_ = info["part"] + [t for t in named_ if target and t not in info["part"]]
     if not named_:
         if target:
             die(f"{package} is there, without {package}::{target}. If a component of another name brings it, by hand: "
                 f"px_find_dependency({package}::{target} COMPONENTS <component>) in cmake/deps.cmake")
         die(f"{package} is there, but CMake lists no library of it without its name: px add --system {package}::<library>, "
             "as Qt6::Widgets")
-    # Components it has (Qt6::Widgets), not what the bare package defines, unless
-    # that is a library named as it (Boost::boost).
-    if "part" in info and (target or not any(t.lower() == f"{package}::{package}".lower() for t in named_)):
-        named_ = info["part"] + [t for t in named_ if target and t not in info["part"]]
     # The rest it defines, and the component each is in: Qt6::GuiPrivate, in Gui.
     within = dict(line.split(" ") for line in info.get("in", []))
     rest = [t for t in dict.fromkeys([*within, *targets]) if t not in named_]
@@ -1835,8 +1845,9 @@ def system_block(spec, info, known, asked, every):
         named_, rest = named_ + sorted(rest, key=lambda t: (t in used, t in aside, t)), []
     if target:
         name = f"{package}::{target}"
-        if name not in named_:
-            name = choose_target(named_, rest, package, target, how)
+        if name not in named_ + rest:
+            # Not one of a package it uses, of that name: asked for as this one's.
+            name = choose_target([t for t in named_ if t not in used], [t for t in rest if t not in used], package, target, how)
     elif every and not asked:
         if not terminal():
             die(f"{package} defines these: {how}\n" + "\n".join(f"  {t}" for t in named_))
@@ -1855,6 +1866,8 @@ def system_block(spec, info, known, asked, every):
     # Taken without a question: what else there was.
     others = [] if target or asked or every or "part" in info else [
         t for t in targets if t != name and t not in used | pieces and t.lower() != name.lower().split("::")[-1]]
+    if not others and "part" not in info and not (target or asked or every):
+        others = [f"{t} (of a package it uses)" for t in targets if t in used and t != name][:6]
     return name, component, f"px_find_dependency({' '.join(words)})\n", others
 
 
@@ -1864,7 +1877,7 @@ def add_system(p, args):
     if args.target and len(args.repo) > 1:
         die("--target takes one package")
     for spec in args.repo:
-        if not re.fullmatch(r"[\w.+-]+(::[\w.+-]+)?(@\d+(\.\d+){0,3})?", spec):
+        if not re.fullmatch(r"[\w.+-]+(::[\w.+-]+)*(@\d+(\.\d+){0,3})?", spec):
             die(f"--system takes a CMake package, <package>[::<library>][@<minimum version>]: OpenSSL::SSL, Qt6::Widgets@6.5; got '{spec}'")
     deps = p.root / "cmake/deps.cmake"
     text = read_text(deps) if deps.is_file() else ""
@@ -1884,7 +1897,7 @@ def add_system(p, args):
     for spec in args.repo:
         new(spec.partition("@")[0])
     print(f"px: looking for {', '.join(args.repo)}", flush=True)
-    packages, known = probe_packages(p, args.repo, args.all)
+    packages, known = probe_packages(p, args.repo, args.all, args.target)
     added, more = {}, {}
     out = text + ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "")
     for spec, info in zip(args.repo, packages):
