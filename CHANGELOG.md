@@ -18,8 +18,6 @@ Changed:
   before it gets that import, instead of failing with `cannot create target`.
   `-D PX_DEPS_ONE_COPY=OFF` turns it off. Imported after it, configure says to
   move the import up.
-- Projects written for px 0.12 (`px_pre_project(PX_VERSION 0.12)`) are no longer
-  accepted: `px upgrade` them first.
 
 Fixed:
 - A nested px project importing another version of a dependency was ignored
