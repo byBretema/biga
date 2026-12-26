@@ -1805,20 +1805,21 @@ def system_block(spec, info, known, asked, every):
         die(f"CMake finds no package {package}{part}" + (f": did you mean {near}?" if near else
             ": is it installed, with its development files? From vcpkg or Conan, the preset needs their toolchain file "
             '(px docs dependencies, "vcpkg and Conan")'))
-    # What to ask about. The rest it defines is only left out of the question, never
-    # out of reach: --all, or by name. By name only: those with nothing in them
-    # here, a package generator's own pieces, and, if it has others, what the packages
-    # it uses define, and those not named as it.
+    # What to ask about: every library of its own, those named as it first. Only with
+    # --all, or by name: a package generator's own pieces and, if it has others, what
+    # the packages it uses define. Shown last, and no reason to ask: those with nothing
+    # in them here, and ssh beside ssh::ssh, mostly another name of it.
     targets = info.get("target", [])
     pieces = {t for t in targets if GENERATED.match(t)}
     aside = pieces | set(info.get("empty", []))
     likely = [t for t in targets if t not in aside] or targets
     own = [t for t in likely if package.lower() in t.lower().split("::")]
     used = set(info.get("used", []))
-    named_ = own or [t for t in likely if t not in used] or likely
-    # ssh beside ssh::ssh: another name of it.
+    named_ = own + [t for t in likely if t not in used and t not in own] or likely
     same = {t.lower().split("::")[-1] for t in named_ if "::" in t}
-    named_ = [t for t in named_ if "::" in t or t.lower() not in same]
+    last = [t for t in named_ if "::" not in t and t.lower() in same]
+    named_ = [t for t in named_ if t not in last]
+    last += [t for t in targets if t not in named_ + last and t not in pieces | used]
     # openssl::openssl beside OpenSSL::SSL, in the package OpenSSL: Conan's name
     # for all of it, which others' don't have. Its own first, and asked.
     exact = [t for t in named_ if t.split("::")[0] == package]
@@ -1839,21 +1840,23 @@ def system_block(spec, info, known, asked, every):
             "as Qt6::Widgets")
     # The rest it defines, and the component each is in: Qt6::GuiPrivate, in Gui.
     within = dict(line.split(" ") for line in info.get("in", []))
-    rest = [t for t in dict.fromkeys([*within, *targets]) if t not in named_]
+    if "part" in info:
+        last = []
+    rest = [t for t in dict.fromkeys([*within, *targets]) if t not in named_ + last]
     how = "name one, px add --system <library>" + (", or see them all with --all" if rest and not every else "")
     if every:
-        named_, rest = named_ + sorted(rest, key=lambda t: (t in used, t in aside, t)), []
+        named_, last, rest = named_ + last + sorted(rest, key=lambda t: (t in used, t in aside, t)), [], []
     if target:
         name = f"{package}::{target}"
-        if name not in named_ + rest:
+        if name not in named_ + last + rest:
             # Not one of a package it uses, of that name: asked for as this one's.
-            name = choose_target([t for t in named_ if t not in used], [t for t in rest if t not in used], package, target, how)
+            name = choose_target([t for t in named_ + last if t not in used], [t for t in rest if t not in used], package, target, how)
     elif every and not asked:
         if not terminal():
             die(f"{package} defines these: {how}\n" + "\n".join(f"  {t}" for t in named_))
         name = named_[select(f"All that {package} defines. Which one?", named_)]
     else:
-        name = choose_target(named_, rest, package, asked, how, by_name)
+        name = choose_target(named_ + last if asked or len(named_) > 1 else named_, rest, package, asked, how, by_name)
     words = [name]
     if name.split("::")[0] != package:
         words += ["PACKAGE", package]
@@ -1865,7 +1868,7 @@ def system_block(spec, info, known, asked, every):
         words += ["COMPONENTS", component]
     # Taken without a question: what else there was.
     others = [] if target or asked or every or "part" in info else [
-        t for t in targets if t != name and t not in used | pieces and t.lower() != name.lower().split("::")[-1]]
+        t for t in targets if t != name and t not in used | pieces]
     if not others and "part" not in info and not (target or asked or every):
         others = [f"{t} (of a package it uses)" for t in targets if t in used and t != name][:6]
     return name, component, f"px_find_dependency({' '.join(words)})\n", others

@@ -421,9 +421,9 @@ it with your preset, so it also sees vcpkg's and Conan's. It must be installed a
 Some packages name their library without `::`, and it works the same: `px add --system
 glfw3` writes `px_find_dependency(glfw PACKAGE glfw3)`, and the target lists `glfw`.
 
-When px isn't sure which library you want, it asks. The question leaves out what is probably
-not it, such as Qt's private libraries, or those of the packages it uses. `--all` lists
-everything the package defines, and you can add any of it by its name:
+When px isn't sure which library you want, it asks, with all the package's own libraries.
+Those of the packages it uses are listed with `--all`, as are the internal ones of a package
+with components, such as Qt's. You can add any of them by its name:
 
 ```sh
 px add --system Qt6 --all
