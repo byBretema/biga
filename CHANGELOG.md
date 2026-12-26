@@ -4,6 +4,27 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.14.0
+
+Added:
+- `px tree`: which targets use which dependencies, in what version, and what the
+  dependencies download by themselves, which `cmake/deps.lock` doesn't hold.
+  `px tree <target>` shows a part of it, and `px tree --who <dependency>` who uses it.
+- Configure warns when a dependency asks for another version of one that the
+  project imports: a newer one, or of another major.
+
+Changed:
+- A dependency that downloads with `FetchContent` a library the project imports
+  before it gets that import, instead of failing with `cannot create target`.
+  `-D PX_DEPS_ONE_COPY=OFF` turns it off. Imported after it, configure says to
+  move the import up.
+- Projects written for px 0.12 (`px_pre_project(PX_VERSION 0.12)`) are no longer
+  accepted: `px upgrade` them first.
+
+Fixed:
+- A nested px project importing another version of a dependency was ignored
+  without a word: its warning was hidden with the rest of its messages.
+
 ## 0.13.8
 
 Added:

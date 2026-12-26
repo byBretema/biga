@@ -498,6 +498,124 @@ def cmd_list(p, args, rest):
             [" ".join("--" + c.replace("_", "-") for c in CHECKS), "--warnings strict|baseline"])
 
 
+class Tree:
+    """<build>/px_tree.txt (framework/utils/deps_graph.cmake): who links what."""
+
+    def __init__(self, text):
+        self.nodes, self.uses, self.users, self.asks = {}, {}, {}, {}
+        for line in text.splitlines():
+            kind, *f = line.split("|")
+            if kind == "own":
+                self.nodes[f[0]] = (f[1], f[1] if f[2] == "exe" else f"{f[1]} ({f[2]})", f[2])
+            elif kind == "dep":
+                name, version, source, note, own = f
+                label = " ".join(filter(None, [name.lstrip("+"), version]))
+                if source == "fetched":
+                    label += f"  fetched by {note.lstrip('+')}, not in deps.lock"
+                elif source != "git" or note:
+                    label += f"  {note or source}"
+                self.nodes[name] = (name.lstrip("+"), label, "fetched" if source == "fetched" else "dep" if own == "1" else "theirs")
+            elif kind == "link":
+                self.uses.setdefault(f[0], []).append((f[1], f[2]))
+                self.users.setdefault(f[1], []).append((f[0], f[2]))
+            elif kind == "asks":
+                self.asks[f[0], f[1]] = (f[2], "maybe: " if f[3] else "")
+
+    def own(self, node):
+        return self.nodes[node][2] not in ("dep", "theirs", "fetched")
+
+    def find(self, name):
+        """The nodes of that name, as given on the command line: util, fmt::fmt, fmt."""
+        exact = [n for n, (short, _, _) in self.nodes.items() if name in (n, short)]
+        return exact or [n for n, (short, _, _) in self.nodes.items() if name.lower() in short.lower().split("::")]
+
+    def draw(self, node, users=False, seen=None, line="", bars=""):
+        """The node and what it uses, or who uses it. What was drawn above isn't again."""
+        seen = set() if seen is None else seen
+        links = sorted((self.users if users else self.uses).get(node, []), key=lambda x: self.nodes[x[0]][0].lower())
+        above = node in seen and links
+        print(line + self.nodes[node][1] + self.wanted + ("  (above)" if above else ""))
+        if above:
+            return
+        seen.add(node)
+        tee, end, bar = ("├─ ", "└─ ", "│  ") if self.unicode() else ("|- ", "`- ", "|  ")
+        for i, (other, scope) in enumerate(links, 1):
+            user, used = (other, node) if users else (node, other)
+            asked = self.asks.get((user, used))
+            self.wanted = "" if not asked else "  " + asked[1] + (f"asks for {asked[0]}" if users else f"{asked[0]} is asked for")
+            if self.own(user) and self.nodes[user][2] not in ("exe", "test", "module") and (users or scope == "private"):
+                self.wanted = f"  {'PRIVATE_DEPS' if scope == 'private' else 'DEPS'}" + self.wanted
+            last = i == len(links)
+            self.draw(other, users, seen, bars + (end if last else tee), bars + ("   " if last else bar))
+            self.wanted = ""
+
+    wanted = ""
+
+    @staticmethod
+    def unicode():
+        try:
+            "├─└│".encode(sys.stdout.encoding or "ascii")
+        except (UnicodeEncodeError, LookupError):
+            return False
+        return True
+
+
+def read_tree(p):
+    """The tree of the last configure, or of a new one if the project's CMake changed."""
+    preset, build_dir = p.active[:2]
+    file = Path(build_dir) / "px_tree.txt"
+    current = preset == p.preset and build_dir and generated(Path(build_dir)) and file.is_file()
+    sources = [p.root / "CMakeLists.txt", *(p.root / "cmake").glob("*.cmake"), *(p.root / "tests").glob("**/CMakeLists.txt"),
+               *(p.root / "projects").glob("**/CMakeLists.txt")]
+    if not current or max((f.stat().st_mtime for f in sources if f.is_file()), default=0) > file.stat().st_mtime:
+        seed(p.root, p.loader, p.setting)
+        run = quiet_configure(p)
+        if run.returncode:
+            die_configure(p, run, "the project doesn't configure (above)")
+        file = Path(p.active[1]) / "px_tree.txt"
+    if not file.is_file():
+        die("this project's px is older and writes no tree: px upgrade")
+    return Tree(file.read_text(encoding="utf-8"))
+
+
+def cmd_tree(p, args, rest):
+    tree = read_tree(p)
+    name = args.who or args.target
+    if name:
+        found = tree.find(name)
+        if not found:
+            names = sorted({short for short, _, _ in tree.nodes.values()}, key=str.lower)
+            die(f"no target or dependency {name}. There are: {', '.join(names) or 'none'}")
+        for node in found:
+            tree.draw(node, users=bool(args.who))
+            if args.who and not tree.users.get(node):
+                print("   no target uses it" + (f": px remove {node}" if tree.nodes[node][2] == "dep" else ""))
+        return
+    own = [n for n in tree.nodes if tree.own(n)]
+    if not own and not tree.nodes:
+        print("No targets or dependencies yet: px new, px add")
+        return
+    # Tests are left out, they use what's drawn; a library that only tests use isn't.
+    kept = [n for n in own if tree.nodes[n][2] != "test"]
+    roots = [n for n in kept if not any(u in kept for u, _ in tree.users.get(n, []))]
+    seen = set()
+    for node in sorted(roots, key=lambda n: (tree.nodes[n][2] != "exe", tree.nodes[n][0].lower())):
+        tree.draw(node, seen=seen)
+    # Static libraries that link each other have no top.
+    for node in kept:
+        if node not in seen:
+            tree.draw(node, seen=seen)
+    only_tests = {t for n in own if n not in kept for t, _ in tree.uses.get(n, [])} - seen
+    left = [n for n in tree.nodes if not tree.own(n) and n not in seen]
+    for title, nodes in (("Used by tests only", [n for n in left if n in only_tests]),
+                         ("Used by no target (px remove <dependency>)",
+                          [n for n in left if tree.nodes[n][2] == "dep" and not tree.users.get(n)]),
+                         ("Fetched by a dependency, used by no target",
+                          [n for n in left if tree.nodes[n][2] == "fetched" and not tree.users.get(n)])):
+        if nodes:
+            print(f"\n{title}:\n" + "\n".join(f"  {tree.nodes[n][1]}" for n in sorted(nodes, key=str.lower)))
+
+
 def cmd_config(p, args, rest):
     p.configure(always=True)
 
@@ -1157,8 +1275,10 @@ def export_hint(p, run, tried=None):
         source = read_text(deps) if deps.is_file() else ""
         line = next((source.count("\n", 0, c[2]) + 1 for c in cmake_calls(source)
                      if (declares(c) or "").split("::")[0] == clash[1].split("::")[0]), None)
+        # px's own warning, before the error, says it better.
+        fetched = re.search(r"\S+, imported before, already fetched its own.*?(?:both use it|keep one of them)", text)
         return (f"\npx: two dependencies bring {clash[1]}" + (f", one declared in cmake/deps.cmake:{line}" if line else "")
-                + ". Keep one: px remove <dependency>")
+                + (f": {fetched[0]}" if fetched else ". Keep one: px remove <dependency>"))
     missing = missing_packages(run)
     if missing:
         return f"\npx: packages it needs aren't installed: {', '.join(missing)}. Install them, with their development files"
@@ -2535,6 +2655,11 @@ def parser():
     s.add_argument("deps", nargs="*", metavar="<dependency>[@<version>]",
                    help="to the latest release, or to that version; asked without any")
     add("list", cmd_list, "executables, libraries, tests, presets and checks", [preset])
+    s = add("tree", cmd_tree, "which targets use which dependencies, and their versions: px tree [<target>], "
+            "px tree --who <dependency>", [preset])
+    group = s.add_mutually_exclusive_group()
+    group.add_argument("target", nargs="?", help="only what this target, or dependency, uses")
+    group.add_argument("--who", metavar="<dependency>", help="the tree the other way: who uses it (a dependency, or a library of the project)")
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, compiler, checks])
     add("build", cmd_build, "build the given targets, or all: px build [<targets>] [-- <build tool args>]",
         [build]).add_argument("targets", nargs="*")

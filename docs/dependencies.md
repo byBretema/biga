@@ -165,6 +165,60 @@ px update fmt glm
 - Without a terminal, as in CI, `px update` changes nothing: it lists the updates and
   fails if there are any.
 
+## px tree
+
+`px tree` shows which targets use which dependencies, and in what version:
+
+```
+$ px tree
+viewer
+├─ images (shared)
+│  └─ libpng::png v1.6.59  PRIVATE_DEPS
+│     └─ ZLIB::ZLIB 1.3  system
+└─ spdlog::spdlog v1.17.0
+   └─ fmt::fmt 12.2.1
+```
+
+`--who` turns it around, to see where a dependency comes from or whether you can remove
+it:
+
+```
+$ px tree --who fmt
+fmt::fmt 12.2.1
+└─ spdlog::spdlog v1.17.0
+   └─ viewer
+```
+
+- `px tree images` shows only what that target uses. `--who` also takes your own libraries.
+- `system` comes from your system, vcpkg or Conan. `prebuilt` is a
+  [prebuilt library](#prebuilt-libraries).
+- `fetched by <dependency>, not in deps.lock` is a library that a dependency downloads by
+  itself. Its version isn't locked. To lock it, import it before that dependency.
+- What was already drawn says `(above)`. Tests appear only with `--who`, or when you name
+  one.
+
+## Two versions of one dependency
+
+A project uses one version of each dependency: the one imported first. When another
+dependency wants a different one, configure says so:
+
+```
+px warning: maybe: spdlog::spdlog asks for fmt::fmt 12.0.0, but 11.1.4 is used, imported by app.
+To use that one: px update fmt::fmt@12.0.0. Who uses it: px tree --who fmt::fmt
+```
+
+It is only a warning, for a newer version or another major one. `maybe` means that px read
+it in the dependency's CMake files and can't tell if that part runs.
+
+**One copy.** If a dependency downloads a library that you import too, it gets yours
+instead of failing with `cannot create target`. For this to work:
+
+- Your import must come first in `cmake/deps.cmake`. Configure tells you if it doesn't.
+- The dependency must use `FetchContent_MakeAvailable`. px can't replace what it downloads
+  with CPM or `FetchContent_Populate`: keep only one of the two.
+
+`-D PX_DEPS_ONE_COPY=OFF` turns this off.
+
 ## Keywords of px_import_dependency
 
 | Keyword | |
