@@ -1302,7 +1302,7 @@ def wanted_standard(run):
     """The OPTIONS for a dependency that stopped at its C++ standard, "" if it
     didn't: they get the compiler's default (C++14 in Visual Studio), not the project's."""
     error = " ".join(configure_error(run).split())
-    if not re.search(r"C\+\+ ?(?:>=?|<=?|standard)? ?\d\d\b|CXX_STANDARD", error):
+    if not re.search(r"\bc\+\+ ?(?:>=?|<=?|(?:standard )?version|standard)? ?\d[\dxyz]\b|cxx_std(?:_\d\d|andard)", error, re.I):
         return ""
     m = re.search(r"C\+\+ standard +-> (\d+)", run.stdout)
     return f"CMAKE_CXX_STANDARD={m[1]}" if m else ""
@@ -1982,9 +1982,10 @@ def cmd_add(p, args, rest):
         width = max(len(k) for k, _ in rows)
         block = f"px_import_dependency({name}\n" + "".join(f"  {k:{width}}  {v}\n" for k, v in rows) + ")\n"
         if unfinished:
+            more = f"  # {'OPTIONS':{width}}  <NAME>=<value>\n)\n" if not options else ")\n"
             block = ("# TODO: it doesn't configure yet, `px config` says why"
                      + (f". {name} is a guess: the name of its CMake target" if guessed else "") + ".\n"
-                     + block[:-2] + f"  # {'OPTIONS':{width}}  <NAME>=<value>\n)\n")
+                     + block[:-2] + more)
         out = text + ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "") + block
         if "\r\n" in text:
             out = out.replace("\r\n", "\n").replace("\n", "\r\n")
@@ -2027,9 +2028,10 @@ def cmd_add(p, args, rest):
         run, lines = look("")
         options = wanted_standard(run) if lines and "fetched" in lines else ""
         if options:
-            print(f"px: it wants another C++ standard than the compiler's default: trying OPTIONS {options}", flush=True)
+            print(f"px: it stops at its C++ standard, the compiler's default: trying OPTIONS {options}", flush=True)
             again = look(options)
-            if again[1] and "fetched" not in again[1]:
+            # Or past that, at something else.
+            if again[1] and ("fetched" not in again[1] or not wanted_standard(again[0])):
                 run, lines = again
             else:
                 options = ""

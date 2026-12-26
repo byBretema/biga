@@ -114,6 +114,8 @@ def check(name, jobs):
     if options:
         text = deps.read_text(encoding="utf-8")
         text, kept = re.subn(r"# OPTIONS( +)<NAME>=<value>", lambda m: f"OPTIONS{m[1]}{options}", text)
+        if not kept and "  OPTIONS " in text:  # px's own
+            text, kept = re.subn(r"(  OPTIONS +[^\n]+)", rf"\1 {options}", text)
         if not kept:  # it configures here without them
             end = text.rindex(")")
             text = f"{text[:end]}  OPTIONS {options}\n)\n"
@@ -182,12 +184,13 @@ def main():
         for future in concurrent.futures.as_completed([pool.submit(one, n) for n in names]):
             name, ok, result, seconds = future.result()
             if result.startswith("skipped"):
-                skipped.append(name)
                 ok = not args.no_skip
+                if ok:
+                    skipped.append(name)
             print(f"{'FAIL' if not ok else 'skip' if name in skipped else 'ok  '} {name:15} {seconds:4.0f}s  {result}", flush=True)
             if not ok:
                 failed.append(name)
-    fine = len(names) - len({*failed, *skipped})
+    fine = len(names) - len(failed) - len(skipped)
     print(f"\n{fine} of {len(names)} fine" + (f"; skipped: {', '.join(skipped)}" if skipped else "") + (f"; failed: {', '.join(failed)}" if failed else "")
           + f". Logs: {OUT}/<name>/log.txt")
     return bool(failed)

@@ -545,6 +545,9 @@ add_test(NAME dep_install_unused
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_install" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_install.cmake")
 set_tests_properties(dep_install_unused PROPERTIES PASS_REGULAR_EXPRESSION "unused targets a dep installs: built")
+add_test(NAME dep_scope COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_scope" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_scope.cmake")
+set_tests_properties(dep_scope PROPERTIES PASS_REGULAR_EXPRESSION "OPTIONS CMAKE_[*] and header-only deps: checked")
 
 # verify_headers' ../ include check (utils/check_includes.cmake).
 add_test(NAME includes
