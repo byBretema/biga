@@ -220,8 +220,8 @@ function(__px_store_source out out_commit out_how stamp)
         file(REMOVE_RECURSE "${dir}")
         __px_writable("${tmp}" OFF)
         __px_store_names("${tmp}" "${tmp}.names")
-        file(RENAME "${tmp}" "${dir}")
-        file(RENAME "${tmp}.names" "${dir}.names")
+        __px_store_move("${tmp}" "${dir}")
+        __px_store_move("${tmp}.names" "${dir}.names")
         set(how "fetched")
       else()
         file(REMOVE_RECURSE "${tmp}")
@@ -232,6 +232,25 @@ function(__px_store_source out out_commit out_how stamp)
   set(${out} "${dir}" PARENT_SCOPE)
   set(${out_commit} "${commit}" PARENT_SCOPE)
   set(${out_how} "${how}" PARENT_SCOPE)
+endfunction()
+
+
+# On Windows a new file may be open in another process for some time (antivirus,
+# indexer), and its dir can't be renamed: tried again, then copied.
+function(__px_store_move from to)
+  foreach(try RANGE 10)
+    file(RENAME "${from}" "${to}" RESULT rc)
+    if(rc EQUAL 0)
+      return()
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 0.5)
+  endforeach()
+  if(IS_DIRECTORY "${from}")
+    file(COPY "${from}/" DESTINATION "${to}")
+  else()
+    file(COPY_FILE "${from}" "${to}")
+  endif()
+  file(REMOVE_RECURSE "${from}")
 endfunction()
 
 
@@ -692,9 +711,12 @@ function(__px_store_build out)
   endif()
   # How `px install` puts it in a prefix (__px_install_dep_script).
   file(CONFIGURE OUTPUT "${pkg}/cmake_install.cmake" @ONLY CONTENT [[
-file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}" TYPE DIRECTORY USE_SOURCE_PERMISSIONS FILES "@pkg@/install/"
-  # Read-only in the cache.
-  REGEX "/include/" PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
+file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}" TYPE DIRECTORY USE_SOURCE_PERMISSIONS FILES "@pkg@/install/")
+# Read-only in the cache.
+file(GLOB_RECURSE __px_files RELATIVE "@pkg@/install" "@pkg@/install/include/*")
+foreach(__px_file IN LISTS __px_files)
+  file(CHMOD "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/${__px_file}" PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
+endforeach()
 # Its .pc files have the prefix it was built with.
 file(GLOB_RECURSE __px_files RELATIVE "@pkg@/install" "@pkg@/install/*.pc" "@pkg@/install/*.cmake" "@pkg@/install/*-config")
 foreach(__px_file IN LISTS __px_files)
