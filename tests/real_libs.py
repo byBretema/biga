@@ -66,7 +66,7 @@ LIBS = {
     "fmt-conan": ("--conan fmt/[>=11] fmt", "fmt::fmt", "fmt/format.h", 'fmt::format("{}", 42) != "42"', ""),
     "fmt-conan-shared": ("--conan fmt/[>=11] fmt fmt/*:shared=True", "fmt::fmt", "fmt/format.h",
                          'fmt::format("{}", 42) != "42"', ""),
-    "openssl-conan": ("--conan openssl/[>=3] OpenSSL::SSL", "OpenSSL::SSL", "openssl/ssl.h",
+    "openssl-conan": ("--conan openssl/[>=3,<4] OpenSSL::SSL", "OpenSSL::SSL", "openssl/ssl.h",
                       "[] { SSL_CTX* c = SSL_CTX_new(TLS_method()); SSL_CTX_free(c); return c == nullptr; }()", ""),
     "boost-conan": ("--conan boost/[>=1.83] Boost::filesystem", "Boost::filesystem", "boost/filesystem.hpp",
                     'boost::filesystem::path("/a/b").filename() != "b"', ""),
@@ -104,8 +104,10 @@ def check(name, jobs):
             rc = subprocess.run([str(c) for c in command], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                 stdout=out, stderr=subprocess.STDOUT).returncode
         if rc and not may_fail:
-            tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-25:]
-            raise Failed("\n".join([f"exit {rc}: {' '.join(map(str, command))}", *tail]))
+            lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+            # Other jobs go on after the error: it can be far from the end.
+            errors = [line for line in lines[:-25] if re.search(r"\b(error|fatal)\b.*:", line, re.I)][-10:]
+            raise Failed("\n".join([f"exit {rc}: {' '.join(map(str, command))}", *errors, "...", *lines[-25:]]))
         return rc
 
     def px(*args, **kw):
