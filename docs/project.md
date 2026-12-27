@@ -109,6 +109,20 @@ biga docs                    # the topics of these docs, offline
 biga docs migrating          # print one
 ```
 
+`Tab` completes its commands, flags, targets and dependencies once your shell loads what
+`biga completions` prints:
+
+```sh
+# bash, in ~/.bashrc
+eval "$(biga completions bash)"
+# zsh, in ~/.zshrc
+eval "$(biga completions zsh)"
+# fish, once (again after biga self update)
+biga completions fish > ~/.config/fish/completions/biga.fish
+# PowerShell, in $PROFILE
+biga completions powershell | Out-String | Invoke-Expression
+```
+
 To install it with uv directly:
 
 ```sh

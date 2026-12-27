@@ -130,6 +130,10 @@ if(uv_exe)
   add_test(NAME biga_cli_examples COMMAND ${CMAKE_COMMAND} -D "BIGA=${biga_cli}" -D "TEMPLATE=${repo}/template"
     -D "BIGA_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/examples" -P "${CMAKE_CURRENT_SOURCE_DIR}/examples.cmake")
   set_tests_properties(biga_cli_examples PROPERTIES FIXTURES_REQUIRED biga_cli PASS_REGULAR_EXPRESSION "examples: checked")
+  # In the shells there are.
+  add_test(NAME biga_cli_completions COMMAND ${CMAKE_COMMAND} -D "BIGA=${biga_cli}"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/completions" -P "${CMAKE_CURRENT_SOURCE_DIR}/completions.cmake")
+  set_tests_properties(biga_cli_completions PROPERTIES FIXTURES_REQUIRED biga_cli PASS_REGULAR_EXPRESSION "completions: checked in")
   # biga add, link, unlink, remove, with their questions.
   add_test(NAME biga_cli_add COMMAND ${CMAKE_COMMAND} -D "BIGA=${biga_cli}" -D "PYTHON=${biga_python}"
     -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/add"
