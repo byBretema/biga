@@ -21,6 +21,10 @@ Added:
   (`--days <n>`). It asks which, and `-y` doesn't.
 - `px tree` says which dependencies come from there, and why the rest don't.
 
+Fixed:
+- With Xcode's generator (16 or newer), Debug builds with warnings as errors failed:
+  `'_LIBCPP_HARDENING_MODE' macro redefined`.
+
 ## 0.14.1
 
 Fixed:
