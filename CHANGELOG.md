@@ -12,6 +12,10 @@ Breaking:
   doesn't move projects of earlier releases: make a new one with `biga init` and copy
   your `projects/`, `tests/` and `cmake/deps.cmake` into it, with the new names.
 
+Fixed:
+- With git set to sign commits or tags (`commit.gpgsign`, `tag.gpgsign`), or with hooks for
+  every repository (`core.hooksPath`), dependencies couldn't be fetched or patched.
+
 ## 0.15.0
 
 Added:
