@@ -59,7 +59,8 @@ A target sees only what it lists. Nothing reaches it by accident.
 - `DEPS` is what the target uses. On a library, put here what its public headers
   use, because the library's users get it too.
 - `PRIVATE_DEPS` is what only the library's `.cpp` files use. Its users don't see
-  it. For a SHARED library, it isn't in the installed package either.
+  it. For a SHARED library, it isn't in the installed package either, except its own file
+  when it is a shared library, which yours needs to start.
 
 Link your own targets as `<project>::<name>` (`myproj::util`), not as `util`.
 That name also works wherever CMake takes a target, such as the `COMMAND` of a

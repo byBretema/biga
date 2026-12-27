@@ -275,7 +275,8 @@ warns if a later one asks for something else.
 
 If px can't find the include directory, configure stops and asks for `INCLUDE_DIR`.
 This happens when a library has no CMake target, or its target declares no directory or
-several.
+several, as zlib (`INCLUDE_DIR .`) and enet (`INCLUDE_DIR include`). `px add` finds it and
+writes it.
 
 ## Options
 
@@ -368,6 +369,9 @@ px build --no-deps-cache       # in this build directory, until --deps-cache
 export PX_DEPS_CACHE=OFF       # in every new one
 ```
 
+For everyone who builds a project, put `set(PX_DEPS_CACHE OFF)` before `px_post_project()`
+in its `CMakeLists.txt`.
+
 **What makes another build**: the version, patches, `OPTIONS`, build type, compiler and
 its flags, the toolchain file, and the dependencies it uses. Also what it reads of your
 project (variables, cache entries, `include_directories()`), of the environment
@@ -400,6 +404,8 @@ What is different from a dependency that builds in your project:
 - **All that it installs is built**, not only what you link: a big library like abseil
   takes longer the first time.
 - **You get only what it installs**: a header that its CMake doesn't install isn't there.
+- **`OPTIONS` build another one**: when `px link` adds an install option, the next
+  configure builds that dependency again.
 - **It knows only its place in the cache**: a library that compiles in its install
   directory, to find its data files, looks for them there. For one that you install or
   package, use `CACHE OFF`.

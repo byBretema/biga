@@ -6,7 +6,7 @@
 # made (.px-registry), and in it only what is named as px names them.
 # LIST: writes there what it would delete, a line each, and deletes nothing:
 #   <pkg or src>/<name>|<what it is>|<last use>|<bytes>
-# but not the sources that go with their packages. ONLY: deletes no other of those.
+# and for the sources that go with those packages, with|<bytes>. ONLY: deletes no other of those.
 cmake_minimum_required(VERSION 3.28)
 include("${CMAKE_CURRENT_LIST_DIR}/logger.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/dep_store.cmake")
@@ -160,7 +160,8 @@ endfunction()
 set(total 0)
 set(deleted 0)
 set(needed "") # by a package that stays
-set(freed "")  # by one deleted
+set(freed "")  # by one deleted, or listed
+set(with 0)    # their bytes, listed
 px_dirs(packages pkg "${package_name}")
 foreach(name IN LISTS packages)
   set(package "${store}/pkg/${name}")
@@ -181,7 +182,7 @@ foreach(name IN LISTS packages)
   if(time LESS_EQUAL limit AND (NOT DEFINED ONLY OR "pkg/${name}" IN_LIST ONLY))
     unused("pkg/${name}" "${date_file}")
   endif()
-  if(gone AND NOT LIST)
+  if(gone)
     list(APPEND freed "${source}")
   else()
     list(APPEND needed "${source}")
@@ -200,7 +201,12 @@ foreach(name IN LISTS sources)
     set(date_file "${source}.names")
   endif()
   last_used(time "${date_file}")
-  if(time LESS_EQUAL limit)
+  if(LIST AND name IN_LIST freed)
+    if(time LESS_EQUAL limit)
+      size_of(bytes "${source}")
+      math(EXPR with "${with} + ${bytes}")
+    endif()
+  elseif(time LESS_EQUAL limit)
     unused("src/${name}" "${date_file}")
   endif()
 endforeach()
@@ -222,6 +228,9 @@ if(NOT LIST AND deleted GREATER 0)
 endif()
 
 if(LIST)
+  if(with GREATER 0)
+    file(APPEND "${LIST}" "with|${with}\n")
+  endif()
   return()
 endif()
 if(deleted EQUAL 0)

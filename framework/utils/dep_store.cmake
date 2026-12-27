@@ -556,6 +556,14 @@ endfunction()
 
 # Waits for another configure that has it, and says so.
 macro(__px_store_lock file what)
+  # file(LOCK) stops at one it can't open, with no word of why.
+  if(EXISTS "${file}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E touch "${file}" RESULT_VARIABLE __px_lock_rc OUTPUT_QUIET ERROR_QUIET)
+    if(NOT __px_lock_rc EQUAL 0)
+      px_log_fatal("${qualified}: cannot write ${file}. If another user made it (a px build with sudo), "
+        "give ${store} back to yours, or delete it: what is missing is built again")
+    endif()
+  endif()
   file(LOCK "${file}" GUARD FUNCTION TIMEOUT 0 RESULT_VARIABLE __px_lock_rc)
   if(NOT __px_lock_rc EQUAL 0)
     __px_log_msg(NOTICE "px: another configure is ${what}: waiting for it")
@@ -1139,10 +1147,6 @@ macro(__px_store_failed what)
   if(gone)
     px_log_fatal("${qualified}: ${gone} deleted meanwhile (px clean --registry): configure again")
   endif()
-  # Not its fault: the next configure tries again.
-  if(full)
-    set(kind retry)
-  endif()
   # Someone edited or deleted some of its sources: they are fetched again.
   execute_process(COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=no WORKING_DIRECTORY "${src}"
     OUTPUT_VARIABLE changed ERROR_QUIET)
@@ -1150,6 +1154,13 @@ macro(__px_store_failed what)
     file(REMOVE "${src}.names")
     set(kind retry)
     set(why " Its sources in ${src} had changes: the next configure fetches them again.")
+  endif()
+  if(full)
+    px_log_warning("no space left on the disk of ${store} to build ${qualified}, once per machine: it's built in "
+      "the project. With space, the next configure builds it there; px clean --registry frees some.\n  Its log: ${log}")
+    file(REMOVE_RECURSE "${build}" "${pkg}/install")
+    set(${out} "retry|the disk was full" PARENT_SCOPE)
+    return()
   endif()
   px_log_warning("${qualified} doesn't ${what} apart from the project, once per machine: it's built in the "
     "project.${why} CACHE OFF in its px_import_dependency does it from the start.\n  Its log: ${log}\n  ${shown}")

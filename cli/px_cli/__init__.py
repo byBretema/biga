@@ -672,6 +672,13 @@ def build_only_exe(p):
 
 def cmd_run(p, args, rest):
     if args.target:
+        p.configure()
+        if not (Path(p.active[1]) / "exe" / args.target).is_file():
+            p.configure(always=True)  # one made since the last configure
+        exes = Path(p.active[1]) / "exe"
+        if not (exes / args.target).is_file():
+            there = sorted(f.name for f in exes.glob("*"))
+            die(f"there's no program '{args.target}'" + (f", only: {', '.join(there)}" if there else ", nor any other"))
         p.build([args.target])
     else:
         args.target = build_only_exe(p)
@@ -739,16 +746,19 @@ def clean_registry(args):
             listed = Path(tmp) / "list.txt"
             call([*clean, "-D", f"LIST={listed.as_posix()}", *script])
             found = [line.split("|") for line in listed.read_text(encoding="utf-8").splitlines()]
-        found = [(f[0].removeprefix("pkg/"), *f) for f in found]
+        sources = sum(int(f[1]) for f in found if f[0] == "with")
+        found = [(f[0].removeprefix("pkg/"), *f) for f in found if f[0] != "with"]
         if not found:
             print(f"px: every dependency there was used in the last {args.days} days: nothing to delete" if args.days
                   else "px: no dependencies there: nothing to delete")
             return
         width = max(len(f[0]) for f in found)
         rows = [f"{name:{width}}  {date}  {-(-int(size) // 2**20):4} MB  {what}" for name, _, what, date, size in found]
+        total = -(-(sources + sum(int(f[4]) for f in found)) // 2**20)
+        said = f"{total} MB in all" + (f", {-(-sources // 2**20)} MB of them their sources" if sources else "")
         if not terminal():
-            show_choices(f"unused for {args.days} days:", rows, f"px clean --registry --days {args.days} --yes   (all of them)")
-        chosen = select("Last used on these dates. Unmark those to keep", rows, range(len(rows)))
+            show_choices(f"unused for {args.days} days, {said}:", rows, f"px clean --registry --days {args.days} --yes   (all of them)")
+        chosen = select(f"Last used on these dates, {said}. Unmark those to keep", rows, range(len(rows)))
         if not chosen:
             print("px: nothing deleted")
             return

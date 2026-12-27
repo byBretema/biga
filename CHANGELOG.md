@@ -13,6 +13,8 @@ Breaking:
   targets: add `CACHE OFF` to that import. `px build --no-deps-cache` or
   `PX_DEPS_CACHE=OFF` in the environment builds them in the project as before.
   See "Build dependencies once" in `docs/dependencies.md`.
+- What can't be built apart from a project builds in it, as before, and configure says why.
+  One that fails to build apart does too, with a warning.
 
 Added:
 - `CACHE OFF` in a `px_import_dependency`, `PX_DEPS_CACHE` and `PX_DEPS_CACHE_DIR`.
@@ -26,6 +28,7 @@ Changed:
 - `-j` and `PX_JOBS` also limit the dependencies that a configure builds.
 - The template's CI keeps the built dependencies between runs and deletes the unused ones.
   To have it in your project, copy the two steps from the template's `ci.yml`.
+- `px run` of a program that isn't there lists those there are.
 - Configure says `Fetched already ->`, not `From cache ->`, for a dependency in `.deps/`.
 
 Fixed:
