@@ -66,7 +66,7 @@ LIBS = {
     "fmt-conan": ("--conan fmt/[>=11] fmt", "fmt::fmt", "fmt/format.h", 'fmt::format("{}", 42) != "42"', ""),
     "fmt-conan-shared": ("--conan fmt/[>=11] fmt fmt/*:shared=True", "fmt::fmt", "fmt/format.h",
                          'fmt::format("{}", 42) != "42"', ""),
-    "openssl-conan": ("--conan openssl/[>=3,<4] OpenSSL::SSL", "OpenSSL::SSL", "openssl/ssl.h",
+    "openssl-conan": ("--conan openssl/[~3] OpenSSL::SSL", "OpenSSL::SSL", "openssl/ssl.h",
                       "[] { SSL_CTX* c = SSL_CTX_new(TLS_method()); SSL_CTX_free(c); return c == nullptr; }()", ""),
     "boost-conan": ("--conan boost/[>=1.83] Boost::filesystem", "Boost::filesystem", "boost/filesystem.hpp",
                     'boost::filesystem::path("/a/b").filename() != "b"', ""),
