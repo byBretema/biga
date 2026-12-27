@@ -5,7 +5,7 @@ include_guard(DIRECTORY)
 #-------------------------------------------------------------------------------
 # Printing — fmtlib
 #-------------------------------------------------------------------------------
-px_import_dependency(fmt::fmt
+biga_import_dependency(fmt::fmt
   GITHUB      fmtlib/fmt
   TAG         11.1.4
   INCLUDE_DIR include
@@ -18,7 +18,7 @@ px_import_dependency(fmt::fmt
 #-------------------------------------------------------------------------------
 # Networking — Asio (standalone)
 #-------------------------------------------------------------------------------
-px_import_dependency(asio::asio
+biga_import_dependency(asio::asio
   GITHUB      chriskohlhoff/asio
   TAG         asio-1-38-2
   INCLUDE_DIR asio/include
@@ -29,7 +29,7 @@ px_import_dependency(asio::asio
 #-------------------------------------------------------------------------------
 # HTTP Server — cpp-httplib
 #-------------------------------------------------------------------------------
-px_import_dependency(httplib::httplib
+biga_import_dependency(httplib::httplib
   GITHUB      yhirose/cpp-httplib
   TAG         v0.18.2
   INCLUDE_DIR .
@@ -38,7 +38,7 @@ px_import_dependency(httplib::httplib
 #-------------------------------------------------------------------------------
 # HTTP Requests — cpr
 #-------------------------------------------------------------------------------
-px_import_dependency(cpr::cpr
+biga_import_dependency(cpr::cpr
   GITHUB      libcpr/cpr
   TAG         1.11.1
   INCLUDE_DIR include
@@ -50,7 +50,7 @@ px_import_dependency(cpr::cpr
 #-------------------------------------------------------------------------------
 # JSON — Glaze
 #-------------------------------------------------------------------------------
-px_import_dependency(glaze::glaze
+biga_import_dependency(glaze::glaze
   GITHUB      stephenberry/glaze
   TAG         v7.9.1
   INCLUDE_DIR include
@@ -63,7 +63,7 @@ px_import_dependency(glaze::glaze
 #-------------------------------------------------------------------------------
 # Unicode — utfcpp
 #-------------------------------------------------------------------------------
-px_import_dependency(utfcpp::utfcpp
+biga_import_dependency(utfcpp::utfcpp
   GITHUB      nemtrif/utfcpp
   TAG         v4.0.6
   INCLUDE_DIR source
@@ -73,7 +73,7 @@ px_import_dependency(utfcpp::utfcpp
 #-------------------------------------------------------------------------------
 # CLI Args — argparse
 #-------------------------------------------------------------------------------
-px_import_dependency(argparse::argparse
+biga_import_dependency(argparse::argparse
   GITHUB      p-ranav/argparse
   TAG         v3.2
   INCLUDE_DIR include
@@ -83,7 +83,7 @@ px_import_dependency(argparse::argparse
 #-------------------------------------------------------------------------------
 # Maths — GLM (its include dir: the target glm::glm links has it)
 #-------------------------------------------------------------------------------
-px_import_dependency(glm::glm
+biga_import_dependency(glm::glm
   GITHUB      g-truc/glm
   TAG         1.0.1
   OPTIONS     GLM_TEST_ENABLE=OFF
@@ -93,7 +93,7 @@ px_import_dependency(glm::glm
 #-------------------------------------------------------------------------------
 # Regex — CTRE
 #-------------------------------------------------------------------------------
-px_import_dependency(ctre::ctre
+biga_import_dependency(ctre::ctre
   GITHUB      hanickadot/compile-time-regular-expressions
   TAG         v3.10.0
   INCLUDE_DIR include
@@ -102,7 +102,7 @@ px_import_dependency(ctre::ctre
 #-------------------------------------------------------------------------------
 # Function2 — function2::function2
 #-------------------------------------------------------------------------------
-px_import_dependency(function2::function2
+biga_import_dependency(function2::function2
   GITHUB      Naios/function2
   TAG         4.2.2
   INCLUDE_DIR include
@@ -112,7 +112,7 @@ px_import_dependency(function2::function2
 #-------------------------------------------------------------------------------
 # Better Enums
 #-------------------------------------------------------------------------------
-px_import_dependency(enum::enum
+biga_import_dependency(enum::enum
   GITHUB      aantron/better-enums
   TAG         0.11.3
   INCLUDE_DIR .
@@ -121,7 +121,7 @@ px_import_dependency(enum::enum
 #-------------------------------------------------------------------------------
 # Ranges — range-v3
 #-------------------------------------------------------------------------------
-px_import_dependency(range-v3::range-v3
+biga_import_dependency(range-v3::range-v3
   GITHUB      ericniebler/range-v3
   TAG         0.12.0
   INCLUDE_DIR include
@@ -136,7 +136,7 @@ px_import_dependency(range-v3::range-v3
 #-------------------------------------------------------------------------------
 # Hash map/set — parallel-hashmap (replaces abseil flat_hash_map/flat_hash_set)
 #-------------------------------------------------------------------------------
-px_import_dependency(phmap::phmap
+biga_import_dependency(phmap::phmap
   GITHUB      greg7mdp/parallel-hashmap
   TAG         v2.0.0
   INCLUDE_DIR .
@@ -146,7 +146,7 @@ px_import_dependency(phmap::phmap
 #-------------------------------------------------------------------------------
 # ECS — EnTT (entity-component-system)
 #-------------------------------------------------------------------------------
-px_import_dependency(EnTT::EnTT
+biga_import_dependency(EnTT::EnTT
   GITHUB      skypjack/entt
   TAG         v4.0.0
   INCLUDE_DIR src
@@ -160,7 +160,7 @@ px_import_dependency(EnTT::EnTT
 #-------------------------------------------------------------------------------
 # EASTL — east::string / east::vector
 #-------------------------------------------------------------------------------
-px_import_dependency(EASTL::EASTL
+biga_import_dependency(EASTL::EASTL
   GITHUB      electronicarts/EASTL
   TAG         3.21.23
   INCLUDE_DIR include
@@ -174,7 +174,7 @@ px_import_dependency(EASTL::EASTL
 #       Uncomment and adapt the following block once SDL2 is available.
 #
 # find_package(SDL2 REQUIRED)
-# px_import_dependency(gpu::gpu
+# biga_import_dependency(gpu::gpu
 #   GITHUB      grimfang4/sdl-gpu
 #   TAG         master
 #   OPTIONS     SDL_GPU_DISABLE_PNG=ON
@@ -182,7 +182,7 @@ px_import_dependency(EASTL::EASTL
 # )
 #-------------------------------------------------------------------------------
 
-px_log_ln()
-px_log_status("All dependencies fetched and configured.")
+biga_log_ln()
+biga_log_status("All dependencies fetched and configured.")
 
 

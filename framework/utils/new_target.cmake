@@ -1,7 +1,7 @@
-# cmake -D NAME=<name> -D TYPE=<EXE|SHARED|STATIC|HEADER_ONLY|MODULE|TEST> -P <px>/utils/new_target.cmake
+# cmake -D NAME=<name> -D TYPE=<EXE|SHARED|STATIC|HEADER_ONLY|MODULE|TEST> -P <biga>/utils/new_target.cmake
 # Scaffolds projects/<NAME> and adds it to projects/CMakeLists.txt; a TEST
 # is one file, tests/test_<NAME>.cpp (the test_ prefix added if missing), a
-# test of its own through tests/CMakeLists.txt's px_make_tests() (added there
+# test of its own through tests/CMakeLists.txt's biga_make_tests() (added there
 # when missing).
 
 cmake_minimum_required(VERSION 3.28)
@@ -44,27 +44,27 @@ if(TYPE STREQUAL "TEST")
   if(EXISTS "${list_file}")
     file(READ "${list_file}" content)
   endif()
-  if(NOT content MATCHES "(^|\n)[ \t]*px_make_tests\\(")
+  if(NOT content MATCHES "(^|\n)[ \t]*biga_make_tests\\(")
     if(content AND NOT content MATCHES "\n$")
       string(APPEND content "\n")
     endif()
-    file(WRITE "${list_file}" "${content}# Each source file here is a test of its own, linking DEPS.\npx_make_tests()\n")
+    file(WRITE "${list_file}" "${content}# Each source file here is a test of its own, linking DEPS.\nbiga_make_tests()\n")
   endif()
   file(RELATIVE_PATH rel "${root}" "${dir}.cpp")
-  message(STATUS "created test: ${NAME} (${rel}; its deps: px_make_tests(DEPS ...) in tests/CMakeLists.txt)")
+  message(STATUS "created test: ${NAME} (${rel}; its deps: biga_make_tests(DEPS ...) in tests/CMakeLists.txt)")
   return()
 elseif(TYPE STREQUAL "EXE")
-  file(WRITE "${dir}/CMakeLists.txt" "px_make_exe(${NAME})\n")
+  file(WRITE "${dir}/CMakeLists.txt" "biga_make_exe(${NAME})\n")
   file(WRITE "${dir}/main.cpp" "int main() {\n    return 0;\n}\n")
 else()
-  file(WRITE "${dir}/CMakeLists.txt" "px_make_lib(${NAME} ${TYPE})\n")
+  file(WRITE "${dir}/CMakeLists.txt" "biga_make_lib(${NAME} ${TYPE})\n")
   if(TYPE STREQUAL "MODULE")
     # Loaded, never included: no header.
     file(WRITE "${dir}/${NAME}.cpp" "// ${id}_API marks what its loader looks up (dlsym, GetProcAddress).\n#include \"${prefix}/export.hpp\"\n")
   elseif(TYPE STREQUAL "HEADER_ONLY")
     file(WRITE "${dir}/${NAME}.hpp" "#pragma once\n\nnamespace ${NAME} {}\n")
   else()
-    # ${id}_API marks what the lib exports (px_make_lib generates the header).
+    # ${id}_API marks what the lib exports (biga_make_lib generates the header).
     file(WRITE "${dir}/${NAME}.hpp" "#pragma once\n\n#include \"${prefix}/export.hpp\"\n\nnamespace ${NAME} {}\n")
     file(WRITE "${dir}/${NAME}.cpp" "#include \"${NAME}.hpp\"\n")
   endif()

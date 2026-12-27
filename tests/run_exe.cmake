@@ -1,5 +1,5 @@
 # cmake -D "EXE_FILE=<build>/exe/<name>" -P run_exe.cmake
-# Runs the exe px run would: the path px_make_exe wrote (a macOS bundle's
+# Runs the exe biga run would: the path biga_make_exe wrote (a macOS bundle's
 # binary, for GUI exes). Fails with its exit code.
 cmake_minimum_required(VERSION 3.28)
 file(READ "${EXE_FILE}" exe)

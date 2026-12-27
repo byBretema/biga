@@ -1,18 +1,18 @@
-# cmake -D PX=<px> -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P run_only_exe.cmake
-# `px run` without a name runs the only exe, names them when there are several
+# cmake -D BIGA=<biga> -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P run_only_exe.cmake
+# `biga run` without a name runs the only exe, names them when there are several
 # (one made since the last configure too), and says so with none. A build of
 # one target after a preset switch updates the root compile_commands.json.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 file(COPY "${TEMPLATE}/" DESTINATION "${WORK}")
-set(ENV{PX_DIR} "${PX_DIR}")
-set(ENV{PX_DEPS_DIR} "${WORK}/deps")
+set(ENV{BIGA_DIR} "${BIGA_DIR}")
+set(ENV{BIGA_DEPS_DIR} "${WORK}/deps")
 
-function(px expected_rc regex)
-  execute_process(COMMAND "${PX}" ${ARGN} WORKING_DIRECTORY "${WORK}"
+function(biga expected_rc regex)
+  execute_process(COMMAND "${BIGA}" ${ARGN} WORKING_DIRECTORY "${WORK}"
     OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
   if(NOT rc EQUAL expected_rc OR NOT out MATCHES "${regex}")
-    message(FATAL_ERROR "px ${ARGN}: exit ${rc}, expected ${expected_rc} and '${regex}':\n${out}")
+    message(FATAL_ERROR "biga ${ARGN}: exit ${rc}, expected ${expected_rc} and '${regex}':\n${out}")
   endif()
 endfunction()
 
@@ -23,21 +23,21 @@ function(compile_commands_of preset)
   endif()
 endfunction()
 
-px(1 "no executable to run" run)
-px(0 "" new one)
-px(0 "RUN" run)
+biga(1 "no executable to run" run)
+biga(0 "" new one)
+biga(0 "RUN" run)
 compile_commands_of(debug)
-px(0 "RUN" run one --release)
+biga(0 "RUN" run one --release)
 compile_commands_of(release)
-px(0 "RUN" run --preset debug)
+biga(0 "RUN" run --preset debug)
 compile_commands_of(debug)
-px(0 "" new two)
-px(1 "several executables, px run <name>: one, two" run)
-px(0 "RUN" run two)
-px(1 "there's no program 'three', only: one, two" run three)
-px(0 "" new three)
-px(0 "RUN" run three)
+biga(0 "" new two)
+biga(1 "several executables, biga run <name>: one, two" run)
+biga(0 "RUN" run two)
+biga(1 "there's no program 'three', only: one, two" run three)
+biga(0 "" new three)
+biga(0 "RUN" run three)
 file(REMOVE_RECURSE "${WORK}/projects/two" "${WORK}/projects/three")
 file(WRITE "${WORK}/projects/CMakeLists.txt" "add_subdirectory(one)\n")
-px(0 "RUN" run)
-message(STATUS "px run without a name: checked")
+biga(0 "RUN" run)
+message(STATUS "biga run without a name: checked")

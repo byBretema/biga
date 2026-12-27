@@ -1,5 +1,5 @@
-# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> [-D MULTI=<generator>] -P dep_store.cmake
-# PX_DEPS_CACHE, with made-up repos over file://: each dep built once, used by
+# cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> [-D MULTI=<generator>] -P dep_store.cmake
+# BIGA_DEPS_CACHE, with made-up repos over file://: each dep built once, used by
 # another project and by two that configure at once; one that uses another; what
 # makes a new build (OPTIONS, -D, a patch, a new version of a dep it uses, a changed
 # system file) and what doesn't; those built in the project, and why; CACHE OFF; a
@@ -42,7 +42,7 @@ file(READ "${WORK}/two.log" more)
 if(NOT rcs STREQUAL "0;0")
   message(FATAL_ERROR "two at once: ${rcs}\n${out}${more}")
 endif()
-string(REGEX MATCHALL "px: built [a-z]+" built "${out}${more}")
+string(REGEX MATCHALL "biga: built [a-z]+" built "${out}${more}")
 list(LENGTH built count)
 if(NOT count EQUAL 2)
   # What they differ in, first of all.
@@ -82,7 +82,7 @@ file(REMOVE_RECURSE "${store}/blank")
 command_of(command one)
 execute_process(COMMAND ${command} OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
 file(STRINGS "${blank}" after)
-if(rc OR out MATCHES "px: built")
+if(rc OR out MATCHES "biga: built")
   list(REMOVE_ITEM after ${before})
   list(JOIN after "\n  " after)
   message(FATAL_ERROR "an empty project measured twice differs:\n  ${after}\n${out}")
@@ -110,7 +110,7 @@ file(READ "${WORK}/one/cmake/deps.cmake" text)
 file(WRITE "${WORK}/one/cmake/deps.cmake" "set(BASE_LOUD ON)\n${text}")
 run(one)
 file(WRITE "${WORK}/one/cmake/patches/three.cmake"
-  "file(WRITE \"\${PX_DEP_SOURCE_DIR}/base.cpp\" \"#include <base.hpp>\\nint base() { return 3; }\\n\")\n")
+  "file(WRITE \"\${BIGA_DEP_SOURCE_DIR}/base.cpp\" \"#include <base.hpp>\\nint base() { return 3; }\\n\")\n")
 uses(one "base v2 PATCH \"\${CMAKE_CURRENT_SOURCE_DIR}/cmake/patches/three.cmake\"" "return base() - 3;")
 configure(one BUILDS base EXPECT "(patched)")
 run(one)
@@ -170,8 +170,8 @@ if(NOT MULTI MATCHES "Ninja") # its own of each
 endif()
 foreach(built "${expected}" "")
   execute_process(COMMAND ${command} "-DCMAKE_CONFIGURATION_TYPES=Debug;Release" OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
-  string(REGEX MATCHALL "px: building [a-z]+" got "${out}")
-  list(TRANSFORM got REPLACE "px: building " "")
+  string(REGEX MATCHALL "biga: building [a-z]+" got "${out}")
+  list(TRANSFORM got REPLACE "biga: building " "")
   if(rc OR NOT "${got}" STREQUAL "${built}")
     message(FATAL_ERROR "multi-config: ${rc}, built '${got}', expected '${built}'\n${out}")
   endif()
@@ -212,7 +212,7 @@ file(WRITE "${WORK}/one/projects/CMakeLists.txt" "add_subdirectory(core)\n")
 file(REMOVE_RECURSE "${WORK}/one/projects/app")
 uses(one "base v1;user v1" "")
 file(REMOVE_RECURSE "${WORK}/one/projects/app")
-file(WRITE "${WORK}/one/projects/core/CMakeLists.txt" "px_make_lib(core SHARED DEPS user::user)\n")
+file(WRITE "${WORK}/one/projects/core/CMakeLists.txt" "biga_make_lib(core SHARED DEPS user::user)\n")
 file(WRITE "${WORK}/one/projects/core/core.hpp" "#pragma once\n#include <user.hpp>\n#include <myproj/core/export.hpp>\nMYPROJ_CORE_API int core();\n")
 file(WRITE "${WORK}/one/projects/core/core.cpp" "#include \"core.hpp\"\nint core() { return user(); }\n")
 configure(one)
@@ -266,7 +266,7 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${WORK}/old.tar" "--mtime=
   WORKING_DIRECTORY "${store}" COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND "${CMAKE_COMMAND}" -E tar xf "${WORK}/old.tar" WORKING_DIRECTORY "${store}" COMMAND_ERROR_IS_FATAL ANY)
 function(clean days kept_packages kept_sources)
-  execute_process(COMMAND "${CMAKE_COMMAND}" -D "PX_DEPS_CACHE_DIR=${store}" -D "DAYS=${days}" -P "${PX_DIR}/utils/clean_registry.cmake"
+  execute_process(COMMAND "${CMAKE_COMMAND}" -D "BIGA_DEPS_CACHE_DIR=${store}" -D "DAYS=${days}" -P "${BIGA_DIR}/utils/clean_registry.cmake"
     OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
   set(left "")
   foreach(kind pkg src)

@@ -7,4 +7,4 @@ index e73da42..6c05a4c 100644
  
  } // namespace argparse
 +
-+#define PX_PATCHED_ARGPARSE 1
++#define BIGA_PATCHED_ARGPARSE 1

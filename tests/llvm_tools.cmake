@@ -1,8 +1,8 @@
-# cmake -D PX_DIR=<framework> -D WORK=<dir> -P llvm_tools.cmake
-# __px_find_llvm_tool's order, with stand-in tools alone on PATH: the
+# cmake -D BIGA_DIR=<framework> -D WORK=<dir> -P llvm_tools.cmake
+# __biga_find_llvm_tool's order, with stand-in tools alone on PATH: the
 # wanted major's versioned name, then the plain one, then the newest.
 cmake_minimum_required(VERSION 3.28)
-include("${PX_DIR}/utils/llvm_tools.cmake")
+include("${BIGA_DIR}/utils/llvm_tools.cmake")
 function(expect tools major want)
   file(REMOVE_RECURSE "${WORK}")
   foreach(tool IN LISTS tools)
@@ -10,7 +10,7 @@ function(expect tools major want)
     file(CHMOD "${WORK}/${tool}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
   endforeach()
   set(ENV{PATH} "${WORK}")
-  __px_find_llvm_tool(found clang-tidy "${major}")
+  __biga_find_llvm_tool(found clang-tidy "${major}")
   get_filename_component(found "${found}" NAME)
   if(NOT found STREQUAL want)
     message(FATAL_ERROR "with ${tools}, major '${major}': got '${found}', expected '${want}'")

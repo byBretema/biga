@@ -4,26 +4,26 @@
 # A target's interface units (and partitions), by extension (sources.cmake:
 # cppm ixx ccm cxxm), are its CXX_MODULES file set: a lib's PUBLIC, so its
 # consumers import them, installed with its headers (include/<ns>/<name>/)
-# and exported (px_setup_export: CXX_MODULES_DIRECTORY), so a find_package
+# and exported (biga_setup_export: CXX_MODULES_DIRECTORY), so a find_package
 # consumer imports them too. Implementation units are plain sources.
 #
 # Scanning (a dependency-scan step per source, for the import order) is on
 # only for targets that need it: those with module units, and those linking
-# a lib that exports some (own, a nested px project's, a dep's or an
+# a lib that exports some (own, a nested biga project's, a dep's or an
 # installed package's), found at the end of configure. Other targets, and
 # projects without modules, build as before.
 #
 # Toolchains CMake scans with: Clang 16+ (with clang-scan-deps), GCC 14+,
 # MSVC 19.34+, on Ninja 1.11+ or Visual Studio 17.4+; clang-cl (newer CMakes)
-# and AppleClang not yet with CMake 3.28. px asks CMake (CMAKE_CXX_SCANDEP_SOURCE),
-# so a newer CMake that scans with more compilers needs no px change.
+# and AppleClang not yet with CMake 3.28. biga asks CMake (CMAKE_CXX_SCANDEP_SOURCE),
+# so a newer CMake that scans with more compilers needs no biga change.
 # `import std;` is CMake's experiment (3.30+), left to the project.
 
 include_guard(DIRECTORY)
 
 
 # Why this toolchain can't build C++20 modules, empty when it can.
-function(__px_cxx_modules_unsupported out)
+function(__biga_cxx_modules_unsupported out)
   set(why "")
   set(compiler "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
   if(CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -36,36 +36,36 @@ function(__px_cxx_modules_unsupported out)
     set(why "clang-scan-deps, which scans C++20 modules for ${compiler}, isn't found: install it (it comes "
       "with Clang, e.g. the clang-tools package) or -D CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS=<path>")
   elseif(NOT CMAKE_GENERATOR MATCHES "^(Ninja|Visual Studio)")
-    set(why "the ${CMAKE_GENERATOR} generator can't build C++20 modules: Ninja 1.11+ (px's presets) or Visual Studio 17.4+")
+    set(why "the ${CMAKE_GENERATOR} generator can't build C++20 modules: Ninja 1.11+ (biga's presets) or Visual Studio 17.4+")
   endif()
   set(${out} "${why}" PARENT_SCOPE)
 endfunction()
 
 
 # Module units of a target in dir: refused where they can't build.
-function(__px_check_cxx_modules dir kind modules)
+function(__biga_check_cxx_modules dir kind modules)
   list(TRANSFORM modules REPLACE "^${dir}/" "")
   list(JOIN modules ", " names)
   if(kind STREQUAL "HEADER_ONLY")
-    px_log_fatal("${dir}: C++20 module units (${names}) are compiled: a STATIC or SHARED lib, not HEADER_ONLY")
+    biga_log_fatal("${dir}: C++20 module units (${names}) are compiled: a STATIC or SHARED lib, not HEADER_ONLY")
   endif()
-  string(REGEX REPLACE "^cxx_std_" "" standard "${__px_cxx_std}")
+  string(REGEX REPLACE "^cxx_std_" "" standard "${__biga_cxx_std}")
   if(standard LESS 20)
-    px_log_fatal("${dir}: C++20 module units (${names}) need C++20 or later, the project is on ${standard} "
-      "(PX_CXX_STANDARD)")
+    biga_log_fatal("${dir}: C++20 module units (${names}) need C++20 or later, the project is on ${standard} "
+      "(BIGA_CXX_STANDARD)")
   endif()
-  __px_cxx_modules_unsupported(why)
+  __biga_cxx_modules_unsupported(why)
   if(why)
-    px_log_fatal("${dir}: C++20 module units (${names}), but ${why}")
+    biga_log_fatal("${dir}: C++20 module units (${names}), but ${why}")
   endif()
 endfunction()
 
 
-# Deferred (__px_targets_summary): scanning on for the targets of project
+# Deferred (__biga_targets_summary): scanning on for the targets of project
 # that have module units or link a lib exporting some; clang-tidy off on
 # them (it can't read the module files the build makes); one log line.
-function(__px_cxx_modules project)
-  get_property(targets GLOBAL PROPERTY __px_made_${project})
+function(__biga_cxx_modules project)
+  get_property(targets GLOBAL PROPERTY __biga_made_${project})
   set(own "")
   set(importers "")
   foreach(target IN LISTS targets)
@@ -74,7 +74,7 @@ function(__px_cxx_modules project)
       list(APPEND own ${target})
       continue()
     endif()
-    __px_link_closure(linked "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" INSTALL_INTERFACE ${target})
+    __biga_link_closure(linked "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" INSTALL_INTERFACE ${target})
     list(REMOVE_ITEM linked ${target})
     foreach(lib IN LISTS linked)
       get_target_property(exported ${lib} INTERFACE_CXX_MODULE_SETS)
@@ -89,15 +89,15 @@ function(__px_cxx_modules project)
     return()
   endif()
   if(importers)
-    __px_cxx_modules_unsupported(why)
+    __biga_cxx_modules_unsupported(why)
     if(why)
       list(JOIN importers ", " names)
-      px_log_fatal("${names} link libs with C++20 modules, but ${why}")
+      biga_log_fatal("${names} link libs with C++20 modules, but ${why}")
     endif()
   endif()
   # An installed lib's modules are built again by each consumer, with the
   # options CMake records: the consumer's own, not the lib's private ones
-  # (px's warnings, hardening, sanitizers), as a compiler refuses a module
+  # (biga's warnings, hardening, sanitizers), as a compiler refuses a module
   # file built with other language options (-fcf-protection, -fsanitize).
   foreach(target IN LISTS own)
     get_target_property(exported ${target} INTERFACE_CXX_MODULE_SETS)
@@ -118,13 +118,13 @@ function(__px_cxx_modules project)
       set_property(TARGET ${target} APPEND PROPERTY COMPILE_OPTIONS
         "$<BUILD_INTERFACE:$<$<COMPILE_LANGUAGE:CXX>:-Wno-unused-command-line-argument>>")
     endif()
-    if(__px_clang_tidy)
+    if(__biga_clang_tidy)
       set_property(TARGET ${target} PROPERTY CXX_CLANG_TIDY "")
     endif()
   endforeach()
   set(labels "")
   foreach(target IN LISTS scanned)
-    get_target_property(label ${target} __px_label)
+    get_target_property(label ${target} __biga_label)
     if(NOT label)
       set(label ${target})
     endif()
@@ -132,8 +132,8 @@ function(__px_cxx_modules project)
   endforeach()
   list(JOIN labels ", " labels)
   set(note "")
-  if(__px_clang_tidy)
+  if(__biga_clang_tidy)
     set(note ", without clang-tidy, which can't read module files")
   endif()
-  px_log_status("C++20 modules -> ${labels} (scanned${note})")
+  biga_log_status("C++20 modules -> ${labels} (scanned${note})")
 endfunction()

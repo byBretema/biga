@@ -4,7 +4,7 @@
 cmake_minimum_required(VERSION 3.28)
 project(cxx_modules_consumer CXX)
 # Module files are built per importer, and a compiler refuses one built with
-# other language options: px builds without GNU extensions (-std=c++23).
+# other language options: biga builds without GNU extensions (-std=c++23).
 set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(myproj REQUIRED CONFIG)
 add_executable(consumer main.cpp)

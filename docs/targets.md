@@ -2,24 +2,24 @@
 
 How to make executables, libraries, plugins and tests, and say what they use.
 
-Each directory under `projects/` is one target. `px new` creates it:
+Each directory under `projects/` is one target. `biga new` creates it:
 
 ```sh
-px new app              # an executable
-px new util --lib       # a shared library (--static, --header and --module: other kinds)
-px new util --test      # a test, tests/test_util.cpp
+biga new app              # an executable
+biga new util --lib       # a shared library (--static, --header and --module: other kinds)
+biga new util --test      # a test, tests/test_util.cpp
 ```
 
 Its `CMakeLists.txt` is usually one line. Every source file in the directory is
 compiled, so there are no file lists to keep up to date:
 
 ```cmake
-px_make_exe(app DEPS myproj::util fmt::fmt)
-px_make_lib(util STATIC DEPS glm::glm PRIVATE_DEPS fmt::fmt)
-px_make_lib(net SHARED PRIVATE_DEPS asio::asio)
-px_make_lib(math HEADER_ONLY DEPS glm::glm)
-px_make_lib(encoder MODULE DEPS svt::svt)
-px_make_test(test_util DEPS myproj::util)
+biga_make_exe(app DEPS myproj::util fmt::fmt)
+biga_make_lib(util STATIC DEPS glm::glm PRIVATE_DEPS fmt::fmt)
+biga_make_lib(net SHARED PRIVATE_DEPS asio::asio)
+biga_make_lib(math HEADER_ONLY DEPS glm::glm)
+biga_make_lib(encoder MODULE DEPS svt::svt)
+biga_make_test(test_util DEPS myproj::util)
 ```
 
 If you create a directory by hand, add it to `projects/CMakeLists.txt`:
@@ -49,12 +49,12 @@ If you create a directory by hand, add it to `projects/CMakeLists.txt`:
 | `VERSION <x.y.z>`, `VERSION OFF` | `SHARED` | Its own version, or none: [Version of SHARED libraries](#version-of-shared-libraries). |
 | `DUPLICATE_OK` | `STATIC` | No warning about its copies: [One copy per shared lib](#one-copy-per-shared-lib). |
 | `LEGACY_INCLUDES` | libraries | Old include paths keep working: [Old include paths](#old-include-paths). |
-| `INTERNALS_OF` | `px_make_test` | A library's unexported code: [Testing unexported code](#testing-unexported-code). |
+| `INTERNALS_OF` | `biga_make_test` | A library's unexported code: [Testing unexported code](#testing-unexported-code). |
 
 ## Linking
 
 A target sees only what it lists. Nothing reaches it by accident.
-[`px link`](dependencies.md#px-link-and-px-unlink) edits these lists for you.
+[`biga link`](dependencies.md#biga-link-and-biga-unlink) edits these lists for you.
 
 - `DEPS` is what the target uses. On a library, put here what its public headers
   use, because the library's users get it too.
@@ -72,7 +72,7 @@ Libraries without a CMake target go in by name. A prefix links one on that syste
 only:
 
 ```cmake
-px_make_lib(audio SHARED PRIVATE_DEPS windows:winmm macos:"-framework Cocoa" linux:${CMAKE_DL_LIBS})
+biga_make_lib(audio SHARED PRIVATE_DEPS windows:winmm macos:"-framework Cocoa" linux:${CMAKE_DL_LIBS})
 ```
 
 The prefixes are `windows:`, `linux:`, `macos:` and `unix:` (anything but
@@ -90,12 +90,12 @@ that uses its host's interface needs the first one.
 
 ### Changing a target further
 
-After a `px_make_*` call, `${PX_TARGET}` is the target's real name. Use it for
+After a `biga_make_*` call, `${BIGA_TARGET}` is the target's real name. Use it for
 plain CMake calls:
 
 ```cmake
-px_make_exe(app)
-target_compile_definitions(${PX_TARGET} PRIVATE APP_NAME="demo")
+biga_make_exe(app)
+target_compile_definitions(${BIGA_TARGET} PRIVATE APP_NAME="demo")
 ```
 
 Don't write the name by hand. A library's is `<project>_<name>`, and an
@@ -110,7 +110,7 @@ If it is on purpose (an `LD_PRELOAD` hook, a callback the app defines), allow it
 Linux with:
 
 ```cmake
-target_link_options(${PX_TARGET} PRIVATE LINKER:-z,undefs)
+target_link_options(${BIGA_TARGET} PRIVATE LINKER:-z,undefs)
 ```
 
 ## Including a library's headers
@@ -122,7 +122,7 @@ Include a library's headers as `<project>/<library>/<path in its directory>`:
 ```
 
 The path is the same once installed. You don't create the `myproj/util/`
-directories: px makes these paths work. Two libraries can both have a `types.hpp`
+directories: biga makes these paths work. Two libraries can both have a `types.hpp`
 without conflict.
 
 Inside the library, relative includes (`"vec.hpp"`) and includes from its own
@@ -131,7 +131,7 @@ directory (`"geo/vec.hpp"`) work too.
 ## Exporting symbols
 
 A SHARED library exports only what you mark with its macro,
-`<PROJECT>_<NAME>_API`. px generates the header that defines it:
+`<PROJECT>_<NAME>_API`. biga generates the header that defines it:
 
 ```cpp
 #include "myproj/util/export.hpp"
@@ -139,7 +139,7 @@ A SHARED library exports only what you mark with its macro,
 MYPROJ_UTIL_API int add(int a, int b);
 ```
 
-`px new <name> --lib` writes the include for you. In a STATIC library the macro is
+`biga new <name> --lib` writes the include for you. In a STATIC library the macro is
 empty, so changing the kind needs no code change.
 
 An `undefined reference` to one of your own functions usually means it isn't
@@ -148,7 +148,7 @@ marked.
 ### Code without export macros
 
 Code written only for Linux often has no such macros. Set this after
-`px_post_project()` to export everything:
+`biga_post_project()` to export everything:
 
 ```cmake
 set(CMAKE_CXX_VISIBILITY_PRESET default)
@@ -177,10 +177,10 @@ settings are then different objects in each one. Configure warns, with the name 
 the library and where it is copied.
 
 - If it has state to share, make it SHARED. For your own library, use
-  `px_make_lib(<name> SHARED)`. For a dependency, use
+  `biga_make_lib(<name> SHARED)`. For a dependency, use
   `OPTIONS BUILD_SHARED_LIBS=ON`.
-- If it has none (fmt, for example), mark it `DUPLICATE_OK` in its `px_make_lib` or
-  `px_import_dependency`.
+- If it has none (fmt, for example), mark it `DUPLICATE_OK` in its `biga_make_lib` or
+  `biga_import_dependency`.
 
 The other side of this: a SHARED library keeps the symbols of the static libraries
 it links to itself, so they can't conflict with another copy in the program.
@@ -206,7 +206,7 @@ set(other_os win32)
 if(WIN32)
   set(other_os posix)
 endif()
-px_make_lib(osc STATIC EXCLUDE ip/${other_os} *_test.cpp)
+biga_make_lib(osc STATIC EXCLUDE ip/${other_os} *_test.cpp)
 ```
 
 A second `CMakeLists.txt` inside a target's directory is an error, unless its
@@ -214,35 +214,35 @@ directory is excluded.
 
 ### Globbing other files
 
-`px_glob` lists files that px doesn't pick up itself, for the commands that take
+`biga_glob` lists files that biga doesn't pick up itself, for the commands that take
 them:
 
 ```cmake
-px_make_exe(app GUI DEPS Qt6::Quick)
-px_glob(qml *.qml qml/**/*.qml EXCLUDE qml/drafts)
-qt_add_qml_module(${PX_TARGET} URI MyProj.App QML_FILES ${qml})
+biga_make_exe(app GUI DEPS Qt6::Quick)
+biga_glob(qml *.qml qml/**/*.qml EXCLUDE qml/drafts)
+qt_add_qml_module(${BIGA_TARGET} URI MyProj.App QML_FILES ${qml})
 ```
 
 - Patterns and results are relative to the current directory.
 - `*` and `?` stay inside one directory. `**` goes through all of them.
 - `EXCLUDE` takes the same patterns, or a directory.
 - `DIRS` lists directories instead of files.
-- px warns if a pattern matches nothing. New files reconfigure at the next build.
+- biga warns if a pattern matches nothing. New files reconfigure at the next build.
 
 ## Tests
 
 Each source file directly in `tests/` is a test. It passes if it exits with 0.
-`px new geo --test` writes `tests/test_geo.cpp`.
+`biga new geo --test` writes `tests/test_geo.cpp`.
 
 ```sh
-px test          # all of them
-px test geo      # one
+biga test          # all of them
+biga test geo      # one
 ```
 
 `tests/CMakeLists.txt` lists what they all link:
 
 ```cmake
-px_make_tests(DEPS myproj::util myproj::geo)
+biga_make_tests(DEPS myproj::util myproj::geo)
 ```
 
 Every test links all of them, and loads the shared ones when it starts. If one library is
@@ -258,11 +258,11 @@ and included as `"common/<file>"`.
 `tests/CMakeLists.txt` with `add_subdirectory(test_<name>)`:
 
 ```cmake
-px_make_test(test_net DEPS myproj::net myproj::tests_common)
+biga_make_test(test_net DEPS myproj::net myproj::tests_common)
 ```
 
 `myproj::tests_common` is what `tests/common/` holds. If several directories call
-`px_make_tests`, it is the first one's.
+`biga_make_tests`, it is the first one's.
 
 Tests go in `tests/`. An `add_test()` in a directory under `projects/` runs too, but
 configure warns. The tests of your dependencies never run.
@@ -277,9 +277,9 @@ two options.
 STATIC one has no such limit. Put the code there, and link it from both:
 
 ```cmake
-px_make_lib(util_core STATIC)                                  # projects/util_core/
-px_make_lib(util SHARED PRIVATE_DEPS myproj::util_core)        # projects/util/
-px_make_test(test_util_core DEPS myproj::util_core)            # tests/test_util_core/
+biga_make_lib(util_core STATIC)                                  # projects/util_core/
+biga_make_lib(util SHARED PRIVATE_DEPS myproj::util_core)        # projects/util/
+biga_make_test(test_util_core DEPS myproj::util_core)            # tests/test_util_core/
 ```
 
 A test that links both libraries has two copies of the core's static variables, so
@@ -289,7 +289,7 @@ link only one of them.
 code, already compiled, instead of linking the library:
 
 ```cmake
-px_make_test(test_util INTERNALS_OF myproj::util)
+biga_make_test(test_util INTERNALS_OF myproj::util)
 ```
 
 The test includes the library's headers as usual (`"myproj/util/detail.hpp"`) and
@@ -305,7 +305,7 @@ export macro, so keep another test with the library in `DEPS`.
 ## Checking includes
 
 ```sh
-px build verify_headers
+biga build verify_headers
 ```
 
 It isn't part of a normal build. The template's CI runs it. It fails on:
@@ -320,12 +320,12 @@ It also says, without failing, when a dependency of a shared or static library i
 wrong list:
 
 - In `DEPS`, but no public header includes it. If only the `.cpp` files use it,
-  `px link fmt util --private` moves it to `PRIVATE_DEPS`. Users of your library then
+  `biga link fmt util --private` moves it to `PRIVATE_DEPS`. Users of your library then
   don't need it.
 - In `PRIVATE_DEPS`, but a public header includes it. That header doesn't compile for
-  users of your library: `px link fmt util` moves it to `DEPS`.
+  users of your library: `biga link fmt util` moves it to `DEPS`.
 
-When px can't be sure, the line starts with `maybe:` and gives the reason: a header
+When biga can't be sure, the line starts with `maybe:` and gives the reason: a header
 includes a macro, imports a module, or includes the library inside an `#if`. It is said
 once, not at every run, so you can ignore it if it's fine.
 
@@ -336,10 +336,10 @@ under `#if 0` still counts.
 
 | | How to change it |
 |---|---|
-| C++23 | `set(PX_CXX_STANDARD 20)` before `px_post_project()` |
-| Strict warnings | `px build --warnings baseline`, or [`PX_EXTRA_WARNINGS`](configuration.md#customizing) |
-| Hardening against memory bugs | `px build --no-hardening`: [Hardening](configuration.md#hardening) |
-| LTO in release and profile builds, except in STATIC libraries | `px build --no-lto`, or `LTO OFF` |
+| C++23 | `set(BIGA_CXX_STANDARD 20)` before `biga_post_project()` |
+| Strict warnings | `biga build --warnings baseline`, or [`BIGA_EXTRA_WARNINGS`](configuration.md#customizing) |
+| Hardening against memory bugs | `biga build --no-hardening`: [Hardening](configuration.md#hardening) |
+| LTO in release and profile builds, except in STATIC libraries | `biga build --no-lto`, or `LTO OFF` |
 | Hidden symbols | [Exporting symbols](#exporting-symbols) |
 | Position-independent code | |
 
@@ -356,7 +356,7 @@ A `MODULE` is a library the app loads at run time, with `dlopen` or Qt's
 `QPluginLoader`. No target links it.
 
 ```cmake
-px_make_lib(encoder MODULE DEPS svt::svt)
+biga_make_lib(encoder MODULE DEPS svt::svt)
 ```
 
 ```cpp
@@ -374,13 +374,13 @@ extern "C" MYPROJ_ENCODER_API int encoder_init();
 To put it in a subdirectory, both built and installed:
 
 ```cmake
-set_target_properties(${PX_TARGET} PROPERTIES
+set_target_properties(${BIGA_TARGET} PROPERTIES
   LIBRARY_OUTPUT_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/plugins)
 ```
 
 On macOS, each `GUI` app's bundle also gets a copy, in `Contents/PlugIns/` with the
 same subdirectory. The app must look there: `<exe dir>/../PlugIns/plugins`. Qt does
-it for you. px doesn't sign bundles, so sign the installed one.
+it for you. biga doesn't sign bundles, so sign the installed one.
 
 ### File names of other libraries
 
@@ -388,7 +388,7 @@ Other libraries are named `lib<project>_<name>` (`libmyproj_util.so`). If someth
 loads one by name, rename it:
 
 ```cmake
-set_target_properties(${PX_TARGET} PROPERTIES OUTPUT_NAME util)
+set_target_properties(${BIGA_TARGET} PROPERTIES OUTPUT_NAME util)
 ```
 
 ### Version of SHARED libraries
@@ -405,19 +405,19 @@ Raise the version when you break the ABI.
 A library can have its own version, or none:
 
 ```cmake
-px_make_lib(util SHARED VERSION 5.0.1)   # libmyproj_util.so.5
-px_make_lib(util SHARED VERSION OFF)     # just libmyproj_util.so
+biga_make_lib(util SHARED VERSION 5.0.1)   # libmyproj_util.so.5
+biga_make_lib(util SHARED VERSION OFF)     # just libmyproj_util.so
 ```
 
 ## Desktop apps
 
 ```cmake
-px_make_exe(app GUI DEPS Qt6::Widgets)
+biga_make_exe(app GUI DEPS Qt6::Widgets)
 ```
 
 - **Windows**: no console window opens. `main()` is still the entry point, and what
   it prints goes nowhere.
-- **macOS**: the app is an `.app` bundle. `px run` and `px install` handle it.
+- **macOS**: the app is an `.app` bundle. `biga run` and `biga install` handle it.
 - **Linux**: nothing changes.
 
 ### Icon
@@ -425,8 +425,8 @@ px_make_exe(app GUI DEPS Qt6::Widgets)
 | System | |
 |---|---|
 | Windows | A `.rc` file in the target's directory that names the `.ico`: `1 ICON "app.ico"`. |
-| macOS | An `.icns` file in the target's directory. If there are several, the app's is `<name>.icns`, or the one in `MACOSX_BUNDLE_ICON_FILE`, set before `px_make_exe`. |
-| Linux | A `.desktop` file and an image in `share/icons/`. px doesn't install them: add `install(FILES ...)` rules. |
+| macOS | An `.icns` file in the target's directory. If there are several, the app's is `<name>.icns`, or the one in `MACOSX_BUNDLE_ICON_FILE`, set before `biga_make_exe`. |
+| Linux | A `.desktop` file and an image in `share/icons/`. biga doesn't install them: add `install(FILES ...)` rules. |
 
 The icon of a running window is set by your toolkit, for example with
 `QGuiApplication::setWindowIcon`.
@@ -437,7 +437,7 @@ CMake writes the bundle's `Info.plist`, with the executable's name and the
 project's version. Set the identifier yourself, because signing needs it:
 
 ```cmake
-set_target_properties(${PX_TARGET} PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER com.acme.app)
+set_target_properties(${BIGA_TARGET} PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER com.acme.app)
 ```
 
 For keys CMake doesn't have, such as `NSCameraUsageDescription`, put your own
@@ -448,12 +448,12 @@ For keys CMake doesn't have, such as `NSCameraUsageDescription`, put your own
 
 Link-time optimization is on in release and profile builds, for every target
 except STATIC libraries. `LTO OFF` turns it off for one target, and
-`px build --no-lto` for all of them.
+`biga build --no-lto` for all of them.
 
 You can turn it on for a STATIC library that isn't installed:
 
 ```cmake
-px_make_lib(mathcore STATIC NO_INSTALL LTO ON)
+biga_make_lib(mathcore STATIC NO_INSTALL LTO ON)
 ```
 
 This helps when many small functions are called across files. It also makes every
@@ -464,7 +464,7 @@ link slower, because each executable and test optimizes the library again.
 - Targets that link it shouldn't be `LTO OFF`. With Clang, their link fails with
   most linkers. Configure warns. The same goes for an `LTO OFF` test with
   `INTERNALS_OF`.
-- Don't set `CMAKE_INTERPROCEDURAL_OPTIMIZATION`: px targets ignore it, and
+- Don't set `CMAKE_INTERPROCEDURAL_OPTIMIZATION`: biga targets ignore it, and
   configure warns.
 
 With Clang and GCC 15 or 16, the build directory keeps what each link optimized, so
@@ -473,10 +473,10 @@ the next one only redoes what changed. This doesn't work under a path with space
 ## Precompiled headers
 
 ```cmake
-px_make_exe(app PCH pch.hpp <vector>)
+biga_make_exe(app PCH pch.hpp <vector>)
 ```
 
-They are used only with `px build --pch` or `PX_USE_PCH`. By default they are off:
+They are used only with `biga build --pch` or `BIGA_USE_PCH`. By default they are off:
 ccache already makes most rebuilds fast, and a build without them shows that each
 file includes what it uses. They help in builds from scratch, such as CI.
 
@@ -485,17 +485,17 @@ clang-tidy never use them.
 
 ## Generated headers
 
-Write them to `${PX_GENERATED_DIR}`. Every target includes that directory:
+Write them to `${BIGA_GENERATED_DIR}`. Every target includes that directory:
 
 ```cmake
-configure_file(version.hpp.in "${PX_GENERATED_DIR}/myproj/version.hpp")
+configure_file(version.hpp.in "${BIGA_GENERATED_DIR}/myproj/version.hpp")
 ```
 
 ```cpp
 #include "myproj/version.hpp"
 ```
 
-You can't write into the source tree after `px_post_project()`: CMake stops. If
+You can't write into the source tree after `biga_post_project()`: CMake stops. If
 installed headers include a generated one, install it yourself.
 
 ## Code copied into vendor/
@@ -504,7 +504,7 @@ Third-party code you copy into `vendor/` is the target `<project>::vendor`. List
 where you use it:
 
 ```cmake
-px_make_lib(util SHARED PRIVATE_DEPS myproj::vendor)
+biga_make_lib(util SHARED PRIVATE_DEPS myproj::vendor)
 ```
 
 Its headers give no warnings. They aren't installed either, so an installed library
@@ -512,13 +512,13 @@ must have it in `PRIVATE_DEPS`. Configure stops otherwise.
 
 ## Old include paths
 
-`LEGACY_INCLUDES` helps while you move existing code to px. A library's headers can
+`LEGACY_INCLUDES` helps while you move existing code to biga. A library's headers can
 then also be included as `"util/<path>"` and `"<path>"`:
 
 ```cmake
-px_make_lib(util STATIC LEGACY_INCLUDES)              # from its directory
-px_make_lib(util STATIC LEGACY_INCLUDES detail geo)   # also from these subdirectories
-px_make_lib(util STATIC LEGACY_INCLUDES **)           # from every one with a header
+biga_make_lib(util STATIC LEGACY_INCLUDES)              # from its directory
+biga_make_lib(util STATIC LEGACY_INCLUDES detail geo)   # also from these subdirectories
+biga_make_lib(util STATIC LEGACY_INCLUDES **)           # from every one with a header
 ```
 
 Another library's header with the same name can hide one of these, so configure
@@ -541,7 +541,7 @@ export MYPROJ_MATHM_API int add(int a, int b);
 
 You need:
 
-- C++20 or later (`PX_CXX_STANDARD`).
+- C++20 or later (`BIGA_CXX_STANDARD`).
 - Clang 16+ with `clang-scan-deps`, GCC 14+ or MSVC 19.34+. clang-cl needs a newer
   CMake than 3.28. Apple's Clang doesn't work yet.
 - Ninja 1.11+ or Visual Studio 17.4+.
@@ -565,10 +565,10 @@ it. Its users compile the modules again, so they need the same C++ standard and
 Find Qt in `cmake/deps.cmake`, one line per module:
 
 ```cmake
-px_find_dependency(Qt6::Widgets VERSION 6.5 COMPONENTS Widgets)
+biga_find_dependency(Qt6::Widgets VERSION 6.5 COMPONENTS Widgets)
 ```
 
-Then call `qt_standard_project_setup()` after `px_post_project()` in the root
+Then call `qt_standard_project_setup()` after `biga_post_project()` in the root
 `CMakeLists.txt`. It turns on `AUTOMOC` and `AUTOUIC`.
 
 ### Q_OBJECT in a library's headers
@@ -579,18 +579,18 @@ into each shared library that links it, and signals and `qobject_cast` fail betw
 copies.
 
 If a header-only library must stay so for now, one consumer can list its headers:
-`target_sources(${PX_TARGET} PRIVATE ...)`. This is safe only while a single
+`target_sources(${BIGA_TARGET} PRIVATE ...)`. This is safe only while a single
 target does it. Configure still warns.
 
 ### QML, resources and shaders
 
-px compiles only C and C++. List the other files, or find them with
-[`px_glob`](#globbing-other-files), and pass them to Qt's commands after
-`px_make_*`:
+biga compiles only C and C++. List the other files, or find them with
+[`biga_glob`](#globbing-other-files), and pass them to Qt's commands after
+`biga_make_*`:
 
 ```cmake
-px_make_lib(ui SHARED DEPS Qt6::Quick)
-qt_add_qml_module(${PX_TARGET} URI MyProj.Ui QML_FILES Main.qml)
+biga_make_lib(ui SHARED DEPS Qt6::Quick)
+qt_add_qml_module(${BIGA_TARGET} URI MyProj.Ui QML_FILES Main.qml)
 ```
 
 - Don't pass `SOURCES`: the target already has its C++ files.
@@ -599,7 +599,7 @@ qt_add_qml_module(${PX_TARGET} URI MyProj.Ui QML_FILES Main.qml)
 - For Qt Creator and other tools to find your QML modules, give them one root, after
   `qt_standard_project_setup()`:
   `set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)`.
-- px doesn't install Qt's QML plugin targets. A library the app links doesn't need
+- biga doesn't install Qt's QML plugin targets. A library the app links doesn't need
   its plugin. For others, use `qt_generate_deploy_qml_app_script()`.
 
 ### Shipping Qt

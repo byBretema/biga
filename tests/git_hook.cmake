@@ -1,10 +1,10 @@
-# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P git_hook.cmake
+# cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P git_hook.cmake
 # A configure from a git hook, which has GIT_DIR and GIT_INDEX_FILE set, fetches a
-# dep and px itself without touching the user's repo: a commit in a linked
+# dep and biga itself without touching the user's repo: a commit in a linked
 # worktree, `commit -a` in the main one, `rebase --exec`; with and without an origin.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
-foreach(var GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX PX_DIR PX_DEPS_DIR)
+foreach(var GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX BIGA_DIR BIGA_DEPS_DIR)
   unset(ENV{${var}})
 endforeach()
 
@@ -24,10 +24,10 @@ function(git dir)
 endfunction()
 
 file(WRITE "${WORK}/dep/include/dep.hpp" "#pragma once\n")
-file(MAKE_DIRECTORY "${WORK}/px")
-cmake_path(GET PX_DIR PARENT_PATH repo)
-file(COPY "${PX_DIR}" DESTINATION "${WORK}/px")
-foreach(name dep px)
+file(MAKE_DIRECTORY "${WORK}/biga")
+cmake_path(GET BIGA_DIR PARENT_PATH repo)
+file(COPY "${BIGA_DIR}" DESTINATION "${WORK}/biga")
+foreach(name dep biga)
   git(${name} -c init.defaultBranch=main init -q)
   git(${name} add -A)
   git(${name} commit -qm ${name})
@@ -37,7 +37,7 @@ endforeach()
 foreach(origin OFF ON)
   set(main "main_${origin}")
   file(COPY "${TEMPLATE}/" DESTINATION "${WORK}/${main}" PATTERN ".build" EXCLUDE)
-  file(WRITE "${WORK}/${main}/cmake/deps.cmake" "px_import_dependency(dep::dep REPOSITORY \"${WORK}/dep\" TAG v1 INCLUDE_DIR include)\n")
+  file(WRITE "${WORK}/${main}/cmake/deps.cmake" "biga_import_dependency(dep::dep REPOSITORY \"${WORK}/dep\" TAG v1 INCLUDE_DIR include)\n")
   git(${main} -c init.defaultBranch=main init -q)
   if(origin)
     git(${main} remote add origin "${WORK}/nowhere")
@@ -45,10 +45,10 @@ foreach(origin OFF ON)
   git(${main} add -A)
   git(${main} commit -qm first)
   git(${main} worktree add -q -b side "${WORK}/side_${origin}")
-  # From scratch: px and the dep are fetched each time.
+  # From scratch: biga and the dep are fetched each time.
   file(WRITE "${WORK}/${main}/.git/hooks/pre-commit" "#!/bin/sh
 rm -rf .build .deps
-exec '${CMAKE_COMMAND}' -S . -B .build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DPX_DEPS_LOCK= -DPX_DEPS_CACHE=OFF '-DPX_GIT_REPOSITORY=${WORK}/px' -DPX_GIT_TAG=v1 > '${WORK}/hook.log' 2>&1\n")
+exec '${CMAKE_COMMAND}' -S . -B .build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBIGA_DEPS_LOCK= -DBIGA_DEPS_CACHE=OFF '-DBIGA_GIT_REPOSITORY=${WORK}/biga' -DBIGA_GIT_TAG=v1 > '${WORK}/hook.log' 2>&1\n")
   file(CHMOD "${WORK}/${main}/.git/hooks/pre-commit" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
   git(${main} config --list --local)
   set(config "${out}")
@@ -74,7 +74,7 @@ exec '${CMAKE_COMMAND}' -S . -B .build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DPX_DE
     git(${dir} add note.txt)
     git(${dir} commit -qm note)
     file(READ "${WORK}/hook.log" log)
-    if(NOT log MATCHES "Fetching px v1" OR NOT log MATCHES "From fetch -> dep::dep")
+    if(NOT log MATCHES "Fetching biga v1" OR NOT log MATCHES "From fetch -> dep::dep")
       message(FATAL_ERROR "the hook fetched nothing:\n${log}")
     endif()
     untouched("commit in ${dir}")

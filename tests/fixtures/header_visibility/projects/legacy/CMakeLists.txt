@@ -1,1 +1,1 @@
-px_make_exe(legacy DEPS myproj::a)
+biga_make_exe(legacy DEPS myproj::a)

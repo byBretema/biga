@@ -4,8 +4,8 @@ How to install what you built, make an archive of it, and use your libraries fro
 another CMake project.
 
 ```sh
-px install --release      # into .install/release/
-px package --release      # .tar.gz (.zip on Windows) in .build/release/packages/
+biga install --release      # into .install/release/
+biga package --release      # .tar.gz (.zip on Windows) in .build/release/packages/
 ```
 
 The install tree has your executables, your libraries and their public headers.
@@ -24,7 +24,7 @@ target_link_libraries(app PRIVATE myproj::util)
 change that rule:
 
 ```cmake
-px_setup_export(COMPATIBILITY SameMinorVersion)
+biga_setup_export(COMPATIBILITY SameMinorVersion)
 ```
 
 It takes CMake's modes: `SameMajorVersion` (the default), `SameMinorVersion`,
@@ -39,9 +39,9 @@ Every executable and library in `projects/`, with two exceptions:
   they are left out too. `INSTALL` keeps one.
 
 ```cmake
-px_make_exe(keygen NO_INSTALL DEPS myproj::crypto)  # internal tool
-px_make_lib(crypto STATIC)                          # only keygen links it: not installed
-px_make_lib(codec SHARED INSTALL)                   # only a NO_INSTALL benchmark links it: kept
+biga_make_exe(keygen NO_INSTALL DEPS myproj::crypto)  # internal tool
+biga_make_lib(crypto STATIC)                          # only keygen links it: not installed
+biga_make_lib(codec SHARED INSTALL)                   # only a NO_INSTALL benchmark links it: kept
 ```
 
 For a library:
@@ -72,7 +72,7 @@ cmake --install .build/release --component Runtime --prefix <dir>
 ```
 
 One package each (`myproj-runtime` and `myproj-development`), before
-`px_setup_export()`:
+`biga_setup_export()`:
 
 ```cmake
 set(CPACK_GENERATOR DEB)
@@ -92,7 +92,7 @@ An app whose libraries are only for itself doesn't need to ship headers or a CMa
 package:
 
 ```cmake
-px_setup_export(NO_PACKAGE)
+biga_setup_export(NO_PACKAGE)
 ```
 
 The install then has only what runs: executables, `MODULE` and SHARED libraries,
@@ -107,10 +107,10 @@ A project with only executables gets no package even without `NO_PACKAGE`.
 - The package finds the dependencies it bundles before others on the system.
 - If the consumer already loaded another version of a compiled dependency,
   configure stops and names both versions.
-- Packages found with [`px_find_dependency()`](dependencies.md#system-packages)
+- Packages found with [`biga_find_dependency()`](dependencies.md#system-packages)
   aren't bundled. The package looks for them again on the consumer's machine.
 - For packages you found with a plain `find_package()`, say so:
-  `px_setup_export(PACKAGES Qt6)`.
+  `biga_setup_export(PACKAGES Qt6)`.
 
 ### "requires target ... that is not in any export set"
 
@@ -119,26 +119,26 @@ Many libraries turn them off when they are built inside another project. To fix 
 do one of these:
 
 - Turn the rules on with the dependency's own switch, for example
-  `OPTIONS FMT_INSTALL=ON`. `px link` finds it and adds it for you, when it is what
+  `OPTIONS FMT_INSTALL=ON`. `biga link` finds it and adds it for you, when it is what
   puts the dependency in `DEPS`.
 - Move the dependency to `PRIVATE_DEPS` of a SHARED library, so consumers don't
   need it.
 
-Header-only dependencies don't have this problem: px installs their headers itself.
+Header-only dependencies don't have this problem: biga installs their headers itself.
 
 ## Moving, signing and sanitizers
 
 - The install tree can be moved: executables find the shared libraries by relative
   path.
 - Installing changes that path inside each binary, so installed files differ from
-  the built ones. Sign or hash them after `px install`, not after the build.
+  the built ones. Sign or hash them after `biga install`, not after the build.
 - Don't ship a build with a sanitizer on. It installs, with a warning, but its
   libraries bring the sanitizer to whatever links them. That is useful only to
   test a consumer.
 
 ## Changing the archive
 
-`CPACK_*` variables work as usual. Set them before `px_setup_export()`:
+`CPACK_*` variables work as usual. Set them before `biga_setup_export()`:
 
 ```cmake
 set(CPACK_GENERATOR ZIP)

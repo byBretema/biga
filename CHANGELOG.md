@@ -4,6 +4,28 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+biga was called px until 0.15: the entries up to that one use that name.
+
+## 0.16.0
+
+Breaking:
+- px is now **biga**, the starter dough that other doughs are made from. Everything with
+  the old name has the new one:
+
+  | px | biga |
+  |---|---|
+  | `px`, the command | `biga` |
+  | `px_make_exe()` and the rest of `px_*` | `biga_make_exe()`, `biga_*` |
+  | `PX_ENABLE_ASAN` and the rest of `PX_*`, in the environment too | `BIGA_ENABLE_ASAN`, `BIGA_*` |
+  | `cmake/px/px.cmake` | `cmake/biga/biga.cmake` |
+  | `~/.px/registry` | `~/.biga/registry` |
+
+  To move a project, commit its changes and run `biga upgrade` in it. It renames all that
+  in the project's CMake files, presets, CI, scripts and docs, and lists what it isn't
+  sure about. Nothing else changes. See "From px" in `docs/project.md`.
+- A px project inside a biga one, or the other way, doesn't share dependencies with it:
+  move both.
+
 ## 0.15.0
 
 Added:

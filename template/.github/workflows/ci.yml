@@ -2,7 +2,7 @@ name: CI
 
 # Debug build with ASan, UBSan and warnings as errors (clang-tidy too with
 # Clang), tests, format check. Plain CMake presets, the same as
-# `px test --strict --asan --ubsan --tidy`.
+# `biga test --strict --asan --ubsan --tidy`.
 on:
   push:
     branches: [main]
@@ -40,14 +40,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build ccache mold libclang-rt-18-dev clang-tidy
 
-      # px, dep sources and built deps: each run starts from the last one's, and
+      # biga, dep sources and built deps: each run starts from the last one's, and
       # saves its own ("Clean dependencies" below keeps it from growing).
       - name: Cache dependencies
         uses: actions/cache@v6
         with:
           path: |
             .deps
-            ~/.px/registry
+            ~/.biga/registry
           key: deps-${{ matrix.compiler }}-${{ github.sha }}
           restore-keys: deps-${{ matrix.compiler }}-
 
@@ -62,8 +62,8 @@ jobs:
       # clang-tidy, which leaves it out, so it checks each file's includes.
       - name: Configure
         run: >
-          cmake --preset debug -D PX_WARNINGS_AS_ERRORS=ON -D PX_ENABLE_ASAN=ON -D PX_ENABLE_UBSAN=ON
-          -D PX_USE_PCH=ON -D PX_USE_CLANG_TIDY=${{ matrix.compiler == 'clang' && 'ON' || 'OFF' }}
+          cmake --preset debug -D BIGA_WARNINGS_AS_ERRORS=ON -D BIGA_ENABLE_ASAN=ON -D BIGA_ENABLE_UBSAN=ON
+          -D BIGA_USE_PCH=ON -D BIGA_USE_CLANG_TIDY=${{ matrix.compiler == 'clang' && 'ON' || 'OFF' }}
 
       - name: Build
         run: cmake --build --preset debug
@@ -78,7 +78,7 @@ jobs:
         run: cmake --build --preset debug --target verify_headers
 
       # The version pinned in .clang-format: others format differently.
-      # px's dir: line 3 of .build/active_preset.
+      # biga's dir: line 3 of .build/active_preset.
       - name: Format
         if: matrix.compiler == 'gcc'
         run: |

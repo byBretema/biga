@@ -1,1 +1,1 @@
-px_make_exe(gui GUI)
+biga_make_exe(gui GUI)

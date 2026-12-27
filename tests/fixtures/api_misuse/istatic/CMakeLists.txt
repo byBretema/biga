@@ -1,1 +1,1 @@
-px_make_lib(istatic STATIC)
+biga_make_lib(istatic STATIC)

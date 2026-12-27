@@ -1,9 +1,9 @@
 name: IDE generators
 
 # By hand only (`gh workflow run generators.yml --ref <branch>`): the multi-config
-# tests with the generators of Visual Studio and Xcode, whose projects px's
+# tests with the generators of Visual Studio and Xcode, whose projects biga's
 # presets (Ninja) never make. Slow, so not in CI: run it when multi-config code
-# (dep_store.cmake, __px_multi_config) changes.
+# (dep_store.cmake, __biga_multi_config) changes.
 on:
   workflow_dispatch:
 
@@ -52,5 +52,5 @@ jobs:
             generator="$(cmake --help | sed -n 's/^\* \(Visual Studio [0-9]* [0-9]*\).*/\1/p')"
           fi
           echo "generator: $generator"
-          cmake -S tests -B .build/tests -G Ninja -D "PX_TEST_MULTI_GENERATOR=$generator"
+          cmake -S tests -B .build/tests -G Ninja -D "BIGA_TEST_MULTI_GENERATOR=$generator"
           ctest --test-dir .build/tests -j 3 -R '^(libs_multi_config|consume_multi_config|dep_store)' --output-on-failure

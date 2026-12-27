@@ -2,7 +2,7 @@
 #include <lib/shl/shl.hpp>
 #include <lib/stat/stat.hpp>
 
-#ifndef PX_PATCHED_UTFCPP
+#ifndef BIGA_PATCHED_UTFCPP
 #error the patched utfcpp headers were not used
 #endif
 

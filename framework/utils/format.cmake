@@ -1,4 +1,4 @@
-# cmake [-D CHECK=ON] [-D CLANG_FORMAT=<bin>] -P <px>/utils/format.cmake
+# cmake [-D CHECK=ON] [-D CLANG_FORMAT=<bin>] -P <biga>/utils/format.cmake
 # clang-format over projects/ and tests/; CHECK fails on unformatted files.
 #
 # Pin, optional, in .clang-format: `# clang-format-version: 21.1.8` (or 21,
@@ -26,7 +26,7 @@ else()
   # install several side by side.
   include("${CMAKE_CURRENT_LIST_DIR}/llvm_tools.cmake")
   string(REGEX MATCH "^[0-9]+" wanted "${pin}")
-  __px_find_llvm_tool(clang_format clang-format "${wanted}")
+  __biga_find_llvm_tool(clang_format clang-format "${wanted}")
   if(NOT clang_format)
     message(FATAL_ERROR "clang-format not found (clang-format, clang-format-<n>): install it, or point CLANG_FORMAT at it")
   endif()
@@ -52,9 +52,9 @@ endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/sources.cmake")
 # Objective-C++/C too, whatever the host: the tree is the same everywhere.
-set(exts ${__px_source_exts} ${__px_objc_exts} ${__px_header_exts} ${__px_module_exts})
+set(exts ${__biga_source_exts} ${__biga_objc_exts} ${__biga_header_exts} ${__biga_module_exts})
 list(REMOVE_DUPLICATES exts)
-__px_ext_patterns(patterns "${root}/projects;${root}/tests" ${exts})
+__biga_ext_patterns(patterns "${root}/projects;${root}/tests" ${exts})
 file(GLOB_RECURSE sources ${patterns})
 if(NOT sources)
   message(STATUS "nothing to format")
@@ -67,7 +67,7 @@ if(CHECK)
     WORKING_DIRECTORY "${root}"
     RESULT_VARIABLE rc)
   if(NOT rc EQUAL 0)
-    message(FATAL_ERROR "unformatted files (above): run `px format`")
+    message(FATAL_ERROR "unformatted files (above): run `biga format`")
   endif()
   message(STATUS "format check passed: ${count} files (clang-format ${version})")
   return()

@@ -1,13 +1,13 @@
-# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P dep_scope.cmake
+# cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P dep_scope.cmake
 # A dep's OPTIONS named CMAKE_* are its own only, at configure and at generate
 # (flags), also when its CMake caches one of them, and leave nothing in the cache
 # when it stops. A header-only dep over system libraries by name is installed by
-# px, with what it links; not one whose own package brings more than its headers.
+# biga, with what it links; not one whose own package brings more than its headers.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 find_program(GIT git REQUIRED)
-unset(ENV{PX_DEPS_MIRROR})
-set(ENV{PX_DEPS_DIR} "${WORK}/deps")
+unset(ENV{BIGA_DEPS_MIRROR})
+set(ENV{BIGA_DEPS_DIR} "${WORK}/deps")
 
 function(run)
   execute_process(COMMAND ${ARGN} OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
@@ -58,14 +58,14 @@ file(REMOVE_RECURSE "${src}/projects" "${src}/tests")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(uses)\n")
 file(WRITE "${src}/tests/CMakeLists.txt" "")
 file(WRITE "${src}/projects/uses/main.cpp" "int main() { return 0; }\n")
-file(WRITE "${src}/projects/uses/CMakeLists.txt" "px_make_exe(uses)\n")
+file(WRITE "${src}/projects/uses/CMakeLists.txt" "biga_make_exe(uses)\n")
 set(deps "include_guard(DIRECTORY)
-px_import_dependency(flagged::flagged REPOSITORY ${url}/flagged TAG v1 OPTIONS CMAKE_CXX_STANDARD=@STD@ CMAKE_CXX_FLAGS=-DFLAGGED)
-px_import_dependency(after::after REPOSITORY ${url}/after TAG v1)\n")
+biga_import_dependency(flagged::flagged REPOSITORY ${url}/flagged TAG v1 OPTIONS CMAKE_CXX_STANDARD=@STD@ CMAKE_CXX_FLAGS=-DFLAGGED)
+biga_import_dependency(after::after REPOSITORY ${url}/after TAG v1)\n")
 function(configure std rc_expected)
   string(REPLACE "@STD@" ${std} text "${deps}")
   file(WRITE "${src}/cmake/deps.cmake" "${text}")
-  execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${WORK}/build" -G Ninja -D "PX_DIR=${PX_DIR}" -D PX_DEPS_WARNINGS=ON
+  execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${WORK}/build" -G Ninja -D "BIGA_DIR=${BIGA_DIR}" -D BIGA_DEPS_WARNINGS=ON
       -D CMAKE_BUILD_TYPE=Debug OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
   if((rc_expected AND NOT rc) OR (rc AND NOT rc_expected))
     message(FATAL_ERROR "configure with ${std}: ${rc}\n${out}")
@@ -90,18 +90,18 @@ if(NOT count EQUAL 1)
   message(FATAL_ERROR "flagged's flags expected in its file only, in ${count}")
 endif()
 
-# Installed: the package px writes takes over only plainlink.
+# Installed: the package biga writes takes over only plainlink.
 file(WRITE "${src}/cmake/deps.cmake" "include_guard(DIRECTORY)\n")
 set(names plainlink imported sourced made twodirs treeonly flagsonly)
 foreach(name IN LISTS names)
-  file(APPEND "${src}/cmake/deps.cmake" "px_import_dependency(${name}::${name} REPOSITORY ${url}/${name} TAG v1 INCLUDE_DIR include)\n")
+  file(APPEND "${src}/cmake/deps.cmake" "biga_import_dependency(${name}::${name} REPOSITORY ${url}/${name} TAG v1 INCLUDE_DIR include)\n")
   file(WRITE "${src}/projects/use_${name}/use_${name}.hpp" "#pragma once\n")
-  file(WRITE "${src}/projects/use_${name}/CMakeLists.txt" "px_make_lib(use_${name} HEADER_ONLY DEPS ${name}::${name})\n")
+  file(WRITE "${src}/projects/use_${name}/CMakeLists.txt" "biga_make_lib(use_${name} HEADER_ONLY DEPS ${name}::${name})\n")
 endforeach()
 file(REMOVE_RECURSE "${src}/projects/uses")
 list(TRANSFORM names REPLACE "(.+)" "add_subdirectory(use_\\1)\n" OUTPUT_VARIABLE dirs)
 file(WRITE "${src}/projects/CMakeLists.txt" ${dirs})
-run("${CMAKE_COMMAND}" -S "${src}" -B "${WORK}/build2" -G Ninja -D "PX_DIR=${PX_DIR}" -D CMAKE_BUILD_TYPE=Debug)
+run("${CMAKE_COMMAND}" -S "${src}" -B "${WORK}/build2" -G Ninja -D "BIGA_DIR=${BIGA_DIR}" -D CMAKE_BUILD_TYPE=Debug)
 file(GLOB_RECURSE exports "${WORK}/build2/CMakeFiles/Export/*-targets.cmake")
 file(READ "${exports}" text)
 if(NOT text MATCHES "\"shell32;[^\n]*:dl>\"" OR NOT text MATCHES "-an-option")

@@ -1,4 +1,4 @@
-# Compiler cache (PX_COMPILER_CACHE), a default: a compiler launcher the
+# Compiler cache (BIGA_COMPILER_CACHE), a default: a compiler launcher the
 # project, the toolchain, -D or the environment (CMAKE_<LANG>_COMPILER_LAUNCHER)
 # set wins, per language (distcc, a wrapper). auto takes sccache when its
 # remote storage is set in the environment (CI, a team cache), else the first
@@ -9,28 +9,28 @@
 # Ninja then misses header edits.
 #
 # Each keeps its own cache dir and config (CCACHE_DIR, ccache.conf; SCCACHE_*).
-# px sets no path settings: sharing objects across worktrees takes relative
+# biga sets no path settings: sharing objects across worktrees takes relative
 # paths in diagnostics, __FILE__ and debug info, the user's choice (ccache's
 # base_dir and hash_dir, sccache's SCCACHE_BASEDIRS; docs/configuration.md).
 
-set(__cache_choice "${PX_COMPILER_CACHE}")
-# PX_USE_CCACHE (before 0.10): OFF still means none, with a warning.
-if(DEFINED PX_USE_CCACHE)
-  if(NOT PX_USE_CCACHE AND __cache_choice STREQUAL "auto")
+set(__cache_choice "${BIGA_COMPILER_CACHE}")
+# BIGA_USE_CCACHE (before 0.10): OFF still means none, with a warning.
+if(DEFINED BIGA_USE_CCACHE)
+  if(NOT BIGA_USE_CCACHE AND __cache_choice STREQUAL "auto")
     set(__cache_choice none)
   endif()
-  px_log_warning("PX_USE_CCACHE is gone: PX_COMPILER_CACHE=auto|ccache|sccache|none (taken as ${__cache_choice})")
-  unset(PX_USE_CCACHE CACHE)
-  unset(PX_USE_CCACHE)
+  biga_log_warning("BIGA_USE_CCACHE is gone: BIGA_COMPILER_CACHE=auto|ccache|sccache|none (taken as ${__cache_choice})")
+  unset(BIGA_USE_CCACHE CACHE)
+  unset(BIGA_USE_CCACHE)
 endif()
 if(NOT __cache_choice MATCHES "^(auto|ccache|sccache|none)$")
-  px_log_fatal("PX_COMPILER_CACHE: auto, ccache, sccache or none, got '${PX_COMPILER_CACHE}'")
+  biga_log_fatal("BIGA_COMPILER_CACHE: auto, ccache, sccache or none, got '${BIGA_COMPILER_CACHE}'")
 endif()
 
 # Windows: the first of the build's paths that isn't ASCII, if any.
 set(__non_ascii "")
 if(CMAKE_HOST_WIN32)
-  foreach(__path "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}" "${PX_DEPS_DIR}")
+  foreach(__path "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}" "${BIGA_DEPS_DIR}")
     if(__path MATCHES "[^ -~]")
       set(__non_ascii "${__path}")
       break()
@@ -43,9 +43,9 @@ set(__cache_user "")
 set(__cache_inherited "")
 foreach(__lang C CXX)
   if(DEFINED CMAKE_${__lang}_COMPILER_LAUNCHER AND NOT "${CMAKE_${__lang}_COMPILER_LAUNCHER}" STREQUAL "")
-    # A parent px project's cache (__px_cache_launcher inherited) is kept:
+    # A parent biga project's cache (__biga_cache_launcher inherited) is kept:
     # one cache, one config for the whole tree.
-    if("${CMAKE_${__lang}_COMPILER_LAUNCHER}" STREQUAL "${__px_cache_launcher}")
+    if("${CMAKE_${__lang}_COMPILER_LAUNCHER}" STREQUAL "${__biga_cache_launcher}")
       list(APPEND __cache_inherited ${__lang})
     else()
       list(JOIN CMAKE_${__lang}_COMPILER_LAUNCHER " " __launcher)
@@ -58,19 +58,19 @@ endforeach()
 list(JOIN __cache_user ", " __cache_user)
 if(__cache_inherited)
   list(JOIN __cache_inherited ", " __cache_inherited)
-  px_log_status("Compiler cache -> the parent px project's for ${__cache_inherited}")
+  biga_log_status("Compiler cache -> the parent biga project's for ${__cache_inherited}")
 endif()
 
 # Clang's PCH timestamp (scaffolding.cmake) matters to any cache in front of C++.
-set(__px_ccache OFF)
+set(__biga_ccache OFF)
 if(CMAKE_CXX_COMPILER_LAUNCHER MATCHES "s?ccache")
-  set(__px_ccache ON)
+  set(__biga_ccache ON)
 endif()
 
 if(__cache_user)
-  px_log_status("Launcher: set by the project or environment (${__cache_user})")
+  biga_log_status("Launcher: set by the project or environment (${__cache_user})")
   if(NOT __cache_choice MATCHES "^(auto|none)$" AND NOT __cache_langs)
-    px_log_warning("PX_COMPILER_CACHE=${__cache_choice} is ignored: the compiler launcher is set (${__cache_user})")
+    biga_log_warning("BIGA_COMPILER_CACHE=${__cache_choice} is ignored: the compiler launcher is set (${__cache_user})")
   endif()
 endif()
 if(__cache_langs AND NOT __cache_choice STREQUAL "none")
@@ -96,7 +96,7 @@ if(__cache_langs AND NOT __cache_choice STREQUAL "none")
   set(__cache_none "ccache, sccache: not found")
   if(__non_ascii AND __cache_choice STREQUAL "auto")
     set(__cache_candidates "")
-    set(__cache_none "unsafe with the non-ASCII characters of ${__non_ascii}: PX_COMPILER_CACHE=ccache or sccache takes it anyway")
+    set(__cache_none "unsafe with the non-ASCII characters of ${__non_ascii}: BIGA_COMPILER_CACHE=ccache or sccache takes it anyway")
   endif()
   foreach(__name IN LISTS __cache_candidates)
     unset(__cache_found)
@@ -115,7 +115,7 @@ if(__cache_langs AND NOT __cache_choice STREQUAL "none")
     endif()
   endforeach()
   if(NOT __cache AND NOT __cache_choice STREQUAL "auto")
-    px_log_fatal("PX_COMPILER_CACHE=${__cache_choice}: not found. Install it, or PX_COMPILER_CACHE=auto (ccache, "
+    biga_log_fatal("BIGA_COMPILER_CACHE=${__cache_choice}: not found. Install it, or BIGA_COMPILER_CACHE=auto (ccache, "
       "sccache, else none) or none")
   endif()
 
@@ -133,7 +133,7 @@ if(__cache_langs AND NOT __cache_choice STREQUAL "none")
     if(NOT __cache_base STREQUAL "")
       set(__cache_note ", base_dir ${__cache_base} (ccache's config)")
     endif()
-    if(PX_USE_PCH AND __cache_version VERSION_GREATER_EQUAL 4.8)
+    if(BIGA_USE_PCH AND __cache_version VERSION_GREATER_EQUAL 4.8)
       list(APPEND __cache_args "sloppiness=pch_defines,time_macros,include_file_mtime,include_file_ctime")
     endif()
   elseif(__cache STREQUAL "sccache")
@@ -155,25 +155,25 @@ if(__cache_langs AND NOT __cache_choice STREQUAL "none")
     # (those with policy CMP0141, CMake 3.25+). The linker still writes the
     # exe's PDB.
     set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
-    # px's, not the project's: sanitizers and coverage still set theirs.
-    set(__px_msvc_debug_format ON)
+    # biga's, not the project's: sanitizers and coverage still set theirs.
+    set(__biga_msvc_debug_format ON)
     string(APPEND __cache_note ", debug info in the objects (/Z7)")
   endif()
   if(__cache)
-    set(__px_cache_launcher "${__cache_found}" ${__cache_args})
+    set(__biga_cache_launcher "${__cache_found}" ${__cache_args})
     foreach(__lang IN LISTS __cache_langs)
-      set(CMAKE_${__lang}_COMPILER_LAUNCHER ${__px_cache_launcher})
+      set(CMAKE_${__lang}_COMPILER_LAUNCHER ${__biga_cache_launcher})
     endforeach()
     if("CXX" IN_LIST __cache_langs)
-      set(__px_ccache ON)
+      set(__biga_ccache ON)
     endif()
     list(JOIN __cache_langs ", " __cache_langs)
-    px_log_status("Compiler cache -> ${__cache} for ${__cache_langs} (${__cache_found}, cache: ${__cache_dir})${__cache_note}")
+    biga_log_status("Compiler cache -> ${__cache} for ${__cache_langs} (${__cache_found}, cache: ${__cache_dir})${__cache_note}")
   else()
-    px_log_status("Compiler cache -> none (${__cache_none})")
+    biga_log_status("Compiler cache -> none (${__cache_none})")
   endif()
 elseif(__cache_langs)
-  px_log_status("Compiler cache -> none (PX_COMPILER_CACHE)")
+  biga_log_status("Compiler cache -> none (BIGA_COMPILER_CACHE)")
 endif()
 
 # clang-cl under Ninja: newer CMake asks for a gcc depfile (-clang:-MD
@@ -195,13 +195,13 @@ if(CMAKE_GENERATOR MATCHES "Ninja")
 endif()
 
 # cl prints the headers it read in the console's code page, Ninja takes them as
-# UTF-8. px's commands switch the console (utf8_console), plain cmake doesn't.
+# UTF-8. biga's commands switch the console (utf8_console), plain cmake doesn't.
 if(__non_ascii AND CMAKE_GENERATOR MATCHES "Ninja" AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC"
     AND CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
   execute_process(COMMAND chcp.com OUTPUT_VARIABLE __code_page ERROR_QUIET)
   # The text around the number is translated.
   if(__code_page MATCHES "([0-9]+)" AND NOT CMAKE_MATCH_1 EQUAL 65001)
-    px_log_warning("Non-ASCII path (${__non_ascii}) and a console in code page ${CMAKE_MATCH_1}, not UTF-8: "
-      "Ninja will rebuild unchanged files each time. Run `chcp 65001` before cmake, or build with `px build`.")
+    biga_log_warning("Non-ASCII path (${__non_ascii}) and a console in code page ${CMAKE_MATCH_1}, not UTF-8: "
+      "Ninja will rebuild unchanged files each time. Run `chcp 65001` before cmake, or build with `biga build`.")
   endif()
 endif()

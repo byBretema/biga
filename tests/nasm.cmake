@@ -1,5 +1,5 @@
-# cmake -D PX_DIR=<dir> -D TEMPLATE=<dir> -D WORK=<dir> -P nasm.cmake
-# A dep with NASM sources builds: px's -w for deps isn't theirs (NASM's takes
+# cmake -D BIGA_DIR=<dir> -D TEMPLATE=<dir> -D WORK=<dir> -P nasm.cmake
+# A dep with NASM sources builds: biga's -w for deps isn't theirs (NASM's takes
 # the next argument, and the build stops).
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
@@ -11,18 +11,18 @@ target_include_directories(asmdep PUBLIC include)\n")
 file(WRITE "${dep}/include/asmdep.h" "int asmdep(void);\n")
 file(WRITE "${dep}/c.c" "int asmdep(void) { return 0; }\n")
 file(WRITE "${dep}/a.asm" "section .note.GNU-stack noalloc noexec nowrite progbits\n")
-foreach(args "init -q" "add -A" "-c user.name=px -c user.email=px@localhost commit -q -m dep" "tag v1")
+foreach(args "init -q" "add -A" "-c user.name=biga -c user.email=biga@localhost commit -q -m dep" "tag v1")
   separate_arguments(args)
   execute_process(COMMAND git ${args} WORKING_DIRECTORY "${dep}" COMMAND_ERROR_IS_FATAL ANY)
 endforeach()
 set(src "${WORK}/proj")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
-file(WRITE "${src}/cmake/deps.cmake" "px_import_dependency(asmdep::asmdep REPOSITORY \"${dep}\" TAG v1)\n")
+file(WRITE "${src}/cmake/deps.cmake" "biga_import_dependency(asmdep::asmdep REPOSITORY \"${dep}\" TAG v1)\n")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(app)\n")
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app DEPS asmdep::asmdep)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS asmdep::asmdep)\n")
 file(WRITE "${src}/projects/app/main.cpp" "extern \"C\" {\n#include <asmdep.h>\n}\nint main() { return asmdep(); }\n")
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${WORK}/build" -G Ninja -D CMAKE_BUILD_TYPE=Debug
-  -D "PX_DIR=${PX_DIR}" -D "PX_DEPS_DIR=${WORK}/deps" -D PX_DEPS_LOCK= COMMAND_ERROR_IS_FATAL ANY)
+  -D "BIGA_DIR=${BIGA_DIR}" -D "BIGA_DEPS_DIR=${WORK}/deps" -D BIGA_DEPS_LOCK= COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND "${CMAKE_COMMAND}" --build "${WORK}/build" COMMAND_ERROR_IS_FATAL ANY)
 file(READ "${WORK}/build/build.ninja" ninja)
 if(NOT ninja MATCHES "c\\.c\\.o:[^#]*FLAGS = [^\n]*-w")

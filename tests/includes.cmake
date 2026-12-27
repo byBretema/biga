@@ -1,45 +1,45 @@
-# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P includes.cmake
+# cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P includes.cmake
 # verify_headers fails on a ../ include leaving its target's dir, in libs,
 # exes and tests, naming file and line; ../ within the target and another
 # target's .cpp in target_sources pass. A test's dir reaches tests/common/
 # (headers only here) through <project>::tests_common. In a project without
-# targets, verify_headers exists. Commented out includes and a fetched px
-# project's don't count, and a second dir's px_make_tests has its own common/.
+# targets, verify_headers exists. Commented out includes and a fetched biga
+# project's don't count, and a second dir's biga_make_tests has its own common/.
 # Also which DEPS no public header includes, and which PRIVATE_DEPS one does.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 set(src "${WORK}/projé")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(util)\nadd_subdirectory(app)\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util STATIC)\n")
+file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util STATIC)\n")
 file(WRITE "${src}/projects/util/base.hpp" "#pragma once\n")
 file(WRITE "${src}/projects/util/sub/up.hpp" "#pragma once\n#include \"../base.hpp\"\n")
 file(WRITE "${src}/projects/util/util.cpp" "#include \"sub/up.hpp\"\n/*\n#include \"../app/main.cpp\"\n*/\nint util() { return 0; }\n")
-# A px project in the deps dir, as an import adds it.
+# A biga project in the deps dir, as an import adds it.
 file(COPY "${TEMPLATE}/" DESTINATION "${src}/.deps/child-src")
 file(READ "${src}/.deps/child-src/CMakeLists.txt" child)
 string(REPLACE "project(myproj" "project(child" child "${child}")
 file(WRITE "${src}/.deps/child-src/CMakeLists.txt" "${child}")
 file(WRITE "${src}/.deps/child-src/projects/CMakeLists.txt" "add_subdirectory(low)\nadd_subdirectory(high)\n")
-file(WRITE "${src}/.deps/child-src/projects/low/CMakeLists.txt" "px_make_lib(low HEADER_ONLY)\n")
+file(WRITE "${src}/.deps/child-src/projects/low/CMakeLists.txt" "biga_make_lib(low HEADER_ONLY)\n")
 file(WRITE "${src}/.deps/child-src/projects/low/low.hpp" "NotAType not_alone;\n")
-file(WRITE "${src}/.deps/child-src/projects/high/CMakeLists.txt" "px_make_lib(high STATIC)\n")
+file(WRITE "${src}/.deps/child-src/projects/high/CMakeLists.txt" "biga_make_lib(high STATIC)\n")
 file(WRITE "${src}/.deps/child-src/projects/high/high.cpp" "#include \"../low/low.hpp\"\n")
 file(APPEND "${src}/projects/CMakeLists.txt" "add_subdirectory(../.deps/child-src child)\n")
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app)\n")
 file(WRITE "${src}/projects/app/main.cpp" "int main() { return 0; }\n")
-file(WRITE "${src}/tests/CMakeLists.txt" "px_make_tests()\nadd_subdirectory(test_dir)\nadd_subdirectory(more)\n")
-file(WRITE "${src}/tests/more/CMakeLists.txt" "px_make_tests()\n")
+file(WRITE "${src}/tests/CMakeLists.txt" "biga_make_tests()\nadd_subdirectory(test_dir)\nadd_subdirectory(more)\n")
+file(WRITE "${src}/tests/more/CMakeLists.txt" "biga_make_tests()\n")
 file(WRITE "${src}/tests/more/two.cpp" "#include \"common/other.hpp\"\nint main() { return 0; }\n")
 file(WRITE "${src}/tests/more/common/other.hpp" "#pragma once\n")
 file(WRITE "${src}/tests/one.cpp" "int main() { return 0; }\n")
 file(WRITE "${src}/tests/common/shared.hpp" "#pragma once\n")
 file(WRITE "${src}/tests/test_dir/CMakeLists.txt"
-  "px_make_test(test_dir DEPS myproj::tests_common)\ntarget_sources(\${PX_TARGET} PRIVATE ../../projects/util/util.cpp)\n")
+  "biga_make_test(test_dir DEPS myproj::tests_common)\ntarget_sources(\${BIGA_TARGET} PRIVATE ../../projects/util/util.cpp)\n")
 file(WRITE "${src}/tests/test_dir/main.cpp" "#include \"common/shared.hpp\"\nint main() { return 0; }\n")
 set(build "${WORK}/build")
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${build}" -G Ninja
-    -D CMAKE_BUILD_TYPE=Debug -D "PX_DIR=${PX_DIR}" -D PX_DEPS_LOCK=
+    -D CMAKE_BUILD_TYPE=Debug -D "BIGA_DIR=${BIGA_DIR}" -D BIGA_DEPS_LOCK=
   OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
 if(rc)
   message(FATAL_ERROR "configure failed:\n${out}")
@@ -85,7 +85,7 @@ if(out MATCHES "up\\.hpp:2:")
   message(FATAL_ERROR "an include within the target was reported:\n${out}")
 endif()
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${TEMPLATE}" -B "${WORK}/empty" -G Ninja
-  -D "PX_DIR=${PX_DIR}" -D PX_DEPS_LOCK= -D PX_USE_COMPILE_COMMANDS=OFF OUTPUT_QUIET ERROR_QUIET)
+  -D "BIGA_DIR=${BIGA_DIR}" -D BIGA_DEPS_LOCK= -D BIGA_USE_COMPILE_COMMANDS=OFF OUTPUT_QUIET ERROR_QUIET)
 execute_process(COMMAND "${CMAKE_COMMAND}" --build "${WORK}/empty" --target verify_headers
   OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
 if(rc)
@@ -101,46 +101,46 @@ list(TRANSFORM names REPLACE "(.+)" "add_subdirectory(\\1)\n" OUTPUT_VARIABLE di
 list(JOIN dirs "" dirs)
 file(WRITE "${src}/projects/CMakeLists.txt" "${dirs}")
 foreach(lib base part)
-  file(WRITE "${src}/projects/${lib}/CMakeLists.txt" "px_make_lib(${lib} HEADER_ONLY)\n")
+  file(WRITE "${src}/projects/${lib}/CMakeLists.txt" "biga_make_lib(${lib} HEADER_ONLY)\n")
   file(WRITE "${src}/projects/${lib}/${lib}.hpp" "#pragma once\n")
 endforeach()
 foreach(lib both guard named)
-  file(WRITE "${src}/projects/${lib}/CMakeLists.txt" "px_make_lib(${lib} STATIC DEPS myproj::base PRIVATE_DEPS myproj::part)\n")
+  file(WRITE "${src}/projects/${lib}/CMakeLists.txt" "biga_make_lib(${lib} STATIC DEPS myproj::base PRIVATE_DEPS myproj::part)\n")
   file(WRITE "${src}/projects/${lib}/${lib}.cpp" "#include <myproj/part/part.hpp>\nint ${lib}() { return 0; }\n")
 endforeach()
 file(WRITE "${src}/projects/both/both.hpp" "#pragma once\n#include <myproj/base/base.hpp>\n")
 file(WRITE "${src}/projects/guard/guard.hpp" "#ifndef G // [;\n#define G\n#if 0\n#include <myproj/part/part.hpp>\n#endif\n#endif\n")
 file(WRITE "${src}/projects/named/named.hpp" "#pragma once\n#define FILE_ <vector>\n#include FILE_\n")
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${build}" -G Ninja -D CMAKE_BUILD_TYPE=Debug
-    -D "PX_DIR=${PX_DIR}" -D PX_DEPS_LOCK= OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
+    -D "BIGA_DIR=${BIGA_DIR}" -D BIGA_DEPS_LOCK= OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
 if(rc)
   message(FATAL_ERROR "configure failed:\n${out}")
 endif()
 foreach(again 1 2)
   verify()
-  string(REGEX MATCHALL "px: [^\n]*" said "${out}")
+  string(REGEX MATCHALL "biga: [^\n]*" said "${out}")
   set(sure "${said}")
-  list(FILTER sure EXCLUDE REGEX "^px: maybe: ")
-  list(FILTER said INCLUDE REGEX "^px: maybe: ")
+  list(FILTER sure EXCLUDE REGEX "^biga: maybe: ")
+  list(FILTER said INCLUDE REGEX "^biga: maybe: ")
   list(SORT said)
-  if(again EQUAL 1 AND NOT said MATCHES "^px: maybe: guard: guard.hpp includes myproj/part/part.hpp, of myproj::part, [^;]*inside an #if[^;]*;px: maybe: named: none of its headers seems to include myproj::base, [^;]*named.hpp includes a macro, FILE_[.][^;]*$")
+  if(again EQUAL 1 AND NOT said MATCHES "^biga: maybe: guard: guard.hpp includes myproj/part/part.hpp, of myproj::part, [^;]*inside an #if[^;]*;biga: maybe: named: none of its headers seems to include myproj::base, [^;]*named.hpp includes a macro, FILE_[.][^;]*$")
     message(FATAL_ERROR "the two that aren't sure, expected:\n${out}")
   endif()
   if(again EQUAL 2 AND said)
     message(FATAL_ERROR "a maybe said again:\n${out}")
   endif()
-  if(rc OR NOT sure MATCHES "^px: guard: none of its headers includes myproj::base,[^;]*px link myproj::base guard --private$")
+  if(rc OR NOT sure MATCHES "^biga: guard: none of its headers includes myproj::base,[^;]*biga link myproj::base guard --private$")
     message(FATAL_ERROR "guard's DEPS alone expected, time ${again}:\n${out}")
   endif()
 endforeach()
 execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 0.1)
 file(WRITE "${src}/projects/both/both.hpp" "#pragma once\n#include <myproj/base/base.hpp>\n#include <myproj/part/part.hpp>\n")
 verify()
-if(NOT rc OR NOT out MATCHES "px: both: both.hpp includes myproj/part/part.hpp, of myproj::part, which is in PRIVATE_DEPS:[^\n]*px link myproj::part both\n")
+if(NOT rc OR NOT out MATCHES "biga: both: both.hpp includes myproj/part/part.hpp, of myproj::part, which is in PRIVATE_DEPS:[^\n]*biga link myproj::part both\n")
   message(FATAL_ERROR "both's PRIVATE_DEPS expected:\n${out}")
 endif()
 # The reasons not every compiler or system gives: the script alone, with the list
-# of DEPS px would write (cxx_modules_verify_headers has a real module). Said once.
+# of DEPS biga would write (cxx_modules_verify_headers has a real module). Said once.
 function(expect_maybe what header text dir reason)
   set(dir_ "${WORK}/alone/${what}")
   file(WRITE "${dir_}/${header}" "${text}")
@@ -148,11 +148,11 @@ function(expect_maybe what header text dir reason)
   file(WRITE "${dir_}.deps" "name|${what}\nheader|${dir_}/${header}\npublic|dep::dep|${dir}\n")
   foreach(again 1 2)
     execute_process(COMMAND "${CMAKE_COMMAND}" -D "FILES=${dir_}.files" -D "DIR=${dir_}" -D PROJECT=myproj
-        -D "DEPS=${dir_}.deps" -D "STAMP=${dir_}.stamp" -P "${PX_DIR}/utils/check_includes.cmake"
+        -D "DEPS=${dir_}.deps" -D "STAMP=${dir_}.stamp" -P "${BIGA_DIR}/utils/check_includes.cmake"
       OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
     set(expected "^$")
     if(again EQUAL 1)
-      set(expected "^px: maybe: ${what}: none of its headers seems to include dep::dep, which is in DEPS, but ${reason}[.] [^\n]*px link dep::dep ${what} --private\n$")
+      set(expected "^biga: maybe: ${what}: none of its headers seems to include dep::dep, which is in DEPS, but ${reason}[.] [^\n]*biga link dep::dep ${what} --private\n$")
     endif()
     if(rc OR NOT out MATCHES "${expected}" OR NOT EXISTS "${dir_}.stamp")
       message(FATAL_ERROR "${what}, time ${again}: exit ${rc}, expected ${expected}:\n${out}")
@@ -160,9 +160,9 @@ function(expect_maybe what header text dir reason)
   endforeach()
 endfunction()
 expect_maybe(imports imports.cppm "export module imports;\nimport other;\n" "${WORK}/none"
-  "imports.cppm imports modules, which px doesn't follow")
+  "imports.cppm imports modules, which biga doesn't follow")
 expect_maybe(reexports reexports.cppm "export module reexports;\nexport import other;\n" "${WORK}/none"
-  "reexports.cppm imports modules, which px doesn't follow")
+  "reexports.cppm imports modules, which biga doesn't follow")
 expect_maybe(framework framework.hpp "#pragma once\n" "/opt/qt/lib/QtCore.framework|/opt/qt/lib/QtCore.framework/Headers"
-  "it is a macOS framework, whose headers px doesn't look for")
+  "it is a macOS framework, whose headers biga doesn't look for")
 message(STATUS "../ includes leaving their target: caught")

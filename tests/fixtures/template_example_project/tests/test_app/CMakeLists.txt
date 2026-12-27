@@ -1,1 +1,1 @@
-px_make_test(test_app)
+biga_make_test(test_app)

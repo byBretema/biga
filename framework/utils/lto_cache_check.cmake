@@ -1,5 +1,5 @@
 # cmake -P lto_cache_check.cmake <dir>: before a link with GCC's LTO cache
-# (__px_lto_cache). GCC reuses the numbers of parts its index (cachedata) lost
+# (__biga_lto_cache). GCC reuses the numbers of parts its index (cachedata) lost
 # (a full disk, a crash while writing it), and its make takes the old
 # machine code found there as up to date: stale code, silently. So code the
 # index doesn't name (NUL-terminated) goes.

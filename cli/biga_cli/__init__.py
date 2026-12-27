@@ -1,6 +1,6 @@
-"""px's command line: `px init` and `px upgrade` copy the template shipped
+"""biga's command line: `biga init` and `biga upgrade` copy the template shipped
 with it; the rest drive a project's CMake build. Those only trigger: the logic
-lives in px's CMake code and presets, so plain `cmake --preset` works without it."""
+lives in biga's CMake code and presets, so plain `cmake --preset` works without it."""
 
 import argparse
 import atexit
@@ -20,7 +20,7 @@ from collections import Counter
 from pathlib import Path
 from typing import NoReturn
 
-UPSTREAM = "https://github.com/byBretema/px.git"
+UPSTREAM = "https://github.com/byBretema/biga.git"
 # template/, docs/, framework/, CHANGELOG.md and README.md, copied into the package when
 # it's built (pyproject.toml); an editable install uses the checkout's.
 HERE = Path(__file__).parent
@@ -30,26 +30,26 @@ DOCS = SHIPPED / "docs"
 README = SHIPPED / "README.md"
 FRAMEWORK = SHIPPED / "framework"
 # Not the package metadata's (the same): importlib.metadata is slow to import.
-VERSION = re.search(r"^set\(PX_VERSION (.+)\)", (FRAMEWORK / "version.cmake").read_text(encoding="utf-8"), re.M)[1]
-# Source files px globs (framework/utils/sources.cmake): .mm/.m on macOS only.
+VERSION = re.search(r"^set\(BIGA_VERSION (.+)\)", (FRAMEWORK / "version.cmake").read_text(encoding="utf-8"), re.M)[1]
+# Source files biga globs (framework/utils/sources.cmake): .mm/.m on macOS only.
 SOURCE_SUFFIXES = (".cpp", ".cc", ".cxx", ".c") + ((".mm", ".m") if sys.platform == "darwin" else ())
 
 # Flag -> cache option. Given ones reconfigure; the build dir's cache keeps
 # them until given again. CMake rejects bad combinations.
 CHECKS = {
-    "strict": ("PX_WARNINGS_AS_ERRORS", "warnings as errors"),
-    "asan": ("PX_ENABLE_ASAN", "AddressSanitizer"),
-    "ubsan": ("PX_ENABLE_UBSAN", "UndefinedBehaviorSanitizer"),
-    "tsan": ("PX_ENABLE_TSAN", "ThreadSanitizer"),
-    "msan": ("PX_ENABLE_MSAN", "MemorySanitizer (Clang only)"),
-    "lsan": ("PX_ENABLE_LSAN", "LeakSanitizer"),
-    "hardening": ("PX_ENABLE_HARDENING", "hardening (on by default)"),
-    "stl_assertions": ("PX_ENABLE_STL_ASSERTIONS", "STL assertions beyond Debug"),
-    "tidy": ("PX_USE_CLANG_TIDY", "clang-tidy while building (.clang-tidy)"),
-    "lto": ("PX_USE_LTO", "LTO in release and profile (on by default)"),
-    "pch": ("PX_USE_PCH", "precompiled headers of targets with PCH (cold builds: CI)"),
-    "deps_warnings": ("PX_DEPS_WARNINGS", "deps' own compiler warnings and configure messages"),
-    "deps_cache": ("PX_DEPS_CACHE", "deps built once per machine, in ~/.px/registry"),
+    "strict": ("BIGA_WARNINGS_AS_ERRORS", "warnings as errors"),
+    "asan": ("BIGA_ENABLE_ASAN", "AddressSanitizer"),
+    "ubsan": ("BIGA_ENABLE_UBSAN", "UndefinedBehaviorSanitizer"),
+    "tsan": ("BIGA_ENABLE_TSAN", "ThreadSanitizer"),
+    "msan": ("BIGA_ENABLE_MSAN", "MemorySanitizer (Clang only)"),
+    "lsan": ("BIGA_ENABLE_LSAN", "LeakSanitizer"),
+    "hardening": ("BIGA_ENABLE_HARDENING", "hardening (on by default)"),
+    "stl_assertions": ("BIGA_ENABLE_STL_ASSERTIONS", "STL assertions beyond Debug"),
+    "tidy": ("BIGA_USE_CLANG_TIDY", "clang-tidy while building (.clang-tidy)"),
+    "lto": ("BIGA_USE_LTO", "LTO in release and profile (on by default)"),
+    "pch": ("BIGA_USE_PCH", "precompiled headers of targets with PCH (cold builds: CI)"),
+    "deps_warnings": ("BIGA_DEPS_WARNINGS", "deps' own compiler warnings and configure messages"),
+    "deps_cache": ("BIGA_DEPS_CACHE", "deps built once per machine, in ~/.biga/registry"),
 }
 
 # --<compiler>: C and C++ compiler. A versioned one (clang-19, g++-14) stands in
@@ -62,7 +62,7 @@ COMPILERS = {
 
 
 def die(msg) -> NoReturn:
-    print(f"px: {msg}", file=sys.stderr)
+    print(f"biga: {msg}", file=sys.stderr)
     sys.exit(1)
 
 
@@ -89,7 +89,7 @@ def call(cmd, cwd=None):
 
 
 def utf8_console(build_dir):
-    """Windows: this console in UTF-8 until px exits. cl prints the headers it
+    """Windows: this console in UTF-8 until biga exits. cl prints the headers it
     read in the console's code page and Ninja takes them as UTF-8: in another
     one, a header under a non-ASCII path is never found, so every build
     rebuilds. Not if the build dir was generated in another one with a
@@ -105,8 +105,8 @@ def utf8_console(build_dir):
     kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
     before = kernel32.GetConsoleOutputCP()
     if before not in (0, 65001):
-        # First the way back. Ctrl+Break would end px without its exit
-        # handlers: as Ctrl+C. Only a killed px leaves the console in UTF-8.
+        # First the way back. Ctrl+Break would end biga without its exit
+        # handlers: as Ctrl+C. Only a killed biga leaves the console in UTF-8.
         atexit.register(kernel32.SetConsoleOutputCP, before)
         signal.signal(signal.SIGBREAK, signal.default_int_handler)  # type: ignore[attr-defined]
         kernel32.SetConsoleOutputCP(65001)
@@ -123,8 +123,8 @@ def numbers(version):
 
 
 def pinned(loader):
-    """The px release a cmake/px/px.cmake is for."""
-    m = re.search(r"\nset\(__px_version (\d+\.\d+\.\d+)\)", loader)
+    """The biga release a cmake/biga/biga.cmake is for."""
+    m = re.search(r"\nset\(__biga_version (\d+\.\d+\.\d+)\)", loader)
     return m.group(1) if m else None
 
 
@@ -132,7 +132,7 @@ def find_compiler(kind):
     """(CC, CXX) for --clang, --gcc or --msvc."""
     cc, cxx = COMPILERS[kind]
     if kind == "msvc":
-        # Off PATH in a plain terminal: px's CMake code finds VS's (configs/msvc_env.cmake).
+        # Off PATH in a plain terminal: biga's CMake code finds VS's (configs/msvc_env.cmake).
         return (cc, cxx) if sys.platform == "win32" else die("--msvc: Windows only")
     # macOS's /usr/bin/gcc is Apple's clang.
     if shutil.which(cc) and shutil.which(cxx) and not (kind == "gcc" and sys.platform == "darwin"):
@@ -153,35 +153,35 @@ def find_compiler(kind):
 
 
 def git():
-    return shutil.which("git") or die("git not found: px needs it")
+    return shutil.which("git") or die("git not found: biga needs it")
 
 
 def origin():
-    """PEP 610's record of where uv installed px from: a git repo at a tag."""
+    """PEP 610's record of where uv installed biga from: a git repo at a tag."""
     from importlib.metadata import distribution
     try:
-        return json.loads(distribution("px-cli").read_text("direct_url.json") or "{}")
+        return json.loads(distribution("biga-cli").read_text("direct_url.json") or "{}")
     except ValueError:
         return {}
 
 
 def repository(loader):
-    """The git repo a project's cmake/px/px.cmake fetches px from."""
-    repo = os.environ.get("PX_GIT_REPOSITORY")
+    """The git repo a project's cmake/biga/biga.cmake fetches biga from."""
+    repo = os.environ.get("BIGA_GIT_REPOSITORY")
     if not repo:
-        m = re.search(r"\n  set\(PX_GIT_REPOSITORY ([^)\n]+)\)", loader)
+        m = re.search(r"\n  set\(BIGA_GIT_REPOSITORY ([^)\n]+)\)", loader)
         repo = m.group(1) if m else UPSTREAM
     return repo
 
 
 def checked_out(path, version):
-    """A full px checkout of that release (cmake/px/px.cmake fetches the
+    """A full biga checkout of that release (cmake/biga/biga.cmake fetches the
     repo; a copy `seed` made holds framework/ only)."""
     try:
         meta = (path / "pyproject.toml").read_text(encoding="utf-8")
     except OSError:
         return False
-    return (path / "cli/px_cli/__init__.py").is_file() and f'\nversion = "{version}"\n' in meta
+    return (path / "cli/biga_cli/__init__.py").is_file() and f'\nversion = "{version}"\n' in meta
 
 
 def repo_key(url):
@@ -189,20 +189,20 @@ def repo_key(url):
 
 
 def seed(root, loader, setting=lambda name: os.environ.get(name, "")):
-    """A project's first configure loads px from <deps>/px-v<version>, fetched
-    there if missing (cmake/px/px.cmake). Installed from that tag of that repo,
-    this px ships the same framework/: copied there, nothing is fetched, and
+    """A project's first configure loads biga from <deps>/biga-v<version>, fetched
+    there if missing (cmake/biga/biga.cmake). Installed from that tag of that repo,
+    this biga ships the same framework/: copied there, nothing is fetched, and
     plain `cmake --preset` finds it too."""
-    if pinned(loader) != VERSION or not (FRAMEWORK / "pxConfig.cmake").is_file():
+    if pinned(loader) != VERSION or not (FRAMEWORK / "bigaConfig.cmake").is_file():
         return
     installed = origin()
     if (installed.get("vcs_info", {}).get("requested_revision") != f"v{VERSION}"
-            or repo_key(installed.get("url", "")) != repo_key(repository(loader)) or setting("PX_DIR")):
+            or repo_key(installed.get("url", "")) != repo_key(repository(loader)) or setting("BIGA_DIR")):
         return
-    dest = Path(root, setting("PX_DEPS_DIR") or ".deps") / f"px-v{VERSION}"
-    if (dest / "framework/pxConfig.cmake").is_file():
+    dest = Path(root, setting("BIGA_DEPS_DIR") or ".deps") / f"biga-v{VERSION}"
+    if (dest / "framework/bigaConfig.cmake").is_file():
         return
-    # Made here: ignored by git, as cmake/px/px.cmake does.
+    # Made here: ignored by git, as cmake/biga/biga.cmake does.
     if not dest.parent.is_dir():
         dest.parent.mkdir(parents=True)
         (dest.parent / ".gitignore").write_text("*\n", encoding="utf-8")
@@ -226,17 +226,23 @@ class Project:
     def __init__(self, args):
         self.args = args
         here = Path.cwd().resolve()
-        root = next((d for d in [here, *here.parents] if (d / "cmake/px/px.cmake").is_file()), None)
+        root = next((d for d in [here, *here.parents] if (d / "cmake/biga/biga.cmake").is_file()), None)
+        px = next((d for d in [here, *here.parents] if (d / PX_LOADER).is_file()), None) if not root else None
+        if px and args.command == "upgrade":
+            from_px(px)
+            sys.exit()
+        if px:
+            die(f"{px} is a px project, biga's old name: `biga upgrade` moves it to biga")
         if not root:
-            die("not in a px project: `px init` creates one")
+            die("not in a biga project: `biga init` creates one")
         self.root = root
-        self.loader = (root / "cmake/px/px.cmake").read_text(encoding="utf-8")
+        self.loader = (root / "cmake/biga/biga.cmake").read_text(encoding="utf-8")
         self._settings = {}
 
     def setting(self, name):
         """name as the configure of the chosen preset sees it: its
         cacheVariables, else its environment, else this process's environment
-        (as cmake/px/px.cmake reads PX_DIR and PX_DEPS_DIR). CMake resolves the
+        (as cmake/biga/biga.cmake reads BIGA_DIR and BIGA_DEPS_DIR). CMake resolves the
         preset (includes, inherits, macros): `cmake --preset <p> -N` prints it
         without configuring."""
         if self.preset not in self._settings:
@@ -266,44 +272,44 @@ class Project:
         return found[1].strip() if found else ""
 
     def deps_dir(self):
-        return Path(self.root, self.setting("PX_DEPS_DIR") or ".deps")
+        return Path(self.root, self.setting("BIGA_DEPS_DIR") or ".deps")
 
-    # The px release this project is on; another major (minor in 0.x) runs
-    # that release's px, as its commands may differ: from the checkout of it
+    # The biga release this project is on; another major (minor in 0.x) runs
+    # that release's biga, as its commands may differ: from the checkout of it
     # the project's first configure fetched (offline; stdlib only, so the
     # same Python runs it), else through uvx (uv can't resolve a git tag
     # offline, even one it has cached).
     def delegate(self, argv):
         version = pinned(self.loader)
-        if not version or os.environ.get("PX_CLI_DELEGATED"):
+        if not version or os.environ.get("BIGA_CLI_DELEGATED"):
             return
-        if compat(version) == compat(VERSION) or compat(version) < (0, 5) or self.setting("PX_DIR"):
+        if compat(version) == compat(VERSION) or compat(version) < (0, 5) or self.setting("BIGA_DIR"):
             return
-        checkout = self.deps_dir() / f"px-v{version}"
+        checkout = self.deps_dir() / f"biga-v{version}"
         if checked_out(checkout, version):
-            os.environ["PX_CLI_DELEGATED"] = "1"
-            # px reads its version from its package's metadata: a dist-info
+            os.environ["BIGA_CLI_DELEGATED"] = "1"
+            # biga reads its version from its package's metadata: a dist-info
             # of that version beside the checkout (which stays clean), first
             # on sys.path with its cli/.
-            meta = checkout.with_name(checkout.name + ".cli") / f"px_cli-{version}.dist-info"
+            meta = checkout.with_name(checkout.name + ".cli") / f"biga_cli-{version}.dist-info"
             meta.mkdir(parents=True, exist_ok=True)
-            (meta / "METADATA").write_text(f"Metadata-Version: 2.1\nName: px-cli\nVersion: {version}\n")
-            run = ("import sys; sys.path[:0] = [sys.argv.pop(1), sys.argv.pop(1)]; sys.argv[0] = 'px';"
-                   " import px_cli; px_cli.main()")
+            (meta / "METADATA").write_text(f"Metadata-Version: 2.1\nName: biga-cli\nVersion: {version}\n")
+            run = ("import sys; sys.path[:0] = [sys.argv.pop(1), sys.argv.pop(1)]; sys.argv[0] = 'biga';"
+                   " import biga_cli; biga_cli.main()")
             cmd = [sys.executable, "-I", "-c", run, str(meta.parent), str(checkout / "cli"), *argv]
             sys.exit(subprocess.run(cmd).returncode)
         uvx = shutil.which("uvx")
         if not uvx:
-            print(f"px: this project is on px {version}, this px is {VERSION}; uvx (uv) runs the matching one",
+            print(f"biga: this project is on biga {version}, this biga is {VERSION}; uvx (uv) runs the matching one",
                   file=sys.stderr)
             return
-        os.environ["PX_CLI_DELEGATED"] = "1"
-        cmd = [uvx, "--from", f"git+{repository(self.loader)}@v{version}", "px", *argv]
+        os.environ["BIGA_CLI_DELEGATED"] = "1"
+        cmd = [uvx, "--from", f"git+{repository(self.loader)}@v{version}", "biga", *argv]
         sys.exit(subprocess.run(cmd).returncode)
 
     @property
     def active(self):
-        """.build/active_preset: preset, build dir, px dir (written at configure)."""
+        """.build/active_preset: preset, build dir, biga dir (written at configure)."""
         try:
             return (self.root / ".build/active_preset").read_text(encoding="utf-8").splitlines() + ["", "", ""]
         except OSError:
@@ -343,7 +349,7 @@ class Project:
         data.setdefault("buildPresets", []).append({"name": name, "configurePreset": name})
         data.setdefault("testPresets", []).append({"name": name, "configurePreset": name, "inherits": ["test-base"]})
         stub.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        print(f"px: preset {name} ({cxx}) added to CMakeUserPresets.json (this machine's, ignored by git)", flush=True)
+        print(f"biga: preset {name} ({cxx}) added to CMakeUserPresets.json (this machine's, ignored by git)", flush=True)
 
     def user_presets(self, by_hand):
         """This machine's CMakeUserPresets.json: its path, and its data to edit."""
@@ -365,14 +371,14 @@ class Project:
             if value is not None:
                 out += ["-D", f"{option}={'ON' if value else 'OFF'}"]
         if getattr(self.args, "warnings", None):
-            out += ["-D", f"PX_WARNINGS={self.args.warnings}"]
+            out += ["-D", f"BIGA_WARNINGS={self.args.warnings}"]
         return out
 
     def fresh(self):
         return ["--fresh"] if getattr(self.args, "fresh", False) else []
 
     def jobs(self):
-        spec = getattr(self.args, "jobs", None) or os.environ.get("PX_JOBS") or "80%"
+        spec = getattr(self.args, "jobs", None) or os.environ.get("BIGA_JOBS") or "80%"
         if not re.fullmatch(r"[1-9]\d*%?", spec):
             die(f"-j: a count or a percent of the cores (4, 80%), got '{spec}'")
         if spec.endswith("%"):
@@ -394,19 +400,19 @@ class Project:
     def limit_jobs(self):
         """-j for the dependencies that a configure builds, one that
         `cmake --build` runs too."""
-        if getattr(self.args, "jobs", None) or os.environ.get("PX_JOBS") or not os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL"):
+        if getattr(self.args, "jobs", None) or os.environ.get("BIGA_JOBS") or not os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL"):
             os.environ["CMAKE_BUILD_PARALLEL_LEVEL"] = self.jobs()
 
-    def px_dir(self):
-        """px's framework dir: PX_DIR (the preset's or the environment's), else the one the last configure loaded
-        (configuring first if needed: px may still have to be fetched)."""
-        if self.setting("PX_DIR"):
-            return Path(self.setting("PX_DIR"))
+    def biga_dir(self):
+        """biga's framework dir: BIGA_DIR (the preset's or the environment's), else the one the last configure loaded
+        (configuring first if needed: biga may still have to be fetched)."""
+        if self.setting("BIGA_DIR"):
+            return Path(self.setting("BIGA_DIR"))
         self.configure()
         return Path(self.active[2])
 
     def script(self, name, *defs):
-        call(["cmake", *[a for d in defs for a in ("-D", d)], "-P", self.px_dir() / "utils" / name], cwd=self.root)
+        call(["cmake", *[a for d in defs for a in ("-D", d)], "-P", self.biga_dir() / "utils" / name], cwd=self.root)
 
     def target(self, kind):
         """`--preset <name>` for a build or test preset of the configure
@@ -418,7 +424,7 @@ class Project:
         preset, build_dir = self.active[:2]
         if preset != self.preset or not build_dir:
             die(f"no {kind} preset '{self.preset}', and its configure recorded no build dir in "
-                ".build/active_preset: inherit px's (debug, profile, release)")
+                ".build/active_preset: inherit biga's (debug, profile, release)")
         return [build_dir] if kind == "build" else ["--test-dir", build_dir]
 
     def build(self, targets=(), native=()):
@@ -439,7 +445,7 @@ class Project:
     def keep_going(self):
         if not getattr(self.args, "keep_going", False):
             return []
-        # A preset not inheriting px's base writes no active_preset.
+        # A preset not inheriting biga's base writes no active_preset.
         cache = Path(self.active[1]) / "CMakeCache.txt" if self.active[1] else None
         if not cache or not cache.is_file():
             die("-k: no build dir recorded in .build/active_preset: pass the build tool's own flag after `--`")
@@ -452,14 +458,14 @@ class Project:
         die(f"-k: not known for the {generator or 'unknown'} generator: pass its own flag after `--`")
 
     def target_rows(self):
-        """<build>/px_targets.txt of the active preset's build dir, split, or None."""
-        listed = Path(self.active[1]) / "px_targets.txt" if self.active[1] else None
+        """<build>/biga_targets.txt of the active preset's build dir, split, or None."""
+        listed = Path(self.active[1]) / "biga_targets.txt" if self.active[1] else None
         if not listed or not listed.is_file():
             return None
         return [line.split(maxsplit=3) for line in listed.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     def resolve(self, names):
-        """Names as px list shows them, as CMake targets: a lib's (util is
+        """Names as biga list shows them, as CMake targets: a lib's (util is
         myproj_util), a one-file test's without its test_ prefix (geo is
         test_geo). Others (install, a CMake target) pass as given."""
         rows = self.target_rows() or []
@@ -469,16 +475,16 @@ class Project:
         return [known.get(n) or (f"test_{n}" if f"test_{n}" in tests else n) for n in names]
 
     def legacy(self):
-        """px_add_legacy targets, in the order to convert them in: '<name> (<kind>, <dir>)'."""
+        """biga_add_legacy targets, in the order to convert them in: '<name> (<kind>, <dir>)'."""
         return [f"{r[1]} ({r[2].lower().replace('_', '-')}, {r[3]})"
                 for r in self.target_rows() or [] if r[0] == "legacy" and len(r) >= 4]
 
     def tests(self):
-        """tests/<name>/ dirs, and with px_make_tests each source file in tests/."""
+        """tests/<name>/ dirs, and with biga_make_tests each source file in tests/."""
         tests = self.root / "tests"
         names = [d.parent.name for d in tests.glob("*/CMakeLists.txt")]
         cml = tests / "CMakeLists.txt"
-        if cml.is_file() and "px_make_tests(" in cml.read_text(encoding="utf-8", errors="replace"):
+        if cml.is_file() and "biga_make_tests(" in cml.read_text(encoding="utf-8", errors="replace"):
             for f in tests.iterdir():
                 if f.suffix in SOURCE_SUFFIXES:
                     names.append(f.stem if f.stem.startswith("test_") else f"test_{f.stem}")
@@ -503,25 +509,25 @@ def cmd_list(p, args, rest):
 
     rows = p.target_rows()
     if rows is not None:
-        section("Executables (px run <name>)", sorted(r[1] for r in rows if r[0] == "exe"))
+        section("Executables (biga run <name>)", sorted(r[1] for r in rows if r[0] == "exe"))
         section("Libraries", sorted(f"{r[1]} ({r[2].lower().replace('_', '-')})" for r in rows if r[0] == "lib"))
-        section("Tests (px test <name>)", sorted(r[1] for r in rows if r[0] == "test"))
-        section("Legacy, plain CMake (px_add_legacy): convert in this order",
+        section("Tests (biga test <name>)", sorted(r[1] for r in rows if r[0] == "test"))
+        section("Legacy, plain CMake (biga_add_legacy): convert in this order",
                 [f"{i}. {line}" for i, line in enumerate(p.legacy(), 1)])
     else:
-        section("Executables (px run <name>)", p.names("px_make_exe("))
-        section("Libraries", p.names("px_make_lib("))
-        section("Tests (px test <name>)", p.tests())
-        print("No target list from a configure yet: read from the CMakeLists.txt files (`px config` writes the real one)\n")
+        section("Executables (biga run <name>)", p.names("biga_make_exe("))
+        section("Libraries", p.names("biga_make_lib("))
+        section("Tests (biga test <name>)", p.tests())
+        print("No target list from a configure yet: read from the CMakeLists.txt files (`biga config` writes the real one)\n")
     out = subprocess.run(["cmake", "--list-presets"], cwd=p.root, capture_output=True, text=True).stdout
     presets = re.findall(r'^\s+"([^"]+)"', out, re.M)
     section("Presets (* active; --preset <name>)", [("* " if n == p.preset else "  ") + n for n in presets])
-    section("Checks (e.g. px build --asan --ubsan; --no-<check> turns one off)",
+    section("Checks (e.g. biga build --asan --ubsan; --no-<check> turns one off)",
             [" ".join("--" + c.replace("_", "-") for c in CHECKS), "--warnings strict|baseline"])
 
 
 class Tree:
-    """<build>/px_tree.txt (framework/utils/deps_graph.cmake): who links what."""
+    """<build>/biga_tree.txt (framework/utils/deps_graph.cmake): who links what."""
 
     def __init__(self, text):
         self.nodes, self.uses, self.users, self.asks = {}, {}, {}, {}
@@ -587,7 +593,7 @@ class Tree:
 def read_tree(p):
     """The tree of the last configure, or of a new one if the project's CMake changed."""
     preset, build_dir = p.active[:2]
-    file = Path(build_dir) / "px_tree.txt"
+    file = Path(build_dir) / "biga_tree.txt"
     current = preset == p.preset and build_dir and generated(Path(build_dir)) and file.is_file()
     sources = [p.root / "CMakeLists.txt", *(p.root / "cmake").glob("*.cmake"), *(p.root / "tests").glob("**/CMakeLists.txt"),
                *(p.root / "projects").glob("**/CMakeLists.txt")]
@@ -596,9 +602,9 @@ def read_tree(p):
         run = quiet_configure(p)
         if run.returncode:
             die_configure(p, run, "the project doesn't configure (above)")
-        file = Path(p.active[1]) / "px_tree.txt"
+        file = Path(p.active[1]) / "biga_tree.txt"
     if not file.is_file():
-        die("this project's px is older and writes no tree: px upgrade")
+        die("this project's biga is older and writes no tree: biga upgrade")
     return Tree(file.read_text(encoding="utf-8"))
 
 
@@ -613,11 +619,11 @@ def cmd_tree(p, args, rest):
         for node in found:
             tree.draw(node, users=bool(args.who))
             if args.who and not tree.users.get(node):
-                print("   no target uses it" + (f": px remove {node}" if tree.nodes[node][2] == "dep" else ""))
+                print("   no target uses it" + (f": biga remove {node}" if tree.nodes[node][2] == "dep" else ""))
         return
     own = [n for n in tree.nodes if tree.own(n)]
     if not own and not tree.nodes:
-        print("No targets or dependencies yet: px new, px add")
+        print("No targets or dependencies yet: biga new, biga add")
         return
     # Tests are left out, they use what's drawn; a library that only tests use isn't.
     kept = [n for n in own if tree.nodes[n][2] != "test"]
@@ -632,7 +638,7 @@ def cmd_tree(p, args, rest):
     only_tests = {t for n in own if n not in kept for t, _ in tree.uses.get(n, [])} - seen
     left = [n for n in tree.nodes if not tree.own(n) and n not in seen]
     for title, nodes in (("Used by tests only", [n for n in left if n in only_tests]),
-                         ("Used by no target (px remove <dependency>)",
+                         ("Used by no target (biga remove <dependency>)",
                           [n for n in left if tree.nodes[n][2] == "dep" and not tree.users.get(n)]),
                          ("Fetched by a dependency, used by no target",
                           [n for n in left if tree.nodes[n][2] == "fetched" and not tree.users.get(n)])):
@@ -649,8 +655,8 @@ def cmd_build(p, args, rest):
 
 
 def build_only_exe(p):
-    """`px run` without a name: builds the project's only executable. The list
-    is the last configure's, stale after a `px new` or a removed target: the
+    """`biga run` without a name: builds the project's only executable. The list
+    is the last configure's, stale after a `biga new` or a removed target: the
     build reconfigures then, so it's read again after it."""
     def exes():
         return sorted(r[1] for r in p.target_rows() or [] if r[0] == "exe")
@@ -664,9 +670,9 @@ def build_only_exe(p):
         p.build(found)
         found = exes()
     if not found:
-        die("no executable to run: `px new <name>` makes one")
+        die("no executable to run: `biga new <name>` makes one")
     if len(found) > 1:
-        die(f"several executables, px run <name>: {', '.join(found)}")
+        die(f"several executables, biga run <name>: {', '.join(found)}")
     return found[0]
 
 
@@ -682,7 +688,7 @@ def cmd_run(p, args, rest):
         p.build([args.target])
     else:
         args.target = build_only_exe(p)
-    # Path written by CMake (px_make_exe/px_make_test).
+    # Path written by CMake (biga_make_exe/biga_make_test).
     exe_file = Path(p.active[1]) / "exe" / args.target
     if not exe_file.is_file():
         die(f"no executable found for target '{args.target}'")
@@ -698,7 +704,7 @@ def cmd_test(p, args, rest):
     p.build(args.tests)
     print()
     cmd = ["ctest", *p.target("test"), *rest]
-    # As px's test presets (test-base).
+    # As biga's test presets (test-base).
     if cmd[1] == "--test-dir":
         cmd[3:3] = ["--output-on-failure", "-j", p.jobs()]
     elif getattr(args, "jobs", None):
@@ -718,8 +724,8 @@ def cmd_coverage(p, args, rest):
     # is, the root compile_commands.json too; report in
     # .build/coverage/coverage/html/.
     build_dir = p.root / ".build/coverage"
-    call(["cmake", "-S", p.root, "--preset", "debug", "-B", build_dir, "-D", "PX_ACTIVE_PRESET=",
-          "-D", "PX_USE_COMPILE_COMMANDS=OFF", "-D", "PX_ENABLE_COVERAGE=ON", *p.checks(), *p.fresh()], cwd=p.root)
+    call(["cmake", "-S", p.root, "--preset", "debug", "-B", build_dir, "-D", "BIGA_ACTIVE_PRESET=",
+          "-D", "BIGA_USE_COMPILE_COMMANDS=OFF", "-D", "BIGA_ENABLE_COVERAGE=ON", *p.checks(), *p.fresh()], cwd=p.root)
     call(["cmake", "--build", build_dir, "-j", p.jobs(), "--target", "coverage"], cwd=p.root)
 
 
@@ -734,12 +740,12 @@ def cmd_package(p, args, rest):
 def clean_registry(args):
     """framework/utils/clean_registry.cmake; in a project, of the directory its
     preset names. Asks which, all marked, unless --yes."""
-    store = os.environ.get("PX_DEPS_CACHE_DIR", "")
+    store = os.environ.get("BIGA_DEPS_CACHE_DIR", "")
     here = Path.cwd().resolve()
-    if any((d / "cmake/px/px.cmake").is_file() for d in (here, *here.parents)):
+    if any((d / "cmake/biga/biga.cmake").is_file() for d in (here, *here.parents)):
         p = Project(args)
-        store = p.configured("PX_DEPS_CACHE_DIR") or p.setting("PX_DEPS_CACHE_DIR")
-    clean = ["cmake", "-D", f"PX_DEPS_CACHE_DIR={store}", "-D", f"DAYS={args.days}"]
+        store = p.configured("BIGA_DEPS_CACHE_DIR") or p.setting("BIGA_DEPS_CACHE_DIR")
+    clean = ["cmake", "-D", f"BIGA_DEPS_CACHE_DIR={store}", "-D", f"DAYS={args.days}"]
     script = ["-P", FRAMEWORK / "utils/clean_registry.cmake"]
     if not args.yes:
         with tempfile.TemporaryDirectory() as tmp:
@@ -749,18 +755,18 @@ def clean_registry(args):
         sources = sum(int(f[1]) for f in found if f[0] == "with")
         found = [(f[0].removeprefix("pkg/"), *f) for f in found if f[0] != "with"]
         if not found:
-            print(f"px: every dependency there was used in the last {args.days} days: nothing to delete" if args.days
-                  else "px: no dependencies there: nothing to delete")
+            print(f"biga: every dependency there was used in the last {args.days} days: nothing to delete" if args.days
+                  else "biga: no dependencies there: nothing to delete")
             return
         width = max(len(f[0]) for f in found)
         rows = [f"{name:{width}}  {date}  {-(-int(size) // 2**20):4} MB  {what}" for name, _, what, date, size in found]
         total = -(-(sources + sum(int(f[4]) for f in found)) // 2**20)
         said = f"{total} MB in all" + (f", {-(-sources // 2**20)} MB of them their sources" if sources else "")
         if not terminal():
-            show_choices(f"unused for {args.days} days, {said}:", rows, f"px clean --registry --days {args.days} --yes   (all of them)")
+            show_choices(f"unused for {args.days} days, {said}:", rows, f"biga clean --registry --days {args.days} --yes   (all of them)")
         chosen = select(f"Last used on these dates, {said}. Unmark those to keep", rows, range(len(rows)))
         if not chosen:
-            print("px: nothing deleted")
+            print("biga: nothing deleted")
             return
         clean += ["-D", "ONLY=" + ";".join(found[i][1] for i in sorted(chosen))]
     call([*clean, *script])
@@ -768,8 +774,8 @@ def clean_registry(args):
 
 def edited_deps(deps):
     """The checkouts in .deps/ with changes of the user's: files changed or added,
-    commits. Not what a dependency's own configure changes in its sources, which px
-    notes in <id>.own (importer.cmake, __px_changes_hash)."""
+    commits. Not what a dependency's own configure changes in its sources, which biga
+    notes in <id>.own (importer.cmake, __biga_changes_hash)."""
     exe = shutil.which("git")
     if not exe:
         return []
@@ -784,7 +790,9 @@ def edited_deps(deps):
         if not (checkout / ".git").is_dir():
             continue
         changes = ask(checkout, "status", "--porcelain", "--untracked-files=all", "--no-renames", "--ignore-submodules=none")
-        commits = ask(checkout, "log", "--format=%ae", "px-base..HEAD").split()
+        # px-base: fetched when biga was px.
+        base = "biga-base" if ask(checkout, "tag", "-l", "biga-base") else "px-base"
+        commits = ask(checkout, "log", "--format=%ae", f"{base}..HEAD").split()
         own = checkout.with_name(checkout.name[:-4] + ".own")
         if changes and own.is_file():
             text = changes
@@ -796,7 +804,7 @@ def edited_deps(deps):
                     text += hashlib.sha1(file.read_bytes()).hexdigest().encode() + b"\n"
             if hashlib.sha1(text).hexdigest() == own.read_text(encoding="utf-8").strip():
                 changes = b""
-        if changes or any(email != b"px@localhost" for email in commits):
+        if changes or any(email not in (b"biga@localhost", b"px@localhost") for email in commits):
             out.append(checkout)
     return out
 
@@ -815,7 +823,7 @@ def cmd_clean(p, args, rest):
                 if each not in edited and not any(each == d.with_name(d.name[:-4] + end) for d in edited
                                                   for end in (".stamp", ".own")):
                     remove_tree(each) if each.is_dir() and not each.is_symlink() else each.unlink()
-            print("px: left there, as they have changes that would be lost. Save them as a patch "
+            print("biga: left there, as they have changes that would be lost. Save them as a patch "
                   "(cmake/patches/README.md), or delete them by hand:\n"
                   + "\n".join(f"  {rel}/{d.name}" for d in edited), file=sys.stderr)
         elif path.is_dir() and not path.is_symlink():
@@ -825,19 +833,24 @@ def cmd_clean(p, args, rest):
 
 
 def cmd_upgrade(p, args, rest):
-    current = pinned(p.loader) or die("cmake/px/px.cmake has no 'set(__px_version x.y.z)' line")
+    current = pinned(p.loader) or die("cmake/biga/biga.cmake has no 'set(__biga_version x.y.z)' line")
     if numbers(current) == numbers(VERSION):
-        print(f"px: cmake/px/ is already px {VERSION}")
+        print(f"biga: cmake/biga/ is already biga {VERSION}")
         return
     if numbers(current) > numbers(VERSION):
-        die(f"cmake/px/ is px {current}, newer than this px ({VERSION}): `px self update` first")
+        die(f"cmake/biga/ is biga {current}, newer than this biga ({VERSION}): `biga self update` first")
     # Kept as it was, local edits included (never meant, but nothing stops
-    # them): cmake/px_<old>.bak/, git-ignored by the template's *.bak.
-    backup = p.root / f"cmake/px_{current}.bak"
+    # them): cmake/biga_<old>.bak/, git-ignored by the template's *.bak.
+    replace_loader(p.root, "biga", current)
+
+
+def replace_loader(root, name, current):
+    """cmake/<name>/ of that release (px: biga's old name), by this one's."""
+    backup = root / f"cmake/{name}_{current}.bak"
     if backup.exists():
         remove_tree(backup)
-    shutil.move(p.root / "cmake/px", backup)
-    shutil.copytree(TEMPLATE / "cmake/px", p.root / "cmake/px")
+    shutil.move(root / f"cmake/{name}", backup)
+    shutil.copytree(TEMPLATE / "cmake/biga", root / "cmake/biga")
 
     # The release notes after the current version, up to this one.
     log = SHIPPED / "CHANGELOG.md"
@@ -846,19 +859,95 @@ def cmd_upgrade(p, args, rest):
         if m and numbers(current) < numbers(m.group(1)) <= numbers(VERSION):
             print(section.rstrip() + "\n")
 
-    print(f"px: cmake/px/ upgraded from px {current} to {VERSION}; the old one is in "
+    print(f"biga: cmake/biga/ upgraded from {name} {current} to {VERSION}; the old one is in "
           f"cmake/{backup.name}/ (delete it once nothing there is missed).")
     if compat(current) != compat(VERSION):
-        print("px: a release that may break the project: the notes above say what to change.")
+        print("biga: a release that may break the project: the notes above say what to change.")
     # The project's own copies of template files: left as they are.
     differ = [f for f in (".clang-format", ".clang-tidy", ".gitignore", ".github/workflows/ci.yml", "CMakePresets.json")
-              if (p.root / f).is_file() and (TEMPLATE / f).is_file()
-              and (p.root / f).read_bytes() != (TEMPLATE / f).read_bytes()]
+              if (root / f).is_file() and (TEMPLATE / f).is_file()
+              and (root / f).read_bytes() != (TEMPLATE / f).read_bytes()]
     if differ:
-        print(f"px: yours, unchanged, differ from px {VERSION}'s template (compare if you like):"
+        print(f"biga: yours, unchanged, differ from biga {VERSION}'s template (compare if you like):"
               + "".join(f"\n    {f}" for f in differ))
     major_minor = ".".join(VERSION.split(".")[:2])
-    print(f"px: once the project builds with it, set px_pre_project(PX_VERSION {major_minor}) in CMakeLists.txt.")
+    print(f"biga: once the project builds with it, set biga_pre_project(BIGA_VERSION {major_minor}) in CMakeLists.txt.")
+
+
+# biga was px until 0.15: its projects have cmake/px/, px_* and PX_*.
+PX_LOADER = "cmake/px/px.cmake"
+PX_FILES = ("CMakeLists.txt", "*.cmake", "*.cmake.in", "*.json", "*.yml", "*.yaml", "*.md", "*.sh", "*.ps1", "*.bat",
+            "justfile", "Makefile", ".gitignore", ".clang-format", ".clang-tidy", ".gitlab-ci.yml")
+
+
+def px_files(root):
+    """The project's files that may name px: no sources, nothing generated, no
+    third-party code, no other project inside (each has its own upgrade)."""
+    for here, dirs, files in os.walk(root):
+        here = Path(here)
+        inside = here != root and ((here / PX_LOADER).is_file() or (here / ".git").exists())
+        if inside or here == root / "vendor":
+            if inside and (here / PX_LOADER).is_file():
+                print(f"biga: {here.relative_to(root).as_posix()}/ is another px project, left as it is: "
+                      "`biga upgrade` there moves it")
+            dirs.clear()
+            continue
+        dirs[:] = sorted(d for d in dirs if (not d.startswith(".") or d in (".github", ".claude", ".vscode"))
+                         and not (here == root / "cmake" and (d == "px" or d.endswith(".bak"))))
+        yield from (here / f for f in sorted(files)
+                    if f != "compile_commands.json" and any(Path(f).match(kind) for kind in PX_FILES))
+
+
+def renamed_from_px(text, names, commands, comments):
+    """text with px's names as biga's: those that biga has, so a px_* of the
+    project's own stays; in comments, the word too."""
+    def name(m):
+        new = m[1] + ("biga" if m[2] == "px" else "BIGA") + m[3]
+        return new if new in names else m[0]
+    text = re.sub(r"(?<![A-Za-z0-9_])(_*)(px|PX)(_\w+)", name, text)
+    text = re.sub(r"(?<=-D)(PX)(_\w+)", lambda m: "BIGA" + m[2] if "BIGA" + m[2] in names else m[0], text)
+    text = re.sub(r"cmake/px/px\.cmake", "cmake/biga/biga.cmake", text)
+    text = re.sub(r"cmake/px(?=/|\b(?![_\w]))", "cmake/biga", text)
+    text = re.sub(r"~/\.px\b", "~/.biga", text)
+    text = re.sub(rf"(?<![\w./:-])px(?= (?:{'|'.join(commands)}|-h|--version)\b)", "biga", text)
+    if comments:
+        text = re.sub(r"(?m)#.*$", lambda m: re.sub(r"(?<![\w./:-])px(?![\w:/]|\.\w)", "biga", m[0]), text)
+    return text
+
+
+def from_px(root):
+    """`biga upgrade` in a px project: px's names in its files, then cmake/px/."""
+    current = re.search(r"\nset\(__px_version (\d+\.\d+\.\d+)\)", read_text(root / PX_LOADER))
+    current = current[1] if current else die(f"{PX_LOADER} has no 'set(__px_version x.y.z)' line")
+    shipped = [f for d in (FRAMEWORK, TEMPLATE) for f in d.rglob("*") if f.is_file()]
+    names = {n for f in shipped for n in re.findall(r"_*(?:biga|BIGA)_\w+", f.read_text(encoding="utf-8", errors="ignore"))}
+    commands = sorted(parser()[1])
+    changed, left = [], []
+    for file in px_files(root):
+        try:
+            text = read_text(file)
+        except (UnicodeDecodeError, OSError):
+            continue
+        shown = file.relative_to(root).as_posix()
+        new = renamed_from_px(text, names, commands, file.suffix not in (".json", ".md"))
+        if file.suffix == ".md" and (TEMPLATE / shown).is_file():  # px's text
+            new = re.sub(r"(?<![A-Za-z0-9])px(?![A-Za-z0-9])", "biga", new)
+        if new != text:
+            write_text(file, new)
+            changed.append(shown)
+        left += [f"{shown}:{i}: {line.strip()[:100]}" for i, line in enumerate(new.splitlines(), 1)
+                 if re.search(r"(?<![A-Za-z0-9])px(?![A-Za-z0-9])|(?<![A-Za-z0-9])PX_", line)]
+    replace_loader(root, "px", current)
+    print("biga: px is now biga: its names changed in" + "".join(f"\n    {f}" for f in changed))
+    if left:
+        print("biga: these still say px, and may be yours; change them if they aren't:" + "".join(f"\n    {f}" for f in left))
+    env = sorted(v for v in os.environ if v.startswith("PX_") and "BIGA" + v[2:] in names | {"BIGA_JOBS"})
+    if env:
+        print("biga: in your environment, no longer read: " + ", ".join(f"{v} (now BIGA{v[2:]})" for v in env))
+    if (root / ".build").is_dir():
+        print("biga: checks turned on in .build/ (--asan, --strict...) are off again: give them in the next build.")
+    if (Path.home() / ".px").is_dir():
+        print(f"biga: {Path.home() / '.px'} is px's: delete it when no project uses px.")
 
 
 USER_PRESET = """{{
@@ -869,7 +958,7 @@ USER_PRESET = """{{
       "name": "{name}",
       "inherits": "debug",
       "displayName": "{name} (Debug)",
-      "description": "{name}'s settings: cacheVariables (PX_DIR, CMAKE_PREFIX_PATH...), environment (CC, CXX...)",
+      "description": "{name}'s settings: cacheVariables (BIGA_DIR, CMAKE_PREFIX_PATH...), environment (CC, CXX...)",
       "cacheVariables": {{}},
       "environment": {{}}
     }}
@@ -892,24 +981,24 @@ def cmd_user(p, args, rest):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name):
         die(f"a user name: letters, digits, '_', '-' or '.', got '{name}'")
     if name in ("base", "debug", "profile", "release", "test-base"):
-        die(f"'{name}' is one of px's presets: name the file after you")
+        die(f"'{name}' is one of biga's presets: name the file after you")
     rel = f"cmake/presets/users/{name}.json"
     file = p.root / rel
     if file.is_file():
-        print(f"px: {rel} is there: kept")
+        print(f"biga: {rel} is there: kept")
     else:
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(USER_PRESET.format(name=name), encoding="utf-8")
-        print(f"px: wrote {rel}: your presets (inherit px's debug, profile, release); commit it")
+        print(f"biga: wrote {rel}: your presets (inherit biga's debug, profile, release); commit it")
     stub, data = p.user_presets(f'add "{rel}" to its include list')
     include = data.setdefault("include", [])
     if rel in include:
-        print("px: CMakeUserPresets.json already includes it")
+        print("biga: CMakeUserPresets.json already includes it")
     else:
         include.append(rel)
         stub.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        print(f"px: CMakeUserPresets.json (this machine's, ignored by git) includes {rel}")
-    print(f"  px build --preset {name}   (or cmake --preset {name})")
+        print(f"biga: CMakeUserPresets.json (this machine's, ignored by git) includes {rel}")
+    print(f"  biga build --preset {name}   (or cmake --preset {name})")
 
 
 def cmd_set_remote(p, args, rest):
@@ -922,7 +1011,7 @@ def cmd_set_remote(p, args, rest):
         die(f"the project is part of the repo at {top.stdout.strip()}: set that repo's remote with git")
     has_origin = subprocess.run([git_exe, "-C", p.root, "remote", "get-url", "origin"], capture_output=True)
     call([git_exe, "-C", p.root, "remote", "set-url" if has_origin.returncode == 0 else "add", "origin", args.url])
-    print(f"px: origin is {args.url}")
+    print(f"biga: origin is {args.url}")
 
 
 def cmd_format(p, args, rest):
@@ -944,7 +1033,7 @@ def cmd_new(p, args, rest):
     p.script("new_target.cmake", f"NAME={args.name}", f"TYPE={kind}")
 
 
-# px add: <prefix>:<org>/<repo>, the host, px_import_dependency's keyword.
+# biga add: <prefix>:<org>/<repo>, the host, biga_import_dependency's keyword.
 HOSTS = {
     "gh": ("github.com", "GITHUB"),
     "gl": ("gitlab.com", "GITLAB"),
@@ -954,8 +1043,8 @@ HOSTS = {
 
 
 def dep_source(spec):
-    """px add's <repo>[@<version>]: (keyword, its value, git URL, version or None)."""
-    usage = ("px add <org>/<repo>[@<version>] (GitHub; gh: gl: bb: cb: before it for GitHub, GitLab, Bitbucket, "
+    """biga add's <repo>[@<version>]: (keyword, its value, git URL, version or None)."""
+    usage = ("biga add <org>/<repo>[@<version>] (GitHub; gh: gl: bb: cb: before it for GitHub, GitLab, Bitbucket, "
              f"Codeberg), or a git URL; got '{spec}'")
     if spec.startswith(tuple(f"{host}/" for host, _ in HOSTS.values())):
         spec = f"https://{spec}"
@@ -995,7 +1084,7 @@ class Unreadable(Exception):
 
 
 def remote_refs(url, mirrors):
-    """({tag: object}, {branch: commit}) of a git repo. mirrors: PX_DEPS_MIRROR."""
+    """({tag: object}, {branch: commit}) of a git repo. mirrors: BIGA_DEPS_MIRROR."""
     fetch = url
     for pair in filter(None, mirrors.split(";")):
         prefix, _, mirror = pair.partition("=")
@@ -1026,7 +1115,7 @@ def dep_tag(url, repo, version, mirrors):
         if releases:
             return releases[-1][1]
         some = f"tags: {', '.join(tags[-8:])}" if tags else f"no tags; branches: {', '.join(heads[:8])}"
-        die(f"no release tag in {url}: give one, px add <repo>@<tag, branch or commit> ({some})")
+        die(f"no release tag in {url}: give one, biga add <repo>@<tag, branch or commit> ({some})")
     if version in tags or version in heads:
         return version
     asked = tag_version(version, repo)
@@ -1075,17 +1164,17 @@ def cmake_calls(text):
 
 # A comment (#[[ ]] too), [[ ]], a quoted string, a parenthesis, or a word.
 CMAKE_TOKEN = re.compile(r'#\[(=*)\[.*?\]\1\]|#[^\n]*|\[(=*)\[.*?\]\2\]|[()]|(?:[^\s()#"\\]|\\.|"(?:[^"\\]|\\.)*")+', re.S)
-# What ends a DEPS list in a px_make_* call (framework/utils/scaffolding.cmake).
-PX_KEYWORDS = {"DEPS", "PRIVATE_DEPS", "EXCLUDE", "LTO", "PCH", "NO_INSTALL", "INSTALL", "GUI", "LEGACY_INCLUDES",
+# What ends a DEPS list in a biga_make_* call (framework/utils/scaffolding.cmake).
+BIGA_KEYWORDS = {"DEPS", "PRIVATE_DEPS", "EXCLUDE", "LTO", "PCH", "NO_INSTALL", "INSTALL", "GUI", "LEGACY_INCLUDES",
                "VERSION", "DUPLICATE_OK", "INTERNALS_OF"}
 
 
 def dep_lists(args):
-    """{"DEPS": [...], "PRIVATE_DEPS": [...]} of a px_make_* call: the
+    """{"DEPS": [...], "PRIVATE_DEPS": [...]} of a biga_make_* call: the
     keyword's own arg first, then its values'; only the ones given."""
     out, into = {}, None
     for arg in args:
-        if arg[0] in PX_KEYWORDS:
+        if arg[0] in BIGA_KEYWORDS:
             into = out.setdefault(arg[0], []) if arg[0] in ("DEPS", "PRIVATE_DEPS") else None
         if into is not None:
             into.append(arg)
@@ -1125,8 +1214,8 @@ def put_arg(text, after, value):
 
 
 class Target:
-    """A px_make_* call that links deps: `name` as px list shows it, `kind`
-    (EXE, SHARED, STATIC, HEADER_ONLY, MODULE, TEST, TESTS) and `why` px can't
+    """A biga_make_* call that links deps: `name` as biga list shows it, `kind`
+    (EXE, SHARED, STATIC, HEADER_ONLY, MODULE, TEST, TESTS) and `why` biga can't
     edit it, if so."""
     def __init__(self, root, file, name, kind, line):
         self.root, self.file, self.name, self.kind, self.line = root, file, name, kind, line
@@ -1154,7 +1243,7 @@ class Target:
 
     @property
     def variable(self):
-        """Its DEPS hold a variable: what's in it, px can't tell."""
+        """Its DEPS hold a variable: what's in it, biga can't tell."""
         lists = dep_lists(self.call(read_text(self.file))[0])
         return any("${" in a[0] for args in lists.values() for a in args)
 
@@ -1182,7 +1271,7 @@ class Target:
         for word, at, _ in args:
             # A keyword per line: one more.
             indent = text[text.rfind("\n", 0, at) + 1:at]
-            if word in PX_KEYWORDS and not indent.strip():
+            if word in BIGA_KEYWORDS and not indent.strip():
                 rest = re.compile(r"[ \t]*(?:#[^\n]*)?(?=\n)").match(text, args[-1][2])
                 at = rest.end() if rest else args[-1][2]
                 return text[:at] + f"\n{indent}{keyword} {dep}" + text[at:]
@@ -1194,11 +1283,11 @@ class Target:
 def target_of(command, args):
     """(name, kind) of the target a call makes, or None."""
     words = [a[0].strip('"') for a in args]
-    if command == "px_make_tests":
+    if command == "biga_make_tests":
         return "tests", "TESTS"
-    if command in ("px_make_exe", "px_make_test") and words:
-        return words[0], "EXE" if command == "px_make_exe" else "TEST"
-    if command == "px_make_lib" and len(words) > 1:
+    if command in ("biga_make_exe", "biga_make_test") and words:
+        return words[0], "EXE" if command == "biga_make_exe" else "TEST"
+    if command == "biga_make_lib" and len(words) > 1:
         return words[0], words[1]
     return None
 
@@ -1226,14 +1315,14 @@ def write_text(file, text):
 
 
 def put_back(before, written):
-    """Files as they were before px wrote them: {file: bytes}, None for one that
-    wasn't there. Not one changed since by someone else (written: what px left)."""
+    """Files as they were before biga wrote them: {file: bytes}, None for one that
+    wasn't there. Not one changed since by someone else (written: what biga left)."""
     for f, was in before.items():
         now = f.read_bytes() if f.is_file() else None
         if now == was:
             continue
         if f in written and now != written[f]:
-            print(f"px: {f.name} was changed meanwhile: left as it is, with what px wrote in it", file=sys.stderr)
+            print(f"biga: {f.name} was changed meanwhile: left as it is, with what biga wrote in it", file=sys.stderr)
         elif was is None:
             f.unlink(missing_ok=True)
         else:
@@ -1302,7 +1391,7 @@ def terminal():
 
 
 def yes(question, default=True):
-    answer = input(f"px: {question} {'[Y/n]' if default else '[y/N]'} ").strip().lower()
+    answer = input(f"biga: {question} {'[Y/n]' if default else '[y/N]'} ").strip().lower()
     return answer in ("y", "yes") if answer else default
 
 
@@ -1335,7 +1424,7 @@ def select(question, rows, marked=None):
     many = marked is not None
     chosen = set(marked or ())
     if os.environ.get("TERM") == "dumb":  # no cursor to move
-        print(f"px: {question}")
+        print(f"biga: {question}")
         while True:
             for i, row in enumerate(rows):
                 print(f"  {i + 1}. {('[x] ' if i in chosen else '[ ] ') if many else ''}{row}")
@@ -1343,7 +1432,7 @@ def select(question, rows, marked=None):
             if many and not answer:
                 return chosen
             if not all(a.isdigit() and 1 <= int(a) <= len(rows) for a in answer) or not (many or len(answer) == 1):
-                print(f"px: 1 to {len(rows)}" + (", several with spaces between" if many else ""))
+                print(f"biga: 1 to {len(rows)}" + (", several with spaces between" if many else ""))
             elif many:
                 chosen ^= {int(a) - 1 for a in answer}
             else:
@@ -1362,7 +1451,7 @@ def select(question, rows, marked=None):
     size = shutil.get_terminal_size()
     height = max(3, min(len(rows), size.lines - 3))
     try:
-        print(f"px: {question} ({'Space marks, ' if many else ''}Enter)\x1b[?25l", flush=True)
+        print(f"biga: {question} ({'Space marks, ' if many else ''}Enter)\x1b[?25l", flush=True)
         pressed = keys()
         while True:
             top = min(max(top, at - height + 1), at)
@@ -1413,13 +1502,13 @@ def export_hint(p, run, tried=None):
         source = read_text(deps) if deps.is_file() else ""
         line = next((source.count("\n", 0, c[2]) + 1 for c in cmake_calls(source)
                      if (declares(c) or "").split("::")[0] == clash[1].split("::")[0]), None)
-        # px's own warning, before the error, says it better.
+        # biga's own warning, before the error, says it better.
         fetched = re.search(r"\S+, imported before, already fetched its own.*?both use it", text)
-        return (f"\npx: two dependencies bring {clash[1]}" + (f", one declared in cmake/deps.cmake:{line}" if line else "")
-                + (f": {fetched[0]}" if fetched else ". Keep one: px remove <dependency>"))
+        return (f"\nbiga: two dependencies bring {clash[1]}" + (f", one declared in cmake/deps.cmake:{line}" if line else "")
+                + (f": {fetched[0]}" if fetched else ". Keep one: biga remove <dependency>"))
     missing = missing_packages(run)
     if missing:
-        return f"\npx: packages it needs aren't installed: {', '.join(missing)}. Install them, with their development files"
+        return f"\nbiga: packages it needs aren't installed: {', '.join(missing)}. Install them, with their development files"
     if "not in any export set" not in text:
         return ""
     # The one named as the dep: fmt's FMT_INSTALL, zlib's ZLIB_INSTALL.
@@ -1428,11 +1517,11 @@ def export_hint(p, run, tried=None):
     option = next((o for o, near in options if near), options[0][0] if len(options) == 1 else "<name>_INSTALL=ON")
     failed = f", and no option of it turned them on (tried {', '.join(tried)})" if tried else ""
     turn_on = "" if tried else f"  turn them on in cmake/deps.cmake, with its own option: OPTIONS {option}\n"
-    return (f"\npx: an installed library needs the install rules of what it uses, off in this dependency{failed}. Any of:\n"
+    return (f"\nbiga: an installed library needs the install rules of what it uses, off in this dependency{failed}. Any of:\n"
             f"{turn_on}"
-            "  in a SHARED library, PRIVATE_DEPS: px link <dependency> <library> --private\n"
-            "  in an app that shares no library: px_setup_export(NO_PACKAGE)\n"
-            "(px docs install)")
+            "  in a SHARED library, PRIVATE_DEPS: biga link <dependency> <library> --private\n"
+            "  in an app that shares no library: biga_setup_export(NO_PACKAGE)\n"
+            "(biga docs install)")
 
 
 def wanted_standard(run):
@@ -1466,7 +1555,7 @@ def install_options(p, dep):
     for name, value in re.findall(r"^(\w*INSTALL\w*):(?:BOOL|STRING)=(ON|OFF|TRUE|FALSE|YES|NO|Y|N|1|0)$", text, re.M | re.I):
         words = set(name.upper().split("_"))
         negative = bool(words & {"DISABLE", "NO", "NOT", "SKIP", "WITHOUT"})
-        if words & {"CMAKE", "PX", "CPACK"} or (value.upper() in ("ON", "TRUE", "YES", "1", "Y")) != negative:
+        if words & {"CMAKE", "BIGA", "CPACK"} or (value.upper() in ("ON", "TRUE", "YES", "1", "Y")) != negative:
             continue
         key = "_".join(w for w in name.lower().split("_") if w not in ("enable", "build", "install"))
         near = bool(key) and key in dep.lower().replace("-", "_")
@@ -1481,7 +1570,7 @@ def die_configure(p, run, what):
 
 @contextlib.contextmanager
 def undone_if_killed():
-    """A closed terminal or a kill ends px as Ctrl+C does, through the
+    """A closed terminal or a kill ends biga as Ctrl+C does, through the
     finally that puts the files back."""
     def end(number, _frame):
         sys.exit(128 + number)
@@ -1517,10 +1606,10 @@ def choose_links(dep, targets, private=False):
 
 
 def editable_of(targets):
-    """The ones px can edit; the others said."""
+    """The ones biga can edit; the others said."""
     for t in targets:
         if t.why:
-            print(f"px: {t.name} isn't listed, {t.why}: edit {t.where} by hand")
+            print(f"biga: {t.name} isn't listed, {t.why}: edit {t.where} by hand")
     return [t for t in targets if not t.why]
 
 
@@ -1568,14 +1657,14 @@ def try_edits(p, edits):
 
 
 def apply_edits(p, edits):
-    """try_edits, ending px if the project no longer configures. False if
+    """try_edits, ending biga if the project no longer configures. False if
     there was nothing to change."""
     edits = {f: text for f, text in edits.items() if text != read_text(f)}
     if not edits:
-        print("px: nothing to change")
+        print("biga: nothing to change")
         return False
     seed(p.root, p.loader, p.setting)
-    print("px: checking that the project configures", flush=True)
+    print("biga: checking that the project configures", flush=True)
     run = try_edits(p, edits)
     tried = []
     if run.returncode and with_install_rules(p, edits, run, tried):
@@ -1596,12 +1685,12 @@ def write_install_options(p, run):
     library needs, when only the deps cache did (utils/export.cmake warns): the
     project is then the same without it."""
     deps = p.root / "cmake/deps.cmake"
-    found = re.findall(r"px_import_dependency\((\S+)\): an installed library needs its install rules, which only "
-                       r"PX_DEPS_CACHE turned on:.*?OPTIONS ((?:\w+=\w+ ?)+)", " ".join(run.stdout.split()))
+    found = re.findall(r"biga_import_dependency\((\S+)\): an installed library needs its install rules, which only "
+                       r"BIGA_DEPS_CACHE turned on:.*?OPTIONS ((?:\w+=\w+ ?)+)", " ".join(run.stdout.split()))
     text = was = read_text(deps) if found else ""
     added = []
     for dep, options in dict(found).items():
-        if any(declares(c) == dep and c[0] == "px_import_dependency" and not c[4] for c in cmake_calls(text)):
+        if any(declares(c) == dep and c[0] == "biga_import_dependency" and not c[4] for c in cmake_calls(text)):
             for option in options.split():
                 text = with_option(text, dep, option)
             added.append(f"OPTIONS {options.strip()} to {dep}")
@@ -1609,7 +1698,7 @@ def write_install_options(p, run):
         print(f"Added {', '.join(added)} in cmake/deps.cmake: an installed library needs its install rules")
 
 
-# What ends an OPTIONS list in px_import_dependency (framework/utils/importer.cmake).
+# What ends an OPTIONS list in biga_import_dependency (framework/utils/importer.cmake).
 IMPORT_KEYWORDS = {"DUPLICATE_OK", "REPOSITORY", "GITHUB", "GITLAB", "BITBUCKET", "CODEBERG", "TAG", "INCLUDE_DIR",
                    "BUILD_TYPE", "PACKAGE", "OPTIONS", "DEFINES", "COMPILERS", "PATCH", "SUBMODULES", "INSTALL_HEADERS",
                    "CACHE"}
@@ -1618,7 +1707,7 @@ IMPORT_KEYWORDS = {"DUPLICATE_OK", "REPOSITORY", "GITHUB", "GITLAB", "BITBUCKET"
 def with_option(text, name, option):
     """deps.cmake with an option (<NAME>=<value>) in the OPTIONS of the import
     that configures name's repo, its first one."""
-    calls = [c for c in cmake_calls(text) if c[0] == "px_import_dependency" and c[1]]
+    calls = [c for c in cmake_calls(text) if c[0] == "biga_import_dependency" and c[1]]
     url = next(import_args(c)[1] for c in calls if declares(c) == name)
     call = next(c for c in calls if declares(c) == name or (url and same_repo(import_args(c)[1], url)))
     args = call[1]
@@ -1651,8 +1740,8 @@ def with_install_rules(p, edits, run, tried):
         """The dependency CMake stops at, as deps.cmake declares it."""
         found = re.search(r'includes target "([^"]+)" which requires target "[^"]+" that is not in any export set',
                           " ".join(run.stdout.split()))
-        return next((declares(c) for c in cmake_calls(text) if found and c[0] == "px_import_dependency"
-                     and found[1] == "__px_dep_" + (declares(c) or "").replace("::", "_")), None)
+        return next((declares(c) for c in cmake_calls(text) if found and c[0] == "biga_import_dependency"
+                     and found[1] == "__biga_dep_" + (declares(c) or "").replace("::", "_")), None)
 
     before = {f: f.read_bytes() for f in {*edits, deps, p.root / "cmake/deps.lock"} if f.is_file()}
     written = {}
@@ -1664,7 +1753,7 @@ def with_install_rules(p, edits, run, tried):
                 dep = off(run)
                 if not dep or dep in added:
                     return False
-                print(f"px: an installed library needs {dep}'s install rules, which are off: looking for its option", flush=True)
+                print(f"biga: an installed library needs {dep}'s install rules, which are off: looking for its option", flush=True)
                 tried.clear()
                 for option, _ in install_options(p, dep)[:6]:
                     tried.append(option)
@@ -1684,7 +1773,7 @@ def with_install_rules(p, edits, run, tried):
                 pass
             if not accepted:
                 die("nothing changed. In a SHARED library whose headers don't include it, it isn't needed with "
-                    "PRIVATE_DEPS: px link <dependency> <library> --private")
+                    "PRIVATE_DEPS: biga link <dependency> <library> --private")
             print(f"Added {what} in cmake/deps.cmake")
             return True
         finally:
@@ -1708,7 +1797,7 @@ def apply_links(p, dep, changes):
 
 def mentions(root, dep, edits=None):
     """Where the project's CMake files name dep (<file>:<line>), but its
-    declaration: a target_link_libraries() by hand, a call px doesn't edit.
+    declaration: a target_link_libraries() by hand, a call biga doesn't edit.
     edits: {file: text}, in place of what's on disk."""
     word = re.compile(rf"(?<![\w:.+-]){re.escape(dep)}(?![\w:.+-])")
     files = [root / "CMakeLists.txt", *sorted((root / "cmake").glob("*.cmake")),
@@ -1752,7 +1841,7 @@ def undeclared(root, dep):
 def declares(call):
     """The dependency a cmake/deps.cmake call declares, or None."""
     command, args, *_ = call
-    if command in ("px_import_dependency", "px_find_dependency", "px_import_prebuilt") and args:
+    if command in ("biga_import_dependency", "biga_find_dependency", "biga_import_prebuilt") and args:
         return args[0][0].strip('"')
     return None
 
@@ -1766,21 +1855,21 @@ def unused(p, dep, menu):
         if apply_edits(p, {p.root / "cmake/deps.cmake": undeclared(p.root, dep)}):
             print(f"Removed {dep} from cmake/deps.cmake")
     else:
-        print(f"Nobody uses {dep} now: `px remove {dep}` removes it from cmake/deps.cmake")
+        print(f"Nobody uses {dep} now: `biga remove {dep}` removes it from cmake/deps.cmake")
 
 
 def cmd_link(p, args, rest):
-    """px link and px unlink: dep in or out of targets' DEPS, both asked for
+    """biga link and biga unlink: dep in or out of targets' DEPS, both asked for
     when not given."""
     add = args.command == "link"
     targets = link_targets(p.root)
     deps, own = link_deps(p.root, targets)
     names = [*deps, *own]
-    usage = "px link <dependency> <target>...", "px unlink <dependency> <target>..."
+    usage = "biga link <dependency> <target>...", "biga unlink <dependency> <target>..."
     if not names:
-        die("no dependency to link: `px add <org>/<repo>` declares one, `px new <name> --lib` makes a library")
+        die("no dependency to link: `biga add <org>/<repo>` declares one, `biga new <name> --lib` makes a library")
     if not targets:
-        die("no target to link it to: `px new <name>` makes one")
+        die("no target to link it to: `biga new <name>` makes one")
 
     if args.dep:
         dep = named(args.dep, names, "dependency")
@@ -1839,24 +1928,24 @@ def cmd_remove(p, args, rest):
     if args.dep:
         mine = next((n for n in own if args.dep in (n, n.split("::")[-1])), None)
         if mine and args.dep not in [n for d in deps for n in (d, d.split("::")[-1])]:
-            die(f"{mine} is a library of this project, not a dependency: `px unlink {mine}` takes it out of a target")
+            die(f"{mine} is a library of this project, not a dependency: `biga unlink {mine}` takes it out of a target")
         dep = named(args.dep, deps, "dependency")
     else:
         rows = dep_rows(deps, own, targets)
         if not terminal():
-            show_choices("Dependencies:", rows, "px remove <dependency>")
+            show_choices("Dependencies:", rows, "biga remove <dependency>")
         dep = deps[select("Which dependency?", rows)]
     users = [t for t in targets.values() if t.linked(dep)]
     edits = link_edits(dep, {t: "" for t in users if not t.why})
     left = mentions(p.root, dep, edits)
     if left:
-        die(f"{dep} is also used where px doesn't edit, remove it there first: {', '.join(left)}")
+        die(f"{dep} is also used where biga doesn't edit, remove it there first: {', '.join(left)}")
     edits[p.root / "cmake/deps.cmake"] = undeclared(p.root, dep)
     names = ", ".join(t.name for t in users)
     question = (f"{dep} is used by {names}. Remove it from them and from cmake/deps.cmake?" if users
                 else f"Remove {dep} from cmake/deps.cmake?")
     if terminal() and not yes(question, False):
-        print("px: nothing changed")
+        print("biga: nothing changed")
         return
     if apply_edits(p, edits):
         print(f"Removed {dep} from cmake/deps.cmake" + (f" and from {names}: their code may still include it" if users else ""))
@@ -1897,7 +1986,7 @@ def choose_target(found, aliases, repo, asked, how="--target with one of", by_na
             return found[0]
         question = f"{repo} has several libraries"
     if not found:
-        die(f"{question}: px add --system {repo} --all lists what it has")
+        die(f"{question}: biga add --system {repo} --all lists what it has")
     if not terminal():
         die(f"{question}: {how}\n" + "\n".join(f"  {t}" for t in found))
     more = " (--all lists the rest)" if "--all" in how else ""
@@ -1906,16 +1995,16 @@ def choose_target(found, aliases, repo, asked, how="--target with one of", by_na
 
 def probe_packages(p, specs, every, target=None):
     """What find_package gets for each spec, in the project's preset
-    (importer.cmake, __px_probe_system): [{key: [values]}], and the names of
+    (importer.cmake, __biga_probe_system): [{key: [values]}], and the names of
     the packages it knows."""
-    out = p.root / ".build/px_add.txt"
+    out = p.root / ".build/biga_add.txt"
     out.parent.mkdir(exist_ok=True)
     out.unlink(missing_ok=True)
     seed(p.root, p.loader, p.setting)
     try:
-        run = quiet_configure(p, __PX_PROBE_SYSTEM=";".join(specs), __PX_PROBE_ALL="1" if every else "",
-                              __PX_PROBE_TARGET=target or "",
-                              __PX_PROBE_OUT=out.as_posix())
+        run = quiet_configure(p, __BIGA_PROBE_SYSTEM=";".join(specs), __BIGA_PROBE_ALL="1" if every else "",
+                              __BIGA_PROBE_TARGET=target or "",
+                              __BIGA_PROBE_OUT=out.as_posix())
         if not out.is_file():
             die_configure(p, run, "the project doesn't configure as it is (above): nothing changed")
         rows = [line.partition(" ")[::2] for line in out.read_text(encoding="utf-8").splitlines()]
@@ -1946,7 +2035,7 @@ GENERATED = re.compile(r"CONAN_LIB::|.*_DEPS_TARGET$")
 
 
 def system_block(spec, info, known, asked, every):
-    """(name, its component if named otherwise, the px_find_dependency call, the
+    """(name, its component if named otherwise, the biga_find_dependency call, the
     package's other libraries if none was asked for)
     for a package asked for. every: choose among all it defines."""
     package, _, version = spec.partition("@")
@@ -1957,14 +2046,14 @@ def system_block(spec, info, known, asked, every):
         if "refused" in info:
             where, _, why = info["refused"][0].partition(": ")
             die(f"{package} is installed ({where}), but can't be used so" + (f": {why}" if why else
-                f". If it needs a component, name it: px add --system {package}::<component>"))
+                f". If it needs a component, name it: biga add --system {package}::<component>"))
         same = [k for k in known if k.lower() == package.lower() and k != package]
         near = same or difflib.get_close_matches(package.lower(), [k.lower() for k in known], n=1, cutoff=0.75)
         near = next((k for k in known if near and k.lower() == near[0].lower() and k != package), "")
         part = f" with {target}" if target and package in known else ""
         die(f"CMake finds no package {package}{part}" + (f": did you mean {near}?" if near else
             ": is it installed, with its development files? From vcpkg or Conan, the preset needs their toolchain file "
-            '(px docs dependencies, "vcpkg and Conan")'))
+            '(biga docs dependencies, "vcpkg and Conan")'))
     # What to ask about: every library of its own, those named as it first. Only with
     # --all, or by name: a package generator's own pieces and, if it has others, what
     # the packages it uses define. Shown last, and no reason to ask: those with nothing
@@ -1997,8 +2086,8 @@ def system_block(spec, info, known, asked, every):
     if not named_:
         if target:
             die(f"{package} is there, without {package}::{target}. If a component of another name brings it, by hand: "
-                f"px_find_dependency({package}::{target} COMPONENTS <component>) in cmake/deps.cmake")
-        die(f"{package} is there, but CMake lists no library of it without its name: px add --system {package}::<library>, "
+                f"biga_find_dependency({package}::{target} COMPONENTS <component>) in cmake/deps.cmake")
+        die(f"{package} is there, but CMake lists no library of it without its name: biga add --system {package}::<library>, "
             "as Qt6::Widgets")
     # The rest it defines, and the component each is in: Qt6::GuiPrivate, in Gui.
     within = dict(line.split(" ") for line in info.get("in", []))
@@ -2006,7 +2095,7 @@ def system_block(spec, info, known, asked, every):
         last = []
     rest = [t for t in dict.fromkeys([*within, *targets]) if t not in named_ + last]
     offered = named_ + last + (rest if every else [])
-    how = "name one, px add --system " + ("<library>" if all(t.split("::")[0] == package for t in offered) else
+    how = "name one, biga add --system " + ("<library>" if all(t.split("::")[0] == package for t in offered) else
                                           f"{package} --target <library>") + (", or see them all with --all" if rest and not every else "")
     if every:
         named_, last, rest = named_ + last + sorted(rest, key=lambda t: (t in used, t in aside, t)), [], []
@@ -2047,7 +2136,7 @@ def system_block(spec, info, known, asked, every):
         if not others:
             others = [f"{t} (of a package it uses)" for t in targets if t in used]
             others = others[:6] + (["..."] if len(others) > 6 else [])
-    return name, component, f"px_find_dependency({' '.join(words)})\n", others
+    return name, component, f"biga_find_dependency({' '.join(words)})\n", others
 
 
 def add_system(p, args):
@@ -2066,7 +2155,7 @@ def add_system(p, args):
             line = text.count("\n", 0, call[2]) + 1
             declared.setdefault(declares(call).lower(), line)
             words = [unquoted(a) for a in call[1]]
-            if call[0] == "px_find_dependency":
+            if call[0] == "biga_find_dependency":
                 used[words[words.index("PACKAGE") + 1] if "PACKAGE" in words[:-1] else words[0].split("::")[0]] = line
 
     def new(name):
@@ -2075,7 +2164,7 @@ def add_system(p, args):
 
     for spec in args.repo:
         new(spec.partition("@")[0])
-    print(f"px: looking for {', '.join(args.repo)}", flush=True)
+    print(f"biga: looking for {', '.join(args.repo)}", flush=True)
     packages, known = probe_packages(p, args.repo, args.all, args.target)
     added, more = {}, {}
     out = text + ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "")
@@ -2124,7 +2213,7 @@ def add_system(p, args):
             print(f"  its other libraries: {', '.join(others)}")
     # The build won't configure again, so they'd go unseen.
     for line in run.stdout.splitlines():
-        if "px: maybe: " in line and any(f"px: maybe: {name} " in line for name in names):
+        if "biga: maybe: " in line and any(f"biga: maybe: {name} " in line for name in names):
             print(line)
     print("Not fetched: everyone who builds the project needs it installed, your CI too")
     offer_links(p, names)
@@ -2137,7 +2226,7 @@ def offer_links(p, names):
         if changes:
             apply_links(p, name, changes)
         else:
-            print(f"To use it: px link {name} <target>, or DEPS {name} in the target's CMakeLists.txt")
+            print(f"To use it: biga link {name} <target>, or DEPS {name} in the target's CMakeLists.txt")
 
 
 @undone_if_killed()
@@ -2152,7 +2241,7 @@ def cmd_add(p, args, rest):
         die("--all is for --system")
     guessed, options = False, ""
     if len(args.repo) > 1:
-        die("px add takes one repository at a time")
+        die("biga add takes one repository at a time")
     keyword, value, url, version = dep_source(args.repo[0])
     repo = re.split(r"[/:]", value.removesuffix(".git"))[-1]
     deps = p.root / "cmake/deps.cmake"
@@ -2163,22 +2252,22 @@ def cmd_add(p, args, rest):
     m = re.search(rf"\b(?:{keyword}\s+\"?{re.escape(value.removesuffix('.git'))}|REPOSITORY\s+\"?{re.escape(url.removesuffix('.git'))})"
                   r"(?:\.git)?\"?[\s)]", declared, re.I)
     if m:
-        die(f"{value} is already in cmake/deps.cmake: `px update` changes its version; or import another "
-            'of its targets by hand (px docs dependencies, "Naming a dependency")')
-    tag = dep_tag(url, repo, version, p.setting("PX_DEPS_MIRROR"))
-    print(f"px: {value} {tag}: fetching and configuring", flush=True)
+        die(f"{value} is already in cmake/deps.cmake: `biga update` changes its version; or import another "
+            'of its targets by hand (biga docs dependencies, "Naming a dependency")')
+    tag = dep_tag(url, repo, version, p.setting("BIGA_DEPS_MIRROR"))
+    print(f"biga: {value} {tag}: fetching and configuring", flush=True)
 
     def write(name, include_dir=None, unfinished=False):
         rows = [(keyword, value), ("TAG", tag)] + ([("INCLUDE_DIR", include_dir)] if include_dir else []) \
             + ([("OPTIONS", options)] if options else [])
         width = max(len(k) for k, _ in rows)
-        block = f"px_import_dependency({name}\n" + "".join(f"  {k:{width}}  {v}\n" for k, v in rows) + ")\n"
+        block = f"biga_import_dependency({name}\n" + "".join(f"  {k:{width}}  {v}\n" for k, v in rows) + ")\n"
         if unfinished:
             more = f"  # {'OPTIONS':{width}}  <NAME>=<value>\n)\n" if not options else ")\n"
-            block = ("# TODO: it doesn't configure yet, `px config` says why"
+            block = ("# TODO: it doesn't configure yet, `biga config` says why"
                      + (f". {name} is a guess: the name of its CMake target" if guessed else "") + ".\n"
                      + block[:-2] + more)
-        # As it is now: it may have been edited, or added to, since px began.
+        # As it is now: it may have been edited, or added to, since biga began.
         now = deps.read_bytes() if deps.is_file() else None
         if before[deps] != now:
             before[deps] = now
@@ -2193,7 +2282,7 @@ def cmd_add(p, args, rest):
     written, block_of = {}, {}
 
     def restore():
-        """Without what px wrote; what others did meanwhile stays."""
+        """Without what biga wrote; what others did meanwhile stays."""
         now = deps.read_bytes() if deps.is_file() else None
         if deps not in written:
             if now == before[deps]:
@@ -2216,28 +2305,28 @@ def cmd_add(p, args, rest):
         text = read_text(deps)
         line = next(text.count("\n", 0, c[2]) + 1 for c in cmake_calls(text) if declares(c) == name)
         print(f"Left {name} {tag} in cmake/deps.cmake:{line}. The project doesn't configure until it does: "
-              f"edit it, then `px config`; or `px remove {name}`")
+              f"edit it, then `biga config`; or `biga remove {name}`")
 
     seed(p.root, p.loader, p.setting)
     fetched_before = {*(p.root / ".deps").glob("*")}
-    probe = p.root / ".build/px_add.txt"
+    probe = p.root / ".build/biga_add.txt"
     probe.parent.mkdir(exist_ok=True)
     probe.unlink(missing_ok=True)
     done = False
     try:
-        # First, what the dep defines (importer.cmake, __px_probe_dep), with
+        # First, what the dep defines (importer.cmake, __biga_probe_dep), with
         # deps.cmake untouched: an import takes a name that is only near one
         # of the dep's targets, so a misspelt one would pass.
         def look(options):
             probe.unlink(missing_ok=True)
-            run = quiet_configure(p, __PX_PROBE_DEP=f"{keyword};{value};{tag}", __PX_PROBE_OPTIONS=options,
-                                  __PX_PROBE_OUT=probe.as_posix())
+            run = quiet_configure(p, __BIGA_PROBE_DEP=f"{keyword};{value};{tag}", __BIGA_PROBE_OPTIONS=options,
+                                  __BIGA_PROBE_OUT=probe.as_posix())
             return run, probe.is_file() and probe.read_text(encoding="utf-8").splitlines()
 
         run, lines = look("")
         options = wanted_standard(run) if lines and "fetched" in lines else ""
         if options:
-            print(f"px: it stops at its C++ standard, the compiler's default: trying OPTIONS {options}", flush=True)
+            print(f"biga: it stops at its C++ standard, the compiler's default: trying OPTIONS {options}", flush=True)
             again = look(options)
             # Or past that, at something else.
             if again[1] and ("fetched" not in again[1] or not wanted_standard(again[0])):
@@ -2287,10 +2376,10 @@ def cmd_add(p, args, rest):
         probe.unlink(missing_ok=True)
         if not done:
             restore()
-    # Fetched there to look at it; its build has its own sources (PX_DEPS_CACHE).
+    # Fetched there to look at it; its build has its own sources (BIGA_DEPS_CACHE).
     # Not in a dir shared with other projects: what's new there may be theirs.
     own = p.root / ".deps"
-    if (Path(p.configured("PX_DEPS_DIR") or "/") == own and not own.is_symlink()
+    if (Path(p.configured("BIGA_DEPS_DIR") or "/") == own and not own.is_symlink()
             and f"Cached -> {name} " in " ".join(run.stdout.split())):
         new = {*own.glob("*")} - fetched_before
         for stamp in [f for f in new if f.suffix == ".stamp"]:
@@ -2302,19 +2391,19 @@ def cmd_add(p, args, rest):
                 stamp.with_suffix(".own").unlink(missing_ok=True)
     others = [t for t in found if t != name]
     if others and not args.target and name.lower().replace("-", "_") == f"{repo}::{repo}".lower().replace("-", "_"):
-        print(f"px: the repo has others too, --target takes one: {', '.join(others)}")
+        print(f"biga: the repo has others too, --target takes one: {', '.join(others)}")
     headers = "" if found else f" (headers only, from {include_dir or 'the repo'})"
     broken = re.search(r"^[^\n]*doesn't\s+build\s+apart\s+from\s+the\s+project.*", run.stdout, re.S | re.M)
     if broken:
         print("\n".join(broken[0].splitlines()[:30]), flush=True)
-        print(f"px: {name} doesn't build (above); it may need CMake options, its OPTIONS")
+        print(f"biga: {name} doesn't build (above); it may need CMake options, its OPTIONS")
     print(f"Added {name} {tag} to cmake/deps.cmake{headers}" + (f", with OPTIONS {options}" if options else ""))
     offer_links(p, [name])
 
 
 class Imported:
     """A git repo cmake/deps.cmake imports: the names imported from it (one per
-    library), its URL and TAG; `why` px can't change that TAG, if so."""
+    library), its URL and TAG; `why` biga can't change that TAG, if so."""
     def __init__(self, name, url, tag, line):
         self.names, self.url, self.tag, self.line, self.why = [name], url, tag, line, ""
         self.new = ""  # the TAG to move to; the same one for a branch with new commits
@@ -2331,7 +2420,7 @@ class Imported:
 
 
 def import_args(call):
-    """(name, url, TAG's arg) of a px_import_dependency call; TAG's: the
+    """(name, url, TAG's arg) of a biga_import_dependency call; TAG's: the
     token and where it is, or None."""
     words = [a[0].strip('"') for a in call[1]]
     after = dict(zip(words, words[1:]))
@@ -2350,7 +2439,7 @@ def same_repo(a, b):
 def imported_deps(text):
     out = {}
     for call in cmake_calls(text):
-        if call[0] != "px_import_dependency" or not call[1]:
+        if call[0] != "biga_import_dependency" or not call[1]:
             continue
         name, url, tag = import_args(call)
         if not url or not tag:
@@ -2390,7 +2479,7 @@ def find_update(dep, refs, lock):
     if dep.tag in heads and dep.tag not in tags:
         line = lock_line(lock, dep)
         if not line:
-            dep.why = f"the commit of its branch, {dep.tag}, isn't in cmake/deps.lock (`px config` writes it)"
+            dep.why = f"the commit of its branch, {dep.tag}, isn't in cmake/deps.lock (`biga config` writes it)"
         elif line[2] != heads[dep.tag]:
             dep.new, dep.commit = dep.tag, heads[dep.tag]
             dep.note = f"{line[2][:9]} -> {dep.commit[:9]}, may break"
@@ -2416,7 +2505,7 @@ def update_rows(deps):
 
 def retagged(text, dep):
     """deps.cmake with dep.new as the TAG of each import of that repo."""
-    calls = [c for c in cmake_calls(text) if c[0] == "px_import_dependency" and c[1] and same_repo(import_args(c)[1], dep.url)]
+    calls = [c for c in cmake_calls(text) if c[0] == "biga_import_dependency" and c[1] and same_repo(import_args(c)[1], dep.url)]
     for call in reversed(calls):
         tag = import_args(call)[2]
         if tag:
@@ -2431,8 +2520,8 @@ def cmd_update(p, args, rest):
     deps = imported_deps(text)
     lock = read_text(lock_file) if lock_file.is_file() else ""
     if not deps:
-        die("no fetched dependency in cmake/deps.cmake: `px add <org>/<repo>` declares one")
-    mirrors = p.setting("PX_DEPS_MIRROR")
+        die("no fetched dependency in cmake/deps.cmake: `biga add <org>/<repo>` declares one")
+    mirrors = p.setting("BIGA_DEPS_MIRROR")
 
     if args.deps:
         chosen = []
@@ -2441,7 +2530,7 @@ def cmd_update(p, args, rest):
             fetched = [n for d in deps for n in d.names]
             for other in map(declares, cmake_calls(text)):
                 if other and other not in fetched and asked.lower() in (other.lower(), other.split("::")[-1].lower()):
-                    die(f"{other} isn't fetched by px (the system's, or prebuilt): update it where it comes from")
+                    die(f"{other} isn't fetched by biga (the system's, or prebuilt): update it where it comes from")
             name = named(asked, fetched, "dependency")
             dep = next(d for d in deps if name in d.names)
             if dep.why:
@@ -2455,7 +2544,7 @@ def cmd_update(p, args, rest):
                 except Unreadable as e:
                     die(str(e))
                 if dep.why and not version:
-                    die(f"{name}: {dep.why}. Give the version: px update {asked}@<version>")
+                    die(f"{name}: {dep.why}. Give the version: biga update {asked}@<version>")
             if not dep.new:
                 print(f"{name}: already at {dep.tag}")
             elif dep not in chosen:
@@ -2473,15 +2562,15 @@ def cmd_update(p, args, rest):
             list(pool.map(look, deps))
         for dep in deps:
             if dep.why:
-                print(f"px: {dep.name} isn't listed, {dep.why} (cmake/deps.cmake:{dep.line})")
+                print(f"biga: {dep.name} isn't listed, {dep.why} (cmake/deps.cmake:{dep.line})")
         newer = [d for d in deps if d.new]
         current = sum(not d.new and not d.why for d in deps)
         if current:
-            print(f"px: {current} up to date")
+            print(f"biga: {current} up to date")
         if not newer:
             return
         if not terminal():
-            show_choices("There are updates:", update_rows(newer), "px update <dependency>[@<version>]...")
+            show_choices("There are updates:", update_rows(newer), "biga update <dependency>[@<version>]...")
         safe = [i for i, d in enumerate(newer) if not d.note]
         picked = select("Which ones to update?", update_rows(newer), safe)
         chosen = [d for i, d in enumerate(newer) if i in picked]
@@ -2490,13 +2579,13 @@ def cmd_update(p, args, rest):
 
     # One at a time: one that fails goes back, the others stay.
     seed(p.root, p.loader, p.setting)
-    print("px: fetching, and checking that the project configures", flush=True)
+    print("biga: fetching, and checking that the project configures", flush=True)
     failed = []
     for dep in chosen:
         what = f"{dep.name}: {dep.tag} -> {dep.new}" if dep.new != dep.tag else f"{dep.name}: {dep.tag} {dep.note}"
         edits = {file: retagged(read_text(file), dep)}
         if dep.commit:
-            # Not just its line dropped: px takes the sources in .deps/ then.
+            # Not just its line dropped: biga takes the sources in .deps/ then.
             text = read_text(lock_file)
             line = lock_line(text, dep)
             edits[lock_file] = text.replace(" ".join(line), " ".join([*line[:2], dep.commit]))
@@ -2513,7 +2602,7 @@ def cmd_update(p, args, rest):
         failed.append(dep)
         print(error + f"\n{what}: doesn't configure (above), left at {dep.tag}", flush=True)
     if len(failed) < len(chosen):
-        print("The project configures; `px build` and `px test` tell if the code needs changes")
+        print("The project configures; `biga build` and `biga test` tell if the code needs changes")
     if failed:
         sys.exit(1)
 
@@ -2582,7 +2671,7 @@ def cmd_migrate_check(p, args, rest):
     several files of one name, the name alone pairs nothing: they are listed."""
     new_db = p.root / "compile_commands.json"
     if not new_db.is_file():
-        die(f"no {new_db}: `px build` writes it")
+        die(f"no {new_db}: `biga build` writes it")
     old = sources(args.old, None)
     new = sources(new_db, p.root / ".build")
     # A file both compile (migrated in place) is in both lists, and pairs with itself.
@@ -2616,7 +2705,7 @@ def cmd_migrate_check(p, args, rest):
         extra += [(n, len(olds)) for n in sorted(left_new)]
         missing += sorted(left_old)
 
-    print(f"px: {matched} sources in both builds")
+    print(f"biga: {matched} sources in both builds")
     def listed(path, n, note=""):
         print(f"  {shown(path)}/ ({n} sources)" if n else f"  {shown(path)}{note}")
 
@@ -2642,7 +2731,7 @@ def cmd_migrate_check(p, args, rest):
                 print(f"    old: {path.as_posix()}")
     legacy = p.legacy()
     if legacy:
-        print(f"Legacy, plain CMake (px_add_legacy), {len(legacy)} targets not px yet; convert in this order "
+        print(f"Legacy, plain CMake (biga_add_legacy), {len(legacy)} targets not biga yet; convert in this order "
               "(those nothing else legacy links first):")
         for i, line in enumerate(legacy, 1):
             print(f"  {i}. {line}")
@@ -2651,7 +2740,7 @@ def cmd_migrate_check(p, args, rest):
 
 
 def cmd_docs(args):
-    """This px's own docs: offline, and of the installed release."""
+    """This biga's own docs: offline, and of the installed release."""
     # The README's quick start first, as `start`.
     topics = {"start": README} if README.is_file() else {}
     topics.update({doc.stem: doc for doc in sorted(DOCS.glob("*.md"))})
@@ -2664,8 +2753,8 @@ def cmd_docs(args):
         return
     if args.topic not in topics:
         close = difflib.get_close_matches(args.topic, topics, n=1)
-        hint = f"did you mean `px docs {close[0]}`? " if close else ""
-        die(f"no docs topic '{args.topic}': {hint}(px docs lists them)")
+        hint = f"did you mean `biga docs {close[0]}`? " if close else ""
+        die(f"no docs topic '{args.topic}': {hint}(biga docs lists them)")
     sys.stdout.write(topics[args.topic].read_text(encoding="utf-8"))
 
 
@@ -2680,19 +2769,21 @@ def cmd_init(args):
     if not args.force and dest.is_dir() and any(e.name != ".git" for e in dest.iterdir()):
         if not sys.stdin.isatty():
             die(f"{dest} isn't empty: --force to add the template's files, keeping the ones it has")
-        answer = input(f"px: {dest} isn't empty; the template's files are added, its own kept. Continue? [y/N] ")
+        answer = input(f"biga: {dest} isn't empty; the template's files are added, its own kept. Continue? [y/N] ")
         if not answer.lower().startswith("y"):
             die("aborted")
+    if (dest / PX_LOADER).is_file():
+        die(f"{dest} is a px project, biga's old name: `biga upgrade` moves it to biga")
     git_exe = git()
 
-    # cmake/px/ is px's: replaced, as `px upgrade` does, never moved back.
-    loader = dest / "cmake/px/px.cmake"
+    # cmake/biga/ is biga's: replaced, as `biga upgrade` does, never moved back.
+    loader = dest / "cmake/biga/biga.cmake"
     if loader.is_file():
         current = pinned(loader.read_text(encoding="utf-8", errors="replace"))
         if current and numbers(current) > numbers(VERSION):
-            die(f"{dest}'s cmake/px/ is px {current}, newer than this px ({VERSION}): `px self update` first")
-    if (dest / "cmake/px").is_dir():
-        remove_tree(dest / "cmake/px")
+            die(f"{dest}'s cmake/biga/ is biga {current}, newer than this biga ({VERSION}): `biga self update` first")
+    if (dest / "cmake/biga").is_dir():
+        remove_tree(dest / "cmake/biga")
 
     # The dir's own files win: merging them (.gitignore, a CMakeLists.txt) is the user's call.
     kept = []
@@ -2714,18 +2805,18 @@ def cmd_init(args):
             root = f.read()
         with open(dest / "CMakeLists.txt", "w", encoding="utf-8", newline="") as f:
             f.write(re.sub(r"project\(myproj( |\))", rf"project({name}\1", root))
-    # Kept files px needs a part of: that part added, the rest left as it is.
+    # Kept files biga needs a part of: that part added, the rest left as it is.
     if ".gitignore" in kept:
         merge_gitignore(dest / ".gitignore")
         kept.remove(".gitignore")
     if "CMakePresets.json" in kept and merge_presets(dest / "CMakePresets.json"):
         kept.remove("CMakePresets.json")
-    own_root = "CMakeLists.txt" in kept and "px_post_project(" not in (dest / "CMakeLists.txt").read_text(
+    own_root = "CMakeLists.txt" in kept and "biga_post_project(" not in (dest / "CMakeLists.txt").read_text(
         encoding="utf-8", errors="replace")
     if own_root:
         kept.remove("CMakeLists.txt")
     if kept:
-        print(f"px: kept the dir's own {', '.join(kept)}: merge in the template's by hand ({TEMPLATE})")
+        print(f"biga: kept the dir's own {', '.join(kept)}: merge in the template's by hand ({TEMPLATE})")
 
     # Not inside an existing repo (a monorepo's projects/): it already tracks the dir.
     inside = subprocess.run([git_exe, "-C", dest, "rev-parse", "--is-inside-work-tree"], capture_output=True)
@@ -2734,72 +2825,72 @@ def cmd_init(args):
         # main, as the template's CI runs on (git's own default may be master;
         # `init -b` needs git 2.28).
         call([git_exe, "-C", dest, "symbolic-ref", "HEAD", "refs/heads/main"])
-    # Before any configure: an IDE's (plain cmake) finds px offline too.
+    # Before any configure: an IDE's (plain cmake) finds biga offline too.
     seed(dest, loader.read_text(encoding="utf-8", errors="replace"))
     if own_root:
-        # Its CMakeLists.txt isn't px's yet: px new/run would fail.
-        print(f"Added px v{VERSION} to {dest}. Its CMakeLists.txt is its own: px builds once it loads px "
-              f"(as {TEMPLATE / 'CMakeLists.txt'}); `px docs migrating` moves a project over, "
-              "px_add_legacy() a dir at a time.")
+        # Its CMakeLists.txt isn't biga's yet: biga new/run would fail.
+        print(f"Added biga v{VERSION} to {dest}. Its CMakeLists.txt is its own: biga builds once it loads biga "
+              f"(as {TEMPLATE / 'CMakeLists.txt'}); `biga docs migrating` moves a project over, "
+              "biga_add_legacy() a dir at a time.")
         return
-    print(f"Created {name} (px v{VERSION}) in {dest}. Next:")
+    print(f"Created {name} (biga v{VERSION}) in {dest}. Next:")
     if args.name:
         print(f"  cd {args.name}")
-    print(f"  px new {name}\n  px run {name}")
+    print(f"  biga new {name}\n  biga run {name}")
 
 
-# .gitignore lines px needs: its dirs and per-machine files.
-PX_IGNORES = (".build/", ".install/", ".deps/", ".cache/", "/compile_commands.json", "CMakeUserPresets.json")
+# .gitignore lines biga needs: its dirs and per-machine files.
+BIGA_IGNORES = (".build/", ".install/", ".deps/", ".cache/", "/compile_commands.json", "CMakeUserPresets.json")
 
 
 def merge_gitignore(path):
-    """Appends the px lines a project's own .gitignore lacks."""
+    """Appends the biga lines a project's own .gitignore lacks."""
     text = path.read_text(encoding="utf-8", errors="replace")
     # .build, .build/ and /.build/ ignore it alike here.
     have = {line.strip().strip("/") for line in text.splitlines()}
-    missing = [line for line in PX_IGNORES if line.strip("/") not in have]
+    missing = [line for line in BIGA_IGNORES if line.strip("/") not in have]
     if not missing:
         return
-    block = "\n# px (px init)\n" + "".join(f"{line}\n" for line in missing)
+    block = "\n# biga (biga init)\n" + "".join(f"{line}\n" for line in missing)
     with open(path, "a", encoding="utf-8", newline="") as f:
         f.write(("" if text.endswith("\n") or not text else "\n") + block)
-    print(f"px: added to .gitignore: {' '.join(missing)}")
+    print(f"biga: added to .gitignore: {' '.join(missing)}")
 
 
 def merge_presets(path):
-    """Includes px's presets in a project's own CMakePresets.json; False when
-    it can't (not JSON, or a preset of px's names): said, left as it is."""
-    rel = "cmake/px/presets.json"
+    """Includes biga's presets in a project's own CMakePresets.json; False when
+    it can't (not JSON, or a preset of biga's names): said, left as it is."""
+    rel = "cmake/biga/presets.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except ValueError:
         data = None
     if not isinstance(data, dict):
-        print(f"px: CMakePresets.json isn't a presets file: include \"{rel}\" in it by hand")
+        print(f"biga: CMakePresets.json isn't a presets file: include \"{rel}\" in it by hand")
         return False
     include = data.get("include", [])
     if rel in include:
         return True
-    px_names = {"base", "test-base", "debug", "profile", "release"}
+    biga_names = {"base", "test-base", "debug", "profile", "release"}
     names = {p.get("name") for kind in ("configurePresets", "buildPresets", "testPresets", "workflowPresets")
              for p in data.get(kind, []) if isinstance(p, dict)}
-    if names & px_names:
-        print(f"px: CMakePresets.json has presets named as px's ({', '.join(sorted(names & px_names))}): "
+    if names & biga_names:
+        print(f"biga: CMakePresets.json has presets named as biga's ({', '.join(sorted(names & biga_names))}): "
               f"rename them, then include \"{rel}\"")
         return False
     data["include"] = [rel, *include]
-    # include needs version 4; px's own presets are 8.
+    # include needs version 4; biga's own presets are 8.
     data["version"] = max(int(data.get("version", 0)), 8)
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    print(f"px: CMakePresets.json includes {rel} (px's debug, profile, release)")
+    print(f"biga: CMakePresets.json includes {rel} (biga's debug, profile, release)")
     return True
 
 
 def cmd_self_update(args):
-    uv = shutil.which("uv") or die("uv not found: px is installed and updated with uv (https://docs.astral.sh/uv/)")
+    uv = shutil.which("uv") or die("uv not found: biga is installed and updated with uv (https://docs.astral.sh/uv/)")
     installed = origin()
     if "vcs_info" not in installed:
-        die("this px isn't installed from a git repo (an editable or a path install): update it from there")
+        die("this biga isn't installed from a git repo (an editable or a path install): update it from there")
     repo = installed["url"]
 
     tag = args.version
@@ -2819,11 +2910,11 @@ def cmd_self_update(args):
             die(f"cannot read {url}: {e}")
         m = re.search(r"/releases/tag/(v\d+\.\d+\.\d+)$", landed)
         if not m:
-            die(f"no release in {url}: `px self update <version>` installs a tag")
+            die(f"no release in {url}: `biga self update <version>` installs a tag")
         tag = m.group(1)
         # A tag installed by name may be ahead of the release.
         if numbers(tag[1:]) < numbers(VERSION):
-            print(f"px: px {VERSION} is newer than the latest release ({tag})")
+            print(f"biga: biga {VERSION} is newer than the latest release ({tag})")
             return
     if not tag:
         refs = subprocess.run([git(), "ls-remote", "--tags", "--refs", repo, "v*"], capture_output=True, text=True,
@@ -2833,11 +2924,11 @@ def cmd_self_update(args):
             die(f"no v<major>.<minor>.<patch> tag found in {repo}")
         tag = "v" + max(versions, key=numbers)
     if tag == f"v{VERSION}":
-        print(f"px: already px {VERSION}")
+        print(f"biga: already biga {VERSION}")
         return
     cmd = [uv, "tool", "install", "--force", f"git+{repo}@{tag}"]
     if subprocess.run(cmd).returncode:
-        # Windows can refuse to replace the px.exe that is running this.
+        # Windows can refuse to replace the biga.exe that is running this.
         die("update failed; to retry by hand: " + " ".join(f'"{c}"' if " " in c else c for c in cmd))
 
 
@@ -2845,8 +2936,8 @@ def cmd_self_update(args):
 
 
 def parser():
-    top = argparse.ArgumentParser(prog="px", description="px projects: make them, build, run and test them.")
-    top.add_argument("--version", action="version", version=f"px {VERSION}")
+    top = argparse.ArgumentParser(prog="biga", description="biga projects: make them, build, run and test them.")
+    top.add_argument("--version", action="version", version=f"biga {VERSION}")
     sub = top.add_subparsers(dest="command", required=True, metavar="<command>")
 
     preset = argparse.ArgumentParser(add_help=False)
@@ -2866,9 +2957,9 @@ def parser():
     for name, (_, what) in CHECKS.items():
         checks.add_argument("--" + name.replace("_", "-"), action=argparse.BooleanOptionalAction, help=what)
     checks.add_argument("--warnings", choices=["strict", "baseline"],
-                        help="own targets' warnings: px's strict set (default), or baseline (-Wall -Wextra -Wpedantic)")
+                        help="own targets' warnings: biga's strict set (default), or baseline (-Wall -Wextra -Wpedantic)")
     checks.add_argument("--fresh", action="store_true", help="reconfigure from scratch")
-    checks.add_argument("-j", "--jobs", help="parallel jobs: a count or a percent of the cores (default 80%%, or PX_JOBS)")
+    checks.add_argument("-j", "--jobs", help="parallel jobs: a count or a percent of the cores (default 80%%, or BIGA_JOBS)")
 
     build = argparse.ArgumentParser(add_help=False, parents=[preset, compiler, checks])
     build.add_argument("--clean-first", action="store_true", help="clean the targets before building them")
@@ -2881,7 +2972,7 @@ def parser():
         return s
 
     s = sub.add_parser("init", help="new project in <name>/, or in the current dir",
-                       description="New px project in <name>/, or in the current dir, named after its dir.")
+                       description="New biga project in <name>/, or in the current dir, named after its dir.")
     s.add_argument("name", nargs="?", help="made in <name>/, which also names it and its lib namespace (- made _)")
     s.add_argument("--name", dest="project_name", metavar="NAME",
                    help="the project's name and lib namespace, in place of its dir's")
@@ -2899,9 +2990,9 @@ def parser():
     kind.add_argument("--module", action="store_true", help="plugin, loaded at run time (dlopen, QPluginLoader)")
     kind.add_argument("--test", action="store_true", help="test in tests/test_<name>.cpp (test_ added if missing)")
 
-    s = add("add", cmd_add, "add a dependency to cmake/deps.cmake: px add <org>/<repo>[@<version>] (GitHub; gl:, bb:, cb: "
+    s = add("add", cmd_add, "add a dependency to cmake/deps.cmake: biga add <org>/<repo>[@<version>] (GitHub; gl:, bb:, cb: "
             "before it for GitLab, Bitbucket, Codeberg), a git URL, or --system <package>", [preset])
-    s.usage = "px add [options] <repo>[@<version>]\n       px add [options] --system <package>[@<version>]..."
+    s.usage = "biga add [options] <repo>[@<version>]\n       biga add [options] --system <package>[@<version>]..."
     s.add_argument("repo", nargs="+", metavar="<repo>[@<version>]", help="the latest release without a version")
     s.add_argument("--system", action="store_true",
                    help="installed CMake packages instead (the system's, vcpkg's, Conan's), not fetched: "
@@ -2909,36 +3000,36 @@ def parser():
     s.add_argument("--all", action="store_true",
                    help="with --system: choose among all the package defines, internal ones too (Qt6::GuiPrivate)")
     s.add_argument("--target", help="which of its libraries (SDL3::SDL3), when it has several")
-    s.add_argument("--include-dir", metavar="DIR", help="its include dir in the repo, when px can't tell")
+    s.add_argument("--include-dir", metavar="DIR", help="its include dir in the repo, when biga can't tell")
     s.add_argument("--keep", action="store_true",
                    help="fetched, but it doesn't configure: leave it in cmake/deps.cmake to finish by hand, without asking")
     for name, what in (("link", "choose which targets use a dependency, or a library of the project"),
                        ("unlink", "choose which targets stop using it")):
-        s = add(name, cmd_link, f"{what}: px {name} [<dependency> [<targets>]]", [preset])
+        s = add(name, cmd_link, f"{what}: biga {name} [<dependency> [<targets>]]", [preset])
         s.add_argument("dep", nargs="?", metavar="<dependency>", help="fmt or fmt::fmt; asked without it")
         s.add_argument("targets", nargs="*", metavar="<target>",
-                       help="as px list shows them, `tests` for the one-file tests; asked without any")
+                       help="as biga list shows them, `tests` for the one-file tests; asked without any")
         if name == "link":
             s.add_argument("--private", action="store_true",
                            help="PRIVATE_DEPS in shared and static libraries: only their .cpp files use it")
     s = add("remove", cmd_remove, "remove a dependency from cmake/deps.cmake and from the targets using it", [preset])
     s.add_argument("dep", nargs="?", metavar="<dependency>", help="fmt or fmt::fmt; asked without it")
-    s = add("update", cmd_update, "raise the versions of the fetched dependencies: px update [<dependency>[@<version>]...] "
-            "(px upgrade: the project's px)", [preset])
+    s = add("update", cmd_update, "raise the versions of the fetched dependencies: biga update [<dependency>[@<version>]...] "
+            "(biga upgrade: the project's biga)", [preset])
     s.add_argument("deps", nargs="*", metavar="<dependency>[@<version>]",
                    help="to the latest release, or to that version; asked without any")
     add("list", cmd_list, "executables, libraries, tests, presets and checks", [preset])
-    s = add("tree", cmd_tree, "which targets use which dependencies, and their versions: px tree [<target>], "
-            "px tree --who <dependency>", [preset])
+    s = add("tree", cmd_tree, "which targets use which dependencies, and their versions: biga tree [<target>], "
+            "biga tree --who <dependency>", [preset])
     group = s.add_mutually_exclusive_group()
     group.add_argument("target", nargs="?", help="only what this target, or dependency, uses")
     group.add_argument("--who", metavar="<dependency>", help="the tree the other way: who uses it (a dependency, or a library of the project)")
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, compiler, checks])
-    add("build", cmd_build, "build the given targets, or all: px build [<targets>] [-- <build tool args>]",
+    add("build", cmd_build, "build the given targets, or all: biga build [<targets>] [-- <build tool args>]",
         [build]).add_argument("targets", nargs="*")
-    add("run", cmd_run, "build and run an executable: px run [<name>] [-- <args>]", [build]).add_argument(
+    add("run", cmd_run, "build and run an executable: biga run [<name>] [-- <args>]", [build]).add_argument(
         "target", nargs="?", help="may be left out when the project has only one")
-    add("test", cmd_test, "build and run the given tests, or all: px test [<tests>] [-- <ctest args>]",
+    add("test", cmd_test, "build and run the given tests, or all: biga test [<tests>] [-- <ctest args>]",
         [build]).add_argument("tests", nargs="*")
     add("coverage", cmd_coverage, "coverage of projects/ by the tests: summary and HTML report", [checks])
     add("install", cmd_install, "install tree into the preset's installDir (.install/<preset>/)", [build])
@@ -2949,14 +3040,14 @@ def parser():
     group.add_argument("--deps", action="store_true", help="the fetched deps (.deps/) only")
     group.add_argument("--all", action="store_true", help="build outputs and deps")
     group.add_argument("--registry", action="store_true",
-                       help="from ~/.px/registry, the deps no project has used in --days (works anywhere)")
+                       help="from ~/.biga/registry, the deps no project has used in --days (works anywhere)")
     s.add_argument("--days", type=int, metavar="N", help="with --registry: days without use (default 90; 0: all)")
     s.add_argument("-y", "--yes", action="store_true", help="with --registry: delete them all, without asking which")
 
     add("migrate-check", cmd_migrate_check,
         "compare the sources this build compiles with an old build's compile_commands.json").add_argument(
         "old", help="the old build's compile_commands.json")
-    add("upgrade", cmd_upgrade, "update the project's cmake/px/ to this px's release (newer px: px self update; dependencies: px update)")
+    add("upgrade", cmd_upgrade, "update the project's cmake/biga/ to this biga's release (newer biga: biga self update; dependencies: biga update)")
     add("user", cmd_user, "personal presets: cmake/presets/users/<name>.json (committed), "
         "included by this machine's CMakeUserPresets.json").add_argument("name", help="your name, as the file's")
     add("set-remote", cmd_set_remote, "set the project's git remote origin (added, or replaced)").add_argument("url")
@@ -2969,14 +3060,14 @@ def parser():
     mode.add_argument("--debug", action="store_true", help="open it in a debugger (Linux, Windows with dumps on)")
     mode.add_argument("--dumps", choices=["on", "off"], help="Windows: WER full dumps of the target (admin shell)")
 
-    s = sub.add_parser("docs", help="this px's docs: px docs lists the topics, px docs <topic> prints one",
-                       description="This px's docs, offline: px docs lists the topics, px docs <topic> prints one.")
+    s = sub.add_parser("docs", help="this biga's docs: biga docs lists the topics, biga docs <topic> prints one",
+                       description="This biga's docs, offline: biga docs lists the topics, biga docs <topic> prints one.")
     s.add_argument("topic", nargs="?", help="a topic (migrating, targets, ...)")
 
-    s = sub.add_parser("self", help="px itself: self update", description="px itself.")
+    s = sub.add_parser("self", help="biga itself: self update", description="biga itself.")
     self_sub = s.add_subparsers(dest="self_command", required=True, metavar="<command>")
-    s = self_sub.add_parser("update", help="install the latest px release, or the given one",
-                            description="Install the latest px release, or the given one, with uv.")
+    s = self_sub.add_parser("update", help="install the latest biga release, or the given one",
+                            description="Install the latest biga release, or the given one, with uv.")
     s.add_argument("version", nargs="?", help="0.5.0 or v0.5.0 (default: the latest release)")
     return top, sub.choices
 
@@ -2986,14 +3077,14 @@ def main():
     for name in "GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX GIT_NAMESPACE".split():
         os.environ.pop(name, None)
     argv = sys.argv[1:]
-    # After `--`: the program's (px run app -- <args>), the build tool's
-    # (px build -- -d explain) or ctest's (px test -- --output-junit x.xml).
+    # After `--`: the program's (biga run app -- <args>), the build tool's
+    # (biga build -- -d explain) or ctest's (biga test -- --output-junit x.xml).
     rest = []
     if "--" in argv:
         i = argv.index("--")
         argv, rest = argv[:i], argv[i + 1:]
     top, commands = parser()
-    # No command: the help, as `px -h`.
+    # No command: the help, as `biga -h`.
     if not argv:
         top.print_help()
         return
@@ -3001,18 +3092,18 @@ def main():
     command = next((a for a in argv if not a.startswith("-")), None)
     if command and command not in commands:
         close = difflib.get_close_matches(command, commands, n=1)
-        hint = f"did you mean `px {close[0]}`? " if close else ""
-        die(f"no command '{command}': {hint}(px -h lists them)")
+        hint = f"did you mean `biga {close[0]}`? " if close else ""
+        die(f"no command '{command}': {hint}(biga -h lists them)")
     args, extra = top.parse_known_args(argv)
     if extra:
         hint = ""
         if args.command in ("run", "test", "build"):
             whose = {"run": "the program's", "test": "ctest's", "build": "the build tool's"}[args.command]
             given = [a for a in argv if a not in extra]
-            hint = f": {whose} go after `--` (px {' '.join(given)} -- {' '.join(extra)})"
-        die(f"unknown args for `px {args.command}` {' '.join(extra)}{hint}")
+            hint = f": {whose} go after `--` (biga {' '.join(given)} -- {' '.join(extra)})"
+        die(f"unknown args for `biga {args.command}` {' '.join(extra)}{hint}")
     if rest and args.command not in ("build", "run", "test"):
-        die(f"`--` args are for `px build`, `px run` and `px test` only, got them for `px {args.command}`")
+        die(f"`--` args are for `biga build`, `biga run` and `biga test` only, got them for `biga {args.command}`")
     os.environ.setdefault("NINJA_STATUS", "[%p] ")
     try:
         if args.command == "init":
@@ -3033,19 +3124,19 @@ def main():
             clean_registry(args)
             return
         p = Project(args)
-        # upgrade moves the project to this px's release: never another px's;
+        # upgrade moves the project to this biga's release: never another biga's;
         # set-remote and user don't depend on the release.
         if args.command not in ("upgrade", "set-remote", "user"):
             p.delegate(sys.argv[1:])
         if getattr(args, "compiler", None):
             p.use_compiler(args.compiler)
-        if sys.platform == "win32" and not (str(p.root) + os.environ.get("PX_DEPS_DIR", "")).isascii():
+        if sys.platform == "win32" and not (str(p.root) + os.environ.get("BIGA_DEPS_DIR", "")).isascii():
             preset, build_dir = p.active[:2]
             utf8_console(build_dir if build_dir and preset == p.preset else p.root / ".build" / p.preset)
         args.func(p, args, rest)
         sys.stdout.flush()
     except KeyboardInterrupt:
         sys.exit(130)
-    except BrokenPipeError:  # px tree | head
+    except BrokenPipeError:  # biga tree | head
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         sys.exit(141)

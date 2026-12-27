@@ -1,1 +1,1 @@
-px_make_lib(c MODULE DEPS fmt::fmt)
+biga_make_lib(c MODULE DEPS fmt::fmt)

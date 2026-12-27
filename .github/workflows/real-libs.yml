@@ -12,7 +12,7 @@ on:
         required: false
         default: ""
       cache:
-        description: "Built once per machine (PX_DEPS_CACHE)"
+        description: "Built once per machine (BIGA_DEPS_CACHE)"
         type: boolean
         default: false
 
@@ -50,7 +50,7 @@ jobs:
           brew install ninja boost glfw openssl@3 qtbase
           # Not linked into Homebrew's prefix: CMake doesn't find it there.
           echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
-      # The compiler: px finds Visual Studio's by itself, but the plain CMake
+      # The compiler: biga finds Visual Studio's by itself, but the plain CMake
       # project that uses the package needs its environment.
       - name: Install tools (Windows)
         if: runner.os == 'Windows'
@@ -74,7 +74,7 @@ jobs:
           CACHE: ${{ inputs.cache }}
         run: |
           read -ra names <<< "$NAMES"
-          # All are installed on Linux and macOS: one not found is px's fault.
+          # All are installed on Linux and macOS: one not found is biga's fault.
           [ "$RUNNER_OS" != Windows ] && names+=(--no-skip)
           [ "$CACHE" = true ] && names+=(--cache)
           python tests/real_libs.py "${names[@]}"

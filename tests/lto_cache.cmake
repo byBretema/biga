@@ -1,5 +1,5 @@
-# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P lto_cache.cmake
-# The LTO link's cache (__px_lto_cache): filled, and noticing a changed source,
+# cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P lto_cache.cmake
+# The LTO link's cache (__biga_lto_cache): filled, and noticing a changed source,
 # changed flags, a deleted cache and a lost index; the output is the uncached one.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
@@ -11,7 +11,7 @@ if(CMAKE_HOST_WIN32)
   string(APPEND app ".exe")
 endif()
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(app)\n")
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app)\n")
 file(WRITE "${src}/tests/CMakeLists.txt" "")
 
 function(run)
@@ -24,7 +24,7 @@ endfunction()
 function(check value)
   file(WRITE "${src}/projects/app/main.cpp" "int main() { return ${value}; }\n")
   run("${CMAKE_COMMAND}" -S "${src}" -B "${build}" -G Ninja -D CMAKE_BUILD_TYPE=Release ${ARGN}
-    -D "PX_DIR=${PX_DIR}" -D "PX_DEPS_DIR=${WORK}/deps" -D PX_DEPS_LOCK=)
+    -D "BIGA_DIR=${BIGA_DIR}" -D "BIGA_DEPS_DIR=${WORK}/deps" -D BIGA_DEPS_LOCK=)
   run("${CMAKE_COMMAND}" --build "${build}")
   execute_process(COMMAND "${app}" RESULT_VARIABLE rc)
   if(NOT rc EQUAL value)
@@ -33,7 +33,7 @@ function(check value)
 endfunction()
 
 check(3)
-file(GLOB_RECURSE cached "${build}/CMakeFiles/px_lto/*")
+file(GLOB_RECURSE cached "${build}/CMakeFiles/biga_lto/*")
 if(NOT cached)
   message(STATUS "no LTO cache with this compiler")
   return()
@@ -45,7 +45,7 @@ check(5 -D CMAKE_CXX_FLAGS=-O1)
 check(3 -D CMAKE_CXX_FLAGS=)
 
 # GCC's index lost or cut short: its next link would take old code as new.
-file(GLOB_RECURSE index "${build}/CMakeFiles/px_lto/cachedata")
+file(GLOB_RECURSE index "${build}/CMakeFiles/biga_lto/cachedata")
 if(index)
   file(REMOVE ${index})
   check(6)
@@ -55,7 +55,7 @@ if(index)
   check(8)
 endif()
 
-file(REMOVE_RECURSE "${build}/CMakeFiles/px_lto")
+file(REMOVE_RECURSE "${build}/CMakeFiles/biga_lto")
 file(REMOVE "${app}")
 check(3)
 file(SHA256 "${app}" fresh)

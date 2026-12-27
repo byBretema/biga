@@ -1,12 +1,12 @@
-# Run at install time (export.cmake, __px_install_dep_script), not part of the
+# Run at install time (export.cmake, __biga_install_dep_script), not part of the
 # configure: a dep's install script without its man and info pages, which those
 # who use the project's libs don't need. Left out of the script and not removed
 # after it: the pages may not be built. share/doc stays: licenses are there.
 
 # The script with those of its subdirs in place of their include().
-function(__px_dep_install_code out script)
+function(__biga_dep_install_code out script)
   if(NOT EXISTS "${script}")
-    message(FATAL_ERROR "px: ${script} isn't there: a dependency was deleted since the last build (px clean --registry "
+    message(FATAL_ERROR "biga: ${script} isn't there: a dependency was deleted since the last build (biga clean --registry "
       "deletes what is built once per machine). Build again, then install")
   endif()
   file(READ "${script}" text)
@@ -20,7 +20,7 @@ function(__px_dep_install_code out script)
     string(SUBSTRING "${rest}" 0 ${pos} before)
     math(EXPR pos "${pos} + ${length}")
     string(SUBSTRING "${rest}" ${pos} -1 rest)
-    __px_dep_install_code(below "${sub}")
+    __biga_dep_install_code(below "${sub}")
     string(APPEND code "${before}" "${below}")
   endwhile()
   string(APPEND code "${rest}")
@@ -33,7 +33,7 @@ endfunction()
 
 # The shared library files of a dep that its own rules, run before, didn't install.
 # origin: its RPATH, that of its build dir otherwise.
-function(__px_dep_install_shared dir origin)
+function(__biga_dep_install_shared dir origin)
   set(files ${ARGN})
   list(REMOVE_DUPLICATES files)
   foreach(file IN LISTS files)

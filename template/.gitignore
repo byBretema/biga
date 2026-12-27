@@ -20,8 +20,8 @@ CMakeUserPresets.json
 
 # --- C / C++ Compiled Artifacts -----------------------------------------------
 
-# None: px builds only into the dirs above. Globs such as *.so or *.dll would
-# also hide the binary SDKs px_import_prebuilt points at, which are committed.
+# None: biga builds only into the dirs above. Globs such as *.so or *.dll would
+# also hide the binary SDKs biga_import_prebuilt points at, which are committed.
 
 
 # --- Python -------------------------------------------------------------------

@@ -1,1 +1,1 @@
-px_make_lib(clash STATIC)
+biga_make_lib(clash STATIC)

@@ -5,8 +5,8 @@
     {
       "name": "user_kit",
       "inherits": "debug",
-      "description": "Test (px_cli_user_preset): a personal preset (px user), a configure entry only, as one per Qt or compiler.",
-      "cacheVariables": {"PX_DEPS_LOCK": "", "PX_WARNINGS_AS_ERRORS": "ON"}
+      "description": "Test (biga_cli_user_preset): a personal preset (biga user), a configure entry only, as one per Qt or compiler.",
+      "cacheVariables": {"BIGA_DEPS_LOCK": "", "BIGA_WARNINGS_AS_ERRORS": "ON"}
     }
   ]
 }

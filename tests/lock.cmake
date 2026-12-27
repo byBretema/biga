@@ -1,4 +1,4 @@
-# cmake -D MODE=repo|check|write -D DIR=<nested_px_tsan_lock copy> -P lock.cmake
+# cmake -D MODE=repo|check|write -D DIR=<nested_biga_tsan_lock copy> -P lock.cmake
 # repo: makes DIR/lock_repo (once), a git repo whose tag v1 is one commit past
 # the commit DIR/cmake/deps.lock holds for it. check: the configure kept that
 # commit in the lock. write (-D OUT=<file> -D COMMIT=<rev>): OUT locks the
@@ -9,7 +9,7 @@ set(repo "${DIR}/lock_repo")
 set(lock "${DIR}/cmake/deps.lock")
 
 function(git)
-  execute_process(COMMAND git -c user.name=px -c user.email=px@localhost ${ARGN}
+  execute_process(COMMAND git -c user.name=biga -c user.email=biga@localhost ${ARGN}
     WORKING_DIRECTORY "${repo}"
     OUTPUT_VARIABLE out
     OUTPUT_STRIP_TRAILING_WHITESPACE

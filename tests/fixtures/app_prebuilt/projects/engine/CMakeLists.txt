@@ -1,1 +1,1 @@
-px_make_lib(engine SHARED DEPS myproj::consts)
+biga_make_lib(engine SHARED DEPS myproj::consts)

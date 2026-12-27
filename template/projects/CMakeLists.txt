@@ -1,1 +1,1 @@
-# One add_subdirectory(<name>) per target; `px new` adds them.
+# One add_subdirectory(<name>) per target; `biga new` adds them.

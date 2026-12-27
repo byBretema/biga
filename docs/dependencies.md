@@ -6,7 +6,7 @@ shipped as binaries.
 Declare them in `cmake/deps.cmake`:
 
 ```cmake
-px_import_dependency(fmt::fmt
+biga_import_dependency(fmt::fmt
   GITHUB      fmtlib/fmt          # or GITLAB, BITBUCKET, CODEBERG, REPOSITORY <url>
   TAG         11.1.4              # tag, branch or commit
   OPTIONS     FMT_TEST=OFF        # the library's own CMake options
@@ -16,132 +16,133 @@ px_import_dependency(fmt::fmt
 Then list them in the targets that use them:
 
 ```cmake
-px_make_exe(app DEPS fmt::fmt)
+biga_make_exe(app DEPS fmt::fmt)
 ```
 
 | Where the library comes from | Use |
 |---|---|
-| A git repository | `px_import_dependency`: this section |
-| The system, an installer, vcpkg or Conan | `px_find_dependency`: [System packages](#system-packages) |
-| Binaries without source code | `px_import_prebuilt`: [Prebuilt libraries](#prebuilt-libraries) |
+| A git repository | `biga_import_dependency`: this section |
+| The system, an installer, vcpkg or Conan | `biga_find_dependency`: [System packages](#system-packages) |
+| Binaries without source code | `biga_import_prebuilt`: [Prebuilt libraries](#prebuilt-libraries) |
 
-## px add
+## biga add
 
-`px add` writes that block for you:
+`biga add` writes that block for you:
 
 ```sh
-px add fmtlib/fmt                               # GitHub, the latest release
-px add fmtlib/fmt@11.1.4                        # a version, tag, branch or full commit
-px add gl:libeigen/eigen@3.4.0                  # gh: GitHub, gl: GitLab, bb: Bitbucket, cb: Codeberg
-px add git@git.example.com:team/lib.git@v2.1    # any other git URL
+biga add fmtlib/fmt                               # GitHub, the latest release
+biga add fmtlib/fmt@11.1.4                        # a version, tag, branch or full commit
+biga add gl:libeigen/eigen@3.4.0                  # gh: GitHub, gl: GitLab, bb: Bitbucket, cb: Codeberg
+biga add git@git.example.com:team/lib.git@v2.1    # any other git URL
 ```
 
 It fetches the library, looks up its CMake targets and checks that the project still
 configures. If something fails, `cmake/deps.cmake` stays as it was.
 
-A repository can define several libraries. Then `px add` asks which one you want:
+A repository can define several libraries. Then `biga add` asks which one you want:
 
 ```
-$ px add libsdl-org/SDL@3.2.0
-px: SDL has several libraries. Which one?
+$ biga add libsdl-org/SDL@3.2.0
+biga: SDL has several libraries. Which one?
   1. SDL3::SDL3
   2. SDL3::SDL3_test
   3. SDL3::Headers
 ```
 
-`--target SDL3::SDL3` answers beforehand. If you misspell it, px asks about the closest
+`--target SDL3::SDL3` answers beforehand. If you misspell it, biga asks about the closest
 name. Without a terminal, as in CI, it doesn't ask: it fails and lists the names.
 
 - The latest release is the highest version among the tags. Pre-releases, variants
-  (`-docking`) and tags such as `nightly` don't count. If there is none, px asks for
+  (`-docking`) and tags such as `nightly` don't count. If there is none, biga asks for
   `@<version>`.
 - A library without CMake is added for its headers, from `include/` or the root.
   `--include-dir` changes the directory.
 - For `OPTIONS` or other keywords, edit the block afterwards.
 
 Some libraries are fetched, but don't configure as they are: a package they need isn't
-installed, or they need an option. px says why and asks whether to leave the block in
+installed, or they need an option. biga says why and asks whether to leave the block in
 `cmake/deps.cmake` anyway, for you to finish. `--keep` leaves it without asking:
 
 ```cmake
-# TODO: it doesn't configure yet, `px config` says why. curl::curl is a guess: the name of its CMake target.
-px_import_dependency(curl::curl
+# TODO: it doesn't configure yet, `biga config` says why. curl::curl is a guess: the name of its CMake target.
+biga_import_dependency(curl::curl
   GITHUB  curl/curl
   TAG     curl-8_11_0
   # OPTIONS  <NAME>=<value>
 )
 ```
 
-The project doesn't configure until you finish that block or remove it with `px remove`.
+The project doesn't configure until you finish that block or remove it with `biga remove`.
 
-After adding it, `px add` asks which targets use the library, as `px link` does. Press
+After adding it, `biga add` asks which targets use the library, as `biga link` does. Press
 Enter with nothing marked to leave that for later.
 
-## px link and px unlink
+## biga link and biga unlink
 
-`px link` chooses which targets use a dependency. It asks for the dependency and then for
-the targets: arrows to move, Space to mark, Enter to accept.
+`biga link` chooses which targets use a dependency. It asks for the dependency and then
+for the targets: arrows to move, Space to mark, Enter to accept.
 
 ```
-$ px link
-px: Which dependency? (Enter)
+$ biga link
+biga: Which dependency? (Enter)
 > fmt::fmt      used by app
   myproj::util  not used  (this project's)
-px: Who uses fmt::fmt? (Space marks, Enter)
+biga: Who uses fmt::fmt? (Space marks, Enter)
   [x] app    executable
 > [x] util   shared library
   [ ] tests  each one-file test
 ```
 
-Unmarking a target removes the dependency from it. `px unlink` asks only about the
+Unmarking a target removes the dependency from it. `biga unlink` asks only about the
 targets that use it. With arguments, neither asks:
 
 ```sh
-px link fmt                     # asks only for the targets
-px link fmt app util            # adds it to both
-px link Eigen3 app              # Eigen3::Eigen, the only one of Eigen3
-px link fmt util --private      # in PRIVATE_DEPS: only its .cpp files use it
-px unlink fmt app
-px link util app                # one of your own libraries
+biga link fmt                     # asks only for the targets
+biga link fmt app util            # adds it to both
+biga link Eigen3 app              # Eigen3::Eigen, the only one of Eigen3
+biga link fmt util --private      # in PRIVATE_DEPS: only its .cpp files use it
+biga unlink fmt app
+biga link util app                # one of your own libraries
 ```
 
 - They edit `DEPS` in the target's `CMakeLists.txt` and leave the rest as it is. In a
-  shared or static library, `px link` asks whether it goes in `DEPS` or `PRIVATE_DEPS`
+  shared or static library, `biga link` asks whether it goes in `DEPS` or `PRIVATE_DEPS`
   ([Linking](targets.md#linking)). With arguments, it is `DEPS` without `--private`.
-- `tests` is the `px_make_tests()` of `tests/`: its one-file tests share their `DEPS`.
-- They check that the project still configures. If it doesn't, the files stay as they were.
-- An installed library needs the install rules of what is in its `DEPS`, and many libraries
-  turn them off inside another project. `px link` adds the library's option for it
-  (`FMT_INSTALL=ON`) to its `OPTIONS` and says so. If it has to try several to find it, it
-  asks before.
+- `tests` is the `biga_make_tests()` of `tests/`: its one-file tests share their `DEPS`.
+- They check that the project still configures. If it doesn't, the files stay as they
+  were.
+- An installed library needs the install rules of what is in its `DEPS`, and many
+  libraries turn them off inside another project. `biga link` adds the library's option
+  for it (`FMT_INSTALL=ON`) to its `OPTIONS` and says so. If it has to try several to find
+  it, it asks before.
 - They don't edit a target made inside an `if()`, a loop or a function. They tell you
   which line to change.
 - When nobody uses the dependency any more, the menus offer to remove it from
-  `cmake/deps.cmake` too. With arguments, px only tells you.
+  `cmake/deps.cmake` too. With arguments, biga only tells you.
 - Without a terminal, as in CI, they don't ask: they fail and list the choices.
 
-## px remove
+## biga remove
 
 ```sh
-px remove fmt
+biga remove fmt
 ```
 
-The opposite of `px add`: it removes the dependency from `cmake/deps.cmake` and from every
-target that uses it, after asking. Without a name, it asks which one. Without a terminal,
-it doesn't ask.
+The opposite of `biga add`: it removes the dependency from `cmake/deps.cmake` and from
+every target that uses it, after asking. Without a name, it asks which one. Without a
+terminal, it doesn't ask.
 
-If something else names it, such as a `target_link_libraries()` of yours, px changes
+If something else names it, such as a `target_link_libraries()` of yours, biga changes
 nothing and lists those lines. The `#include` lines in your code are yours to remove.
 
-## px update
+## biga update
 
-`px update` looks for newer releases of the dependencies px fetches, and asks which ones to
-move to:
+`biga update` looks for newer releases of the dependencies biga fetches, and asks which
+ones to move to:
 
 ```
-$ px update
-px: 4 up to date
-px: Which ones to update? (Space marks, Enter)
+$ biga update
+biga: 4 up to date
+biga: Which ones to update? (Space marks, Enter)
 > [x] glm::glm  1.0.1  -> 1.0.3
   [ ] fmt::fmt  11.1.4 -> 12.2.1  may break
 ```
@@ -150,28 +151,28 @@ The marked ones keep their major version (and their minor, in 0.x). With names, 
 ask:
 
 ```sh
-px update fmt           # to the latest release, even if it may break
-px update fmt@11.2.0    # to that version, older ones too
-px update fmt glm
+biga update fmt           # to the latest release, even if it may break
+biga update fmt@11.2.0    # to that version, older ones too
+biga update fmt glm
 ```
 
-- It changes the `TAG` in `cmake/deps.cmake`, one dependency at a time, and configures. One
-  that fails goes back to its version, and the others stay.
+- It changes the `TAG` in `cmake/deps.cmake`, one dependency at a time, and configures.
+  One that fails goes back to its version, and the others stay.
 - It doesn't build your code, only the dependencies that are
   [built once per machine](#build-dependencies-once), if you turned that on. Run
-  `px build` and `px test` afterwards to see if your code needs changes.
+  `biga build` and `biga test` afterwards to see if your code needs changes.
 - If `TAG` is a branch, it moves to the branch's last commit in `cmake/deps.lock`.
 - It leaves alone a `TAG` that is a commit, comes from a variable or is inside an `if()`,
   and says so.
-- Without a terminal, as in CI, `px update` changes nothing: it lists the updates and
+- Without a terminal, as in CI, `biga update` changes nothing: it lists the updates and
   fails if there are any.
 
-## px tree
+## biga tree
 
-`px tree` shows which targets use which dependencies, and in what version:
+`biga tree` shows which targets use which dependencies, and in what version:
 
 ```
-$ px tree
+$ biga tree
 viewer
 ├─ images (shared)
 │  └─ libpng::png v1.6.59  PRIVATE_DEPS
@@ -184,18 +185,19 @@ viewer
 it:
 
 ```
-$ px tree --who fmt
+$ biga tree --who fmt
 fmt::fmt 12.2.1
 └─ spdlog::spdlog v1.17.0
    └─ viewer
 ```
 
-- `px tree images` shows only what that target uses. `--who` also takes your own libraries.
+- `biga tree images` shows only what that target uses. `--who` also takes your own
+  libraries.
 - `system` comes from your system, vcpkg or Conan. `prebuilt` is a
   [prebuilt library](#prebuilt-libraries).
 - `fetched by <dependency>, not in deps.lock` is a library that a dependency downloads by
-  itself. Its version isn't locked. To lock it, import it before that dependency.
-  If an installed library uses that dependency, add the import to the library's `DEPS` too:
+  itself. Its version isn't locked. To lock it, import it before that dependency. If an
+  installed library uses that dependency, add the import to the library's `DEPS` too:
   otherwise it isn't installed.
 - What was already drawn says `(above)`. Tests appear only with `--who`, or when you name
   one.
@@ -206,20 +208,20 @@ A project uses one version of each dependency: the one imported first. When anot
 dependency wants a different one, configure says so:
 
 ```
-px warning: maybe: spdlog::spdlog asks for fmt::fmt 12.0.0, but 11.1.4 is used, imported by app.
-To use that one: px update fmt::fmt@12.0.0. Who uses it: px tree --who fmt::fmt
+biga warning: maybe: spdlog::spdlog asks for fmt::fmt 12.0.0, but 11.1.4 is used, imported by app.
+To use that one: biga update fmt::fmt@12.0.0. Who uses it: biga tree --who fmt::fmt
 ```
 
-It is only a warning, for a newer version or another major one. `maybe` means that px read
-it in the dependency's CMake files and can't tell if that part runs.
+It is only a warning, for a newer version or another major one. `maybe` means that biga
+read it in the dependency's CMake files and can't tell if that part runs.
 
 **One copy.** If a dependency downloads a library that you import too, it gets yours
-instead of failing with `cannot create target`. This works for `FetchContent` and CPM. Your
-import must come first in `cmake/deps.cmake`: configure tells you if it doesn't.
+instead of failing with `cannot create target`. This works for `FetchContent` and CPM.
+Your import must come first in `cmake/deps.cmake`: configure tells you if it doesn't.
 
 With CPM, or if the dependency calls `FetchContent_Populate` and `add_subdirectory`, it
 gets your library's targets but not its source files. If it needs those too, turn this off
-with `-D PX_DEPS_ONE_COPY=OFF`, and keep only one of the two.
+with `-D BIGA_DEPS_ONE_COPY=OFF`, and keep only one of the two.
 
 Two rare cases still fail when several dependencies download the library and the first of
 them does it only if its targets are missing. Move that one after the others in
@@ -230,35 +232,35 @@ them does it only if its targets are missing. Move that one after the others in
 - A missing header or file that the library's build generates: a later one reads it from
   the library's build directory.
 
-## Keywords of px_import_dependency
+## Keywords of biga_import_dependency
 
 | Keyword | |
 |---|---|
 | `GITHUB`, `GITLAB`, `BITBUCKET`, `CODEBERG` | `<org>/<repo>`. |
 | `REPOSITORY` | Any git URL, instead of the above. |
 | `TAG` | A tag, a branch or a commit. |
-| `OPTIONS` | The library's CMake options, as `NAME=value`. px warns about one the library never reads. Dependencies use the compiler's default C++ standard, C++14 in Visual Studio: for one that needs a newer one, `CMAKE_CXX_STANDARD=23`. `px add` tries it by itself. |
+| `OPTIONS` | The library's CMake options, as `NAME=value`. biga warns about one the library never reads. Dependencies use the compiler's default C++ standard, C++14 in Visual Studio: for one that needs a newer one, `CMAKE_CXX_STANDARD=23`. `biga add` tries it by itself. |
 | `DEFINES` | Preprocessor definitions for the targets that use it, such as `ASIO_STANDALONE`. |
-| `INCLUDE_DIR` | Its include directory, relative to its root (`include`, or `.`). Usually px finds it. |
+| `INCLUDE_DIR` | Its include directory, relative to its root (`include`, or `.`). Usually biga finds it. |
 | `PATCH` | Changes to apply after fetching: [Changing a dependency](#changing-a-dependency). |
 | `SUBMODULES` | `OFF`, or the ones to fetch: [Submodules](#submodules). |
 | `BUILD_TYPE` | Another build type for this one: [Deps build as your project](#deps-build-as-your-project). |
 | `COMPILERS` | Minimum compiler versions, checked before fetching: `GNU=13 Clang=18`. |
 | `PACKAGE` | Its `find_package` name, if it isn't the part before `::`. |
-| `INSTALL_HEADERS` | px installs its headers, instead of running its install rules. With directories or files after it, only those and what they include: `INSTALL_HEADERS Eigen unsupported`. For header-only libraries. |
+| `INSTALL_HEADERS` | biga installs its headers, instead of running its install rules. With directories or files after it, only those and what they include: `INSTALL_HEADERS Eigen unsupported`. For header-only libraries. |
 | `CACHE` | `OFF`: built in your project, not [once per machine](#build-dependencies-once). |
 | `DUPLICATE_OK` | No warning if several shared libraries have a copy: [One copy per shared lib](targets.md#one-copy-per-shared-lib). |
 
 ### When you change the version
 
-px drops the option values the old version left in the build directory, so you get the
+biga drops the option values the old version left in the build directory, so you get the
 new version's defaults, the same as in a clean build directory. It does the same when
 you change `OPTIONS`. Options you set yourself, with `-D`, in a preset or in the cache,
 stay.
 
 ## Naming a dependency
 
-The name you give, `<ns>::<name>`, should match a CMake target of the library. px looks
+The name you give, `<ns>::<name>`, should match a CMake target of the library. biga looks
 for `<ns>::<name>`, `<name>`, `<ns>_<name>`, `<package>::<package>` and `<package>`, in
 that order. The configure log shows the one it found.
 
@@ -266,17 +268,17 @@ If there is none, configure warns and lists the library's targets. Use one of th
 the name:
 
 ```cmake
-px_import_dependency(SDL3::SDL3 GITHUB libsdl-org/SDL TAG release-3.2.0)
+biga_import_dependency(SDL3::SDL3 GITHUB libsdl-org/SDL TAG release-3.2.0)
 ```
 
 To use two targets of the same repository, import it twice. Put `OPTIONS` and
-`BUILD_TYPE` in the first import: it is the one that configures the library, and px
+`BUILD_TYPE` in the first import: it is the one that configures the library, and biga
 warns if a later one asks for something else.
 
-If px can't find the include directory, configure stops and asks for `INCLUDE_DIR`.
-This happens when a library has no CMake target, or its target declares no directory or
-several, as zlib (`INCLUDE_DIR .`) and enet (`INCLUDE_DIR include`). `px add` finds many of
-them and writes it; for the rest, `px add --include-dir <dir>`.
+If biga can't find the include directory, configure stops and asks for `INCLUDE_DIR`. This
+happens when a library has no CMake target, or its target declares no directory or
+several, as zlib (`INCLUDE_DIR .`) and enet (`INCLUDE_DIR include`). `biga add` finds many
+of them and writes it; for the rest, `biga add --include-dir <dir>`.
 
 ## Options
 
@@ -288,7 +290,7 @@ set(c_only OFF)
 if(NOT NASM)
   set(c_only ON)
 endif()
-px_import_dependency(svt::svt ... OPTIONS COMPILE_C_ONLY=${c_only})
+biga_import_dependency(svt::svt ... OPTIONS COMPILE_C_ONLY=${c_only})
 ```
 
 ### Shared or static
@@ -309,7 +311,7 @@ configure warns.
 ### What a dependency can't change
 
 A library's CMake can't change your targets. If it sets something global, such as
-`CMAKE_CXX_FLAGS` in the cache, px undoes it and warns with the library's name.
+`CMAKE_CXX_FLAGS` in the cache, biga undoes it and warns with the library's name.
 
 ### Tools a dependency needs
 
@@ -322,55 +324,55 @@ find_program(NASM nasm REQUIRED)
 
 ### Warnings from dependencies
 
-px hides the compiler warnings and configure messages of your dependencies, but not
-their errors. `px build --deps-warnings` shows them.
+biga hides the compiler warnings and configure messages of your dependencies, but not
+their errors. `biga build --deps-warnings` shows them.
 
 ## Where sources are
 
 Dependencies are fetched once into `.deps/`, and all your build directories use them. They
 are fetched again only when you change the URL, the `TAG` or a patch. Those
-[built once per machine](#build-dependencies-once) are in `~/.px/registry/src/` instead.
+[built once per machine](#build-dependencies-once) are in `~/.biga/registry/src/` instead.
 
-You can share a directory between projects with `PX_DEPS_DIR`. It holds one version of
+You can share a directory between projects with `BIGA_DEPS_DIR`. It holds one version of
 each library, so those projects must use the same `TAG` and patches. If they don't, each
 one fetches its own version again over the other's.
 
 To use a header outside the library's include directory, get its path:
 
 ```cmake
-px_dep_source_dir(foo::foo foo_dir)
-target_include_directories(${PX_TARGET} SYSTEM PRIVATE "${foo_dir}/code")
+biga_dep_source_dir(foo::foo foo_dir)
+target_include_directories(${BIGA_TARGET} SYSTEM PRIVATE "${foo_dir}/code")
 ```
 
 ## Build dependencies once
 
-px can build each dependency once per machine, for every project, git worktree and build
+biga can build each dependency once per machine, for every project, git worktree and build
 directory that needs the same one. It's off by default: each build directory builds its
 own. To turn it on:
 
 ```sh
-px build --deps-cache          # in this build directory, until --no-deps-cache
-export PX_DEPS_CACHE=ON        # in every new one
+biga build --deps-cache          # in this build directory, until --no-deps-cache
+export BIGA_DEPS_CACHE=ON        # in every new one
 ```
 
-For everyone who builds a project, put `set(PX_DEPS_CACHE ON)` before `px_post_project()`
-in its `CMakeLists.txt`.
+For everyone who builds a project, put `set(BIGA_DEPS_CACHE ON)` before
+`biga_post_project()` in its `CMakeLists.txt`.
 
 The first configure that needs a dependency builds it, which can take minutes, and the
 rest take no time. Two configures at once don't build it twice: the second waits.
 
-They are in `~/.px/registry`, or in `PX_DEPS_CACHE_DIR`: the sources in `src/` and the
+They are in `~/.biga/registry`, or in `BIGA_DEPS_CACHE_DIR`: the sources in `src/` and the
 built ones in `pkg/`. The headers are read-only, as all your projects use them.
 
 Without network, configure works if the sources are already there or in `.deps/`. A `TAG`
 that isn't in `cmake/deps.lock` is then the commit it was last time.
 
-Nothing deletes old ones by itself. `px clean --registry` lists those that no project has
-used in 90 days, or in `--days <n>`, for you to unmark the ones to keep, and deletes the
-rest. `-y` deletes them all without asking. A configure counts as a use, and
-so does a build that links something of yours. If a project still needs one, its next
-build makes it again; until then, its programs that use a shared library from there
-don't start. You can also delete the whole directory at any time.
+Nothing deletes old ones by itself. `biga clean --registry` lists those that no project
+has used in 90 days, or in `--days <n>`, for you to unmark the ones to keep, and deletes
+the rest. `-y` deletes them all without asking. A configure counts as a use, and so does a
+build that links something of yours. If a project still needs one, its next build makes it
+again; until then, its programs that use a shared library from there don't start. You can
+also delete the whole directory at any time.
 
 **What makes another build**: the version, patches, `OPTIONS`, build type, compiler and
 its flags, the toolchain file, and the dependencies it uses. Also what it reads of your
@@ -378,69 +380,69 @@ project (variables, cache entries, `include_directories()`), of the environment
 (`CXXFLAGS`, `CMAKE_PREFIX_PATH`, the programs it finds in `PATH`) and of files (a
 `Find*.cmake` or an `-include` of yours). Builds don't replace each other, so two projects
 can use two versions. If a system library that it found changes, that makes another too.
-An optional one that you install later doesn't, until you delete the dependency with
-`px clean --registry --days 0`. With a multi-config generator (Visual Studio, Xcode, Ninja
+An optional one that you install later doesn't, until you delete the dependency with `biga
+clean --registry --days 0`. With a multi-config generator (Visual Studio, Xcode, Ninja
 Multi-Config), one for each of `CMAKE_CONFIGURATION_TYPES`, at configure: leave there only
 those you use.
 
-**Which dependencies**: those that install a CMake package. px turns their install
+**Which dependencies**: those that install a CMake package. biga turns their install
 options on by itself. The rest build in your project: those that install no package, or
 not the library you import, those that download other libraries or use one that builds in
-your project, px projects, and those with `INSTALL_HEADERS`. So do those that use a target
-of your project, and all of them after a `link_libraries()` or with a dependency provider
-(`cmake-conan`). Configure and `px tree` say which and why:
+your project, biga projects, and those with `INSTALL_HEADERS`. So do those that use a
+target of your project, and all of them after a `link_libraries()` or with a dependency
+provider (`cmake-conan`). Configure and `biga tree` say which and why:
 
 ```
--- Cached -> spdlog::spdlog  (/home/me/.px/registry/pkg/spdlog-a159b70c1fdb697a)
+-- Cached -> spdlog::spdlog  (/home/me/.biga/registry/pkg/spdlog-a159b70c1fdb697a)
 -- From fetch -> foo::foo  (built here, not in the cache: it installs no CMake package)
 ```
 
-If one of your installed libraries needs an install option that only px turned on,
+If one of your installed libraries needs an install option that only biga turned on,
 configure warns with it (`OPTIONS FMT_INSTALL=ON`). Add it, or the project won't configure
-where the cache is off. `px link` adds it by itself.
+where the cache is off. `biga link` adds it by itself.
 
 What is different from a dependency that builds in your project:
 
 - **All that it installs is built**, not only what you link: a big library like abseil
   takes longer the first time.
-- **It needs no `INCLUDE_DIR`**, so configure doesn't ask for one. Without the cache it may.
+- **It needs no `INCLUDE_DIR`**, so configure doesn't ask for one. Without the cache it
+  may.
 - **You get only what it installs**: a header that its CMake doesn't install isn't there.
-- **`OPTIONS` build another one**: when `px link` adds an install option, the next
+- **`OPTIONS` build another one**: when `biga link` adds an install option, the next
   configure builds that dependency again.
 - **It knows only its place in the cache**: a library that compiles in its install
   directory, to find its data files, looks for them there. For one that you install or
   package, use `CACHE OFF`.
-- **Its own CMake can't be changed from yours**: `target_compile_options()` on its target fails,
-  and its directories (`foo_BINARY_DIR`) don't exist. Use `CACHE OFF` for that.
+- **Its own CMake can't be changed from yours**: `target_compile_options()` on its target
+  fails, and its directories (`foo_BINARY_DIR`) don't exist. Use `CACHE OFF` for that.
 
 One that doesn't build apart from your project builds in it, with a warning that has the
 error. To save the time of trying, or to edit a library, take it out:
 
 ```cmake
-px_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 12.0.0 CACHE OFF)
+biga_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 12.0.0 CACHE OFF)
 ```
 
 Its sources are then in `.deps/`, for you to change, and you save the changes as a
-[patch](#changing-a-dependency). When you remove `CACHE OFF`, configure warns about changes
-in `.deps/` that aren't in a patch, as they aren't used, until you delete them:
-`git checkout .` in that directory. The debugger steps into cached
-ones too, without `CACHE OFF`.
-A dependency that uses one with `CACHE OFF` builds in your project as well.
+[patch](#changing-a-dependency). When you remove `CACHE OFF`, configure warns about
+changes in `.deps/` that aren't in a patch, as they aren't used, until you delete them:
+`git checkout .` in that directory. The debugger steps into cached ones too, without
+`CACHE OFF`. A dependency that uses one with `CACHE OFF` builds in your project as well.
 
 ## Changing a dependency
 
-You can edit a library's sources in `.deps/<org>_<repo>-src` to debug it. If it's
-[built once per machine](#build-dependencies-once), first add `CACHE OFF` to its import. px doesn't
-overwrite your changes: if it needs to fetch the library again, configure stops and
-prints the commands to save them as a patch.
+You can edit a library's sources in `.deps/<org>_<repo>-src` to debug it. If it's [built
+once per machine](#build-dependencies-once), first add `CACHE OFF` to its import. biga
+doesn't overwrite your changes: if it needs to fetch the library again, configure stops
+and prints the commands to save them as a patch.
 
-Once the changes are in the dependency's `PATCH`, px stops protecting them there.
+Once the changes are in the dependency's `PATCH`, biga stops protecting them there.
 
 To keep the changes, use `PATCH` with one or more files, applied in order after
 fetching:
 
 ```cmake
-px_import_dependency(fmt::fmt
+biga_import_dependency(fmt::fmt
   GITHUB fmtlib/fmt
   TAG    11.1.4
   PATCH  ${CMAKE_CURRENT_LIST_DIR}/patches/fmt.patch
@@ -457,7 +459,7 @@ Write its `CMakeLists.txt` from a `.cmake` patch:
 
 ```cmake
 # cmake/patches/noise.cmake
-file(WRITE "${PX_DEP_SOURCE_DIR}/CMakeLists.txt" [=[
+file(WRITE "${BIGA_DEP_SOURCE_DIR}/CMakeLists.txt" [=[
 cmake_minimum_required(VERSION 3.28)
 project(noise CXX)
 add_library(noise STATIC src/noise.cpp src/noise_avx2.cpp)
@@ -466,13 +468,13 @@ target_include_directories(noise PUBLIC include)
 add_library(noise::noise ALIAS noise)
 ]=])
 # Headers included as "noise/noise.h":
-file(COPY "${PX_DEP_SOURCE_DIR}/src/noise.h" DESTINATION "${PX_DEP_SOURCE_DIR}/include/noise")
+file(COPY "${BIGA_DEP_SOURCE_DIR}/src/noise.h" DESTINATION "${BIGA_DEP_SOURCE_DIR}/include/noise")
 ```
 
 Then add `PATCH ${CMAKE_CURRENT_LIST_DIR}/patches/noise.cmake` to its
-`px_import_dependency`.
+`biga_import_dependency`.
 
-`PX_DEP_SOURCE_DIR` is where the library is while the script runs. It is a temporary
+`BIGA_DEP_SOURCE_DIR` is where the library is while the script runs. It is a temporary
 directory, so use relative paths in the files you write.
 
 ## Deps build as your project
@@ -481,10 +483,10 @@ Dependencies build with your build type: Debug in a Debug build, Release in a Re
 one. You can step into them with the debugger.
 
 To make a Debug build faster, build them in Release. For all of them, use
-`-D PX_DEPS_BUILD_TYPE=Release`. For a heavy one:
+`-D BIGA_DEPS_BUILD_TYPE=Release`. For a heavy one:
 
 ```cmake
-px_import_dependency(protobuf::libprotobuf ... BUILD_TYPE Release)
+biga_import_dependency(protobuf::libprotobuf ... BUILD_TYPE Release)
 ```
 
 This has a cost:
@@ -509,44 +511,46 @@ Dependencies always build without sanitizers:
 
 ## System packages
 
-Some libraries come from the system, an SDK installer, vcpkg or Conan. px finds them
-instead of fetching them. `px add --system` declares them:
+Some libraries come from the system, an SDK installer, vcpkg or Conan. biga finds them
+instead of fetching them. `biga add --system` declares them:
 
 ```sh
-px add --system ZLIB                         # asks which library, if it has several
-px add --system OpenSSL::SSL OpenSSL::Crypto
-px add --system Qt6::Widgets@6.5             # 6.5 or newer
+biga add --system ZLIB                         # asks which library, if it has several
+biga add --system OpenSSL::SSL OpenSSL::Crypto
+biga add --system Qt6::Widgets@6.5             # 6.5 or newer
 ```
 
-The name is the one of CMake's `find_package`, with its upper and lower case. px looks for
-it with your preset, so it also sees vcpkg's and Conan's. It must be installed already.
+The name is the one of CMake's `find_package`, with its upper and lower case. biga looks
+for it with your preset, so it also sees vcpkg's and Conan's. It must be installed
+already.
 
-Some packages name their library without `::`, and it works the same: `px add --system
-glfw3` writes `px_find_dependency(glfw PACKAGE glfw3)`, and the target lists `glfw`.
+Some packages name their library without `::`, and it works the same: `biga add --system
+glfw3` writes `biga_find_dependency(glfw PACKAGE glfw3)`, and the target lists `glfw`.
 
-When px isn't sure which library you want, it asks, with all the package's own libraries.
-Those that add nothing on your system, such as `OpenSSL::applink` outside Windows, come last.
-Those of the packages it uses are listed with `--all`, as are the internal ones of a package
-with components, such as Qt's. You can add any of them by its name:
+When biga isn't sure which library you want, it asks, with all the package's own
+libraries. Those that add nothing on your system, such as `OpenSSL::applink` outside
+Windows, come last. Those of the packages it uses are listed with `--all`, as are the
+internal ones of a package with components, such as Qt's. You can add any of them by its
+name:
 
 ```sh
-px add --system Qt6 --all
-px add --system Qt6::GuiPrivate              # in component Gui, which px writes
-px add --system VulkanHeaders --target Vulkan::Headers   # named unlike its package
+biga add --system Qt6 --all
+biga add --system Qt6::GuiPrivate              # in component Gui, which biga writes
+biga add --system VulkanHeaders --target Vulkan::Headers   # named unlike its package
 ```
 
 It writes a line like these, which you can also write by hand:
 
 ```cmake
 # cmake/deps.cmake
-px_find_dependency(Qt6::Widgets VERSION 6.5 COMPONENTS Widgets)
-px_find_dependency(Qt6::Network VERSION 6.5 COMPONENTS Network)
-px_find_dependency(OpenSSL::SSL)
-px_find_dependency(Threads::Threads)
+biga_find_dependency(Qt6::Widgets VERSION 6.5 COMPONENTS Widgets)
+biga_find_dependency(Qt6::Network VERSION 6.5 COMPONENTS Network)
+biga_find_dependency(OpenSSL::SSL)
+biga_find_dependency(Threads::Threads)
 ```
 
 ```cmake
-px_make_exe(app DEPS Qt6::Widgets Qt6::Network OpenSSL::SSL)
+biga_make_exe(app DEPS Qt6::Widgets Qt6::Network OpenSSL::SSL)
 ```
 
 | Argument | |
@@ -555,7 +559,7 @@ px_make_exe(app DEPS Qt6::Widgets Qt6::Network OpenSSL::SSL)
 | `PACKAGE` | Its `find_package` name, if it isn't the part before `::`, or the plain name. |
 | `VERSION` | Minimum version. |
 | `COMPONENTS` | `find_package` components. |
-| `COMPILERS` | Minimum compiler versions, as in `px_import_dependency`. |
+| `COMPILERS` | Minimum compiler versions, as in `biga_import_dependency`. |
 | `OPTIONAL` | If it isn't found, go on without the target. Check with `if(TARGET ...)`. |
 
 If the package isn't found, configure stops and shows the versions it saw. If the
@@ -565,7 +569,7 @@ component is missing.
 The package's variables and functions, such as `qt_add_resources`, are available as
 after `find_package`.
 
-px doesn't patch, lock or install these packages. Whoever uses your installed libraries
+biga doesn't patch, lock or install these packages. Whoever uses your installed libraries
 needs them too: see [Install and package](install.md#dependencies-in-the-package).
 
 For Qt, see also [Qt](targets.md#qt).
@@ -589,7 +593,8 @@ everyone uses it, or in your [personal presets](configuration.md#personal-preset
 }
 ```
 
-Then run `px build --preset ana-vcpkg`, and `px_find_dependency()` finds their packages.
+Then run `biga build --preset ana-vcpkg`, and `biga_find_dependency()` finds their
+packages.
 
 #### Conan 2
 
@@ -613,32 +618,33 @@ Then run `px build --preset ana-vcpkg`, and `px_find_dependency()` finds their p
    conan install . --output-folder=.build/conan --build=missing -s build_type=Release -c tools.cmake.cmaketoolchain:generator=Ninja -c tools.cmake.cmaketoolchain:user_presets=
    ```
 
-3. In the preset, set `"toolchainFile": "${sourceDir}/.build/conan/conan_toolchain.cmake"`.
-   One based on `debug` and another on `release` can use the same file. Don't call the
-   preset `conan`: its build directory would be Conan's, `.build/conan`.
-4. With that preset active (`px build --preset ana-conan`), add and link them:
+3. In the preset, set `"toolchainFile":
+   "${sourceDir}/.build/conan/conan_toolchain.cmake"`. One based on `debug` and another on
+   `release` can use the same file. Don't call the preset `conan`: its build directory
+   would be Conan's, `.build/conan`.
+4. With that preset active (`biga build --preset ana-conan`), add and link them:
 
    ```sh
-   px add --system fmt
-   px add --system OpenSSL::SSL
-   px link OpenSSL::SSL app
+   biga add --system fmt
+   biga add --system OpenSSL::SSL
+   biga link OpenSSL::SSL app
    ```
 
-- `conan install` prints each package's `find_package` name, which `px add --system` takes.
-  Of the targets it prints, `openssl::openssl` is all of OpenSSL, and only Conan has it.
-  Prefer `OpenSSL::SSL`, which works with any OpenSSL.
-- `conan install` uses Release unless you say otherwise. When a package isn't installed for
-  the build type you configure, px says so in a `px: maybe:` line. Without that install, the
-  build doesn't find its headers, or finds another copy's and fails to link.
-- `generator=Ninja` is what px's presets use. Without it, with Visual Studio's compiler,
+- `conan install` prints each package's `find_package` name, which `biga add --system`
+  takes. Of the targets it prints, `openssl::openssl` is all of OpenSSL, and only Conan
+  has it. Prefer `OpenSSL::SSL`, which works with any OpenSSL.
+- `conan install` uses Release unless you say otherwise. When a package isn't installed
+  for the build type you configure, biga says so in a `biga: maybe:` line. Without that
+  install, the build doesn't find its headers, or finds another copy's and fails to link.
+- `generator=Ninja` is what biga's presets use. Without it, with Visual Studio's compiler,
   Conan's toolchain file is for another generator and the configure fails.
 - `user_presets=` keeps Conan from adding its own presets to `CMakeUserPresets.json`. They
   point at `.build/conan`, so without that directory no preset would load.
-- `px clean` deletes `.build/conan` too: run `conan install` again after it.
+- `biga clean` deletes `.build/conan` too: run `conan install` again after it.
 - A project that uses your installed library needs, from its own `conan install`, the
   packages in its headers too. If the library is STATIC, it needs all of them.
 
-Get each library from one place: with `px_import_dependency`, or from the package
+Get each library from one place: with `biga_import_dependency`, or from the package
 manager.
 
 ## Prebuilt libraries
@@ -647,9 +653,9 @@ For libraries that come only as binaries, such as a proprietary SDK:
 
 ```cmake
 if(WIN32)
-  px_import_prebuilt(ndi::ndi DIR sdk/ndi LIB lib/ndi.lib DLL bin/ndi.dll)
+  biga_import_prebuilt(ndi::ndi DIR sdk/ndi LIB lib/ndi.lib DLL bin/ndi.dll)
 else()
-  px_import_prebuilt(ndi::ndi DIR sdk/ndi LIB lib/libndi.so)
+  biga_import_prebuilt(ndi::ndi DIR sdk/ndi LIB lib/libndi.so)
 endif()
 ```
 
@@ -663,38 +669,38 @@ endif()
 | `OPTIONAL` | If `DIR` is missing, go on without the target. Check with `if(TARGET ndi::ndi)`. |
 
 - On Windows, the build copies the DLL next to each executable that uses it.
-- `px install` and `px package` include the DLL, `.so` or `.dylib`, but not the headers.
-  So use these libraries in executables, or in `PRIVATE_DEPS` of a SHARED library, not in
-  the `DEPS` of an installed one.
-- The DLLs of packages from `px_find_dependency` are copied too, if the package says where
-  they are.
+- `biga install` and `biga package` include the DLL, `.so` or `.dylib`, but not the
+  headers. So use these libraries in executables, or in `PRIVATE_DEPS` of a SHARED
+  library, not in the `DEPS` of an installed one.
+- The DLLs of packages from `biga_find_dependency` are copied too, if the package says
+  where they are.
 - Include the headers as the SDK's documentation does: `#include <sl/Camera.hpp>`, not
   `"Camera.hpp"`.
 
 ## Files loaded at run time
 
 Fonts, data, or libraries that the program loads by itself aren't linked, so no build
-system knows about them. `px_runtime_files` copies them next to the executables, and
+system knows about them. `biga_runtime_files` copies them next to the executables, and
 installs them there:
 
 ```cmake
-px_runtime_files("${OPENSSL_ROOT_DIR}/bin/libssl-3-x64.dll" "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
-px_runtime_files(SampleProject)                                  # a directory: bin/SampleProject/
-px_runtime_files(third_party/fonts/ui.ttf DESTINATION fonts)     # bin/fonts/ui.ttf
+biga_runtime_files("${OPENSSL_ROOT_DIR}/bin/libssl-3-x64.dll" "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
+biga_runtime_files(SampleProject)                                  # a directory: bin/SampleProject/
+biga_runtime_files(third_party/fonts/ui.ttf DESTINATION fonts)     # bin/fonts/ui.ttf
 ```
 
 They are copied again when they change. Call it in a target's `CMakeLists.txt`, and
-`px run` for that target always has them. In `cmake/deps.cmake`, a full build copies
+`biga run` for that target always has them. In `cmake/deps.cmake`, a full build copies
 them.
 
 ### Files your build creates
 
-For a file that a build step writes, such as a compiled shader, ask px for the path and
+For a file that a build step writes, such as a compiled shader, ask biga for the path and
 write to it. Do both in the same `CMakeLists.txt`:
 
 ```cmake
-px_make_exe(app)
-px_runtime_files(GENERATED shaders/blit.spv OUTPUT_VARIABLE spv)
+biga_make_exe(app)
+biga_runtime_files(GENERATED shaders/blit.spv OUTPUT_VARIABLE spv)
 add_custom_command(OUTPUT "${spv}" COMMAND glslc "${CMAKE_CURRENT_SOURCE_DIR}/blit.frag" -o "${spv}"
   DEPENDS blit.frag)
 ```
@@ -702,17 +708,17 @@ add_custom_command(OUTPUT "${spv}" COMMAND glslc "${CMAKE_CURRENT_SOURCE_DIR}/bl
 The app finds it in `shaders/blit.spv` next to the executable, built and installed.
 
 For Qt's own files, use Qt's deploy script: see [Shipping Qt](targets.md#shipping-qt). It
-works together with `px_runtime_files`.
+works together with `biga_runtime_files`.
 
 ## Submodules
 
-px fetches all the git submodules of a dependency. To skip the ones its build doesn't
+biga fetches all the git submodules of a dependency. To skip the ones its build doesn't
 need, such as tests or docs:
 
 ```cmake
-px_import_dependency(bar::bar GITHUB org/bar TAG v1
+biga_import_dependency(bar::bar GITHUB org/bar TAG v1
   SUBMODULES third_party/zlib third_party/re2)         # only these
-px_import_dependency(foo::foo GITHUB org/foo TAG v2
+biga_import_dependency(foo::foo GITHUB org/foo TAG v2
   SUBMODULES OFF)                                      # none
 ```
 
@@ -724,18 +730,18 @@ submodule, if the dependency has an option to use an outside copy.
 Configure writes the exact commit of each dependency to `cmake/deps.lock`. Commit this
 file. Everyone then builds the same code, even if a tag moves or `TAG` is a branch.
 
-- **To update a branch**, use [`px update`](#px-update).
-- **To follow a moved tag**, delete its line and run `px clean --deps`. The next configure
-  fetches it again.
+- **To update a branch**, use [`biga update`](#biga-update).
+- **To follow a moved tag**, delete its line and run `biga clean --deps`. The next
+  configure fetches it again.
 - **If you change a URL or a `TAG`**, its line is updated for you.
 - **If configure says the lock is stale**, the tag was moved and the server doesn't give
   the old commit any more. Delete the line.
 
-`-D PX_DEPS_LOCK=<file>` uses another file, and `-D PX_DEPS_LOCK=` none.
+`-D BIGA_DEPS_LOCK=<file>` uses another file, and `-D BIGA_DEPS_LOCK=` none.
 
-With [px inside px](subprojects.md#px-inside-px), only the outermost project's lock is
-used, and it lists the dependencies of all of them. If the parent is a plain CMake
-project, px reads your lock but doesn't change it.
+With [biga inside biga](subprojects.md#biga-inside-biga), only the outermost project's
+lock is used, and it lists the dependencies of all of them. If the parent is a plain CMake
+project, biga reads your lock but doesn't change it.
 
 ## Mirrors
 
@@ -743,9 +749,9 @@ To fetch from another server, for example in an offline network, map the start o
 URL to a mirror:
 
 ```sh
-cmake --preset debug -D "PX_DEPS_MIRROR=https://github.com/=https://git.corp/github/;https://gitlab.com/=https://git.corp/gitlab/"
+cmake --preset debug -D "BIGA_DEPS_MIRROR=https://github.com/=https://git.corp/github/;https://gitlab.com/=https://git.corp/gitlab/"
 # or for every project on the machine:
-export PX_DEPS_MIRROR="https://github.com/=https://git.corp/github/"
+export BIGA_DEPS_MIRROR="https://github.com/=https://git.corp/github/"
 ```
 
 - The first one that matches is used. `GITHUB org/repo` is
@@ -753,5 +759,5 @@ export PX_DEPS_MIRROR="https://github.com/=https://git.corp/github/"
 - The mirror must have the same tags and commits.
 - The lock file keeps the original URLs, so it works with and without the mirror.
 - git's own `url.<mirror>.insteadOf` setting works too, for every git command.
-- px itself isn't fetched from there. Set
-  `-D PX_GIT_REPOSITORY=https://git.corp/github/byBretema/px.git`.
+- biga itself isn't fetched from there. Set
+  `-D BIGA_GIT_REPOSITORY=https://git.corp/github/byBretema/biga.git`.

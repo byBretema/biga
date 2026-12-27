@@ -1,31 +1,31 @@
-# px, the command line (cli/px_cli). Here, not in cli/, so the package can
-# ship template/, docs/, framework/, CHANGELOG.md and README.md (px init, px docs,
-# px upgrade, and px's CMake code for a project's first configure):
-#   uv tool install "git+https://github.com/byBretema/px@v<version>"
+# biga, the command line (cli/biga_cli). Here, not in cli/, so the package can
+# ship template/, docs/, framework/, CHANGELOG.md and README.md (biga init, biga docs,
+# biga upgrade, and biga's CMake code for a project's first configure):
+#   uv tool install "git+https://github.com/byBretema/biga@v<version>"
 [project]
-name = "px-cli"
-# = framework/version.cmake's PX_VERSION (`just publish_tag` sets both).
-version = "0.15.0"
-description = "px's command line: makes px projects and drives their CMake builds"
+name = "biga-cli"
+# = framework/version.cmake's BIGA_VERSION (`just publish_tag` sets both).
+version = "0.16.0"
+description = "biga's command line: makes biga projects and drives their CMake builds"
 requires-python = ">=3.10"
 dependencies = []
 
 [project.scripts]
-px = "px_cli:main"
+biga = "biga_cli:main"
 
 [build-system]
 requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["cli/px_cli"]
+packages = ["cli/biga_cli"]
 
 [tool.hatch.build.targets.wheel.force-include]
-"template" = "px_cli/template"
-"docs" = "px_cli/docs"
-"framework" = "px_cli/framework"
-"CHANGELOG.md" = "px_cli/CHANGELOG.md"
-"README.md" = "px_cli/README.md"
+"template" = "biga_cli/template"
+"docs" = "biga_cli/docs"
+"framework" = "biga_cli/framework"
+"CHANGELOG.md" = "biga_cli/CHANGELOG.md"
+"README.md" = "biga_cli/README.md"
 
 [tool.hatch.build.targets.sdist]
 only-include = ["cli", "template", "docs", "framework", "CHANGELOG.md", "README.md"]

@@ -1,4 +1,4 @@
-# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P dep_install.cmake
+# cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P dep_install.cmake
 # A dep's install rules name targets the project doesn't use (zlib: its static
 # lib beside the shared one): they are built, so the install finds them. One no
 # rule names isn't. So are files its custom targets make. Its exes named as
@@ -78,25 +78,25 @@ endfunction()
 ")
 file(WRITE "${dep}/tool2/CMakeLists.txt" "add_executable(both_same ../tool/tool.cpp)\nset_target_properties(both_same PROPERTIES OUTPUT_NAME both_tool)\n")
 file(WRITE "${dep}/tool/tool.cpp" "int main() { return 0; }\n")
-foreach(args "init;-q" "add;-A" "-c;user.name=px;-c;user.email=px@localhost;commit;-qm;1" "tag;1.0")
+foreach(args "init;-q" "add;-A" "-c;user.name=biga;-c;user.email=biga@localhost;commit;-qm;1" "tag;1.0")
   execute_process(COMMAND "${GIT}" ${args} WORKING_DIRECTORY "${dep}" COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)
 endforeach()
 
 set(src "${WORK}/project")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
-file(WRITE "${src}/cmake/deps.cmake" "px_import_dependency(both::both REPOSITORY \"file://${dep}\" TAG 1.0 OPTIONS BOTH_DOCS=OFF both_MADE=ON OPENSSL_USE_STATIC_LIBS=ON CMAKE_X=1)\n")
+file(WRITE "${src}/cmake/deps.cmake" "biga_import_dependency(both::both REPOSITORY \"file://${dep}\" TAG 1.0 OPTIONS BOTH_DOCS=OFF both_MADE=ON OPENSSL_USE_STATIC_LIBS=ON CMAKE_X=1)\n")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(app)\nadd_subdirectory(user)\nadd_subdirectory(old)\n")
 # A plain CMake dir's exe, named as one of the dep's.
-file(WRITE "${src}/projects/old/CMakeLists.txt" "px_add_legacy(legacy)\n")
+file(WRITE "${src}/projects/old/CMakeLists.txt" "biga_add_legacy(legacy)\n")
 file(WRITE "${src}/projects/old/legacy/CMakeLists.txt" "add_executable(old main.cpp)\nset_target_properties(old PROPERTIES OUTPUT_NAME both_tool)\n")
 file(WRITE "${src}/projects/old/legacy/main.cpp" "int main() { return 0; }\n")
-file(WRITE "${src}/projects/user/CMakeLists.txt" "px_make_lib(user SHARED DEPS both::both)\n")
+file(WRITE "${src}/projects/user/CMakeLists.txt" "biga_make_lib(user SHARED DEPS both::both)\n")
 file(WRITE "${src}/projects/user/user.hpp" "#pragma once\n#include <both.hpp>\n#include <myproj/user/export.hpp>\nMYPROJ_USER_API int user();\n")
 file(WRITE "${src}/projects/user/user.cpp" "#include \"user.hpp\"\nint user() { return both(); }\n")
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app DEPS both::both)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS both::both)\n")
 file(WRITE "${src}/projects/app/main.cpp" "#include <both.hpp>\nint main() { return both(); }\n")
-set(ENV{PX_DEPS_DIR} "${WORK}/deps")
-foreach(args "-S;${src};-B;${WORK}/build;-G;Ninja;-D;CMAKE_BUILD_TYPE=Debug;-D;PX_DIR=${PX_DIR};-D;PX_DEPS_DIR=${WORK}/deps;-D;PX_DEPS_LOCK=;-D;CMAKE_INSTALL_PREFIX=${WORK}/install"
+set(ENV{BIGA_DEPS_DIR} "${WORK}/deps")
+foreach(args "-S;${src};-B;${WORK}/build;-G;Ninja;-D;CMAKE_BUILD_TYPE=Debug;-D;BIGA_DIR=${BIGA_DIR};-D;BIGA_DEPS_DIR=${WORK}/deps;-D;BIGA_DEPS_LOCK=;-D;CMAKE_INSTALL_PREFIX=${WORK}/install"
     "--build;${WORK}/build" "--build;${WORK}/build;--target;both_same;both_app" "--install;${WORK}/build")
   execute_process(COMMAND "${CMAKE_COMMAND}" ${args} OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
   if(rc OR out MATCHES "does nothing")
@@ -136,9 +136,9 @@ foreach(args "-S;${WORK}/consumer;-B;${WORK}/consumer/b;-G;Ninja;-D;CMAKE_BUILD_
   endif()
 endforeach()
 # Said at configure: a bare name, and headers alone of a compiled library.
-file(WRITE "${src}/cmake/deps.cmake" "px_import_dependency(both::both REPOSITORY \"file://${dep}\" TAG 1.0 INSTALL_HEADERS OPTIONS BOTH_INSTALL=ON BOTH_DOCS=ON)\nadd_library(Bare::lib INTERFACE IMPORTED)\nset(Bare_DIR \"${WORK}/bare\")\npx_find_dependency(Bare::lib)\n")
+file(WRITE "${src}/cmake/deps.cmake" "biga_import_dependency(both::both REPOSITORY \"file://${dep}\" TAG 1.0 INSTALL_HEADERS OPTIONS BOTH_INSTALL=ON BOTH_DOCS=ON)\nadd_library(Bare::lib INTERFACE IMPORTED)\nset(Bare_DIR \"${WORK}/bare\")\nbiga_find_dependency(Bare::lib)\n")
 file(WRITE "${WORK}/bare/BareConfig.cmake" "")
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app DEPS both::both Bare)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS both::both Bare)\n")
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${WORK}/build" OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
 string(REGEX REPLACE "[ \n]+" " " out "${out}")
 foreach(text "OPTIONS BOTH_INSTALL does nothing.*Did you mean BOTH_BUILD_INSTALL[?]" "DEPS Bare is a library file.*Did you mean Bare::lib" "both::both: INSTALL_HEADERS installs only its headers")

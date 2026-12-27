@@ -1,8 +1,8 @@
 # cmake -D OUT=<dir> [-D "NAMES=<name>;..."] -P prepare.cmake
 # Lays each template project fixture (tests/fixtures/<name>/ with a projects/
 # dir) over a copy of the template, into OUT/<name>/: a project as a user
-# would have it, where px (the CLI) works with PX_DIR=<this checkout>/framework
-# in the environment (printed). NAMES empty or ALL: every one. nested_px_tsan_lock also
+# would have it, where biga (the CLI) works with BIGA_DIR=<this checkout>/framework
+# in the environment (printed). NAMES empty or ALL: every one. nested_biga_tsan_lock also
 # brings the libs_with_deps copy it nests, and its lock repo.
 # Run again, it refreshes the copies: changed files only, removed ones go.
 cmake_minimum_required(VERSION 3.28)
@@ -21,7 +21,7 @@ endforeach()
 if(NOT NAMES OR NAMES STREQUAL "ALL")
   set(NAMES ${all})
 endif()
-if("nested_px_tsan_lock" IN_LIST NAMES)
+if("nested_biga_tsan_lock" IN_LIST NAMES)
   list(APPEND NAMES libs_with_deps)
 endif()
 list(REMOVE_DUPLICATES NAMES)
@@ -47,10 +47,10 @@ foreach(name IN LISTS NAMES)
   list(JOIN instantiated "\n" content)
   file(WRITE "${manifest}" "${content}\n")
 
-  if(name STREQUAL "nested_px_tsan_lock")
+  if(name STREQUAL "nested_biga_tsan_lock")
     execute_process(COMMAND ${CMAKE_COMMAND} -D MODE=repo -D "DIR=${DEST}" -P "${CMAKE_CURRENT_LIST_DIR}/lock.cmake"
       COMMAND_ERROR_IS_FATAL ANY)
   endif()
   message(STATUS "${name}: ${DEST}")
 endforeach()
-message(STATUS "px (the CLI) in them: PX_DIR=${repo}/framework in the environment")
+message(STATUS "biga (the CLI) in them: BIGA_DIR=${repo}/framework in the environment")

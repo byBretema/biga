@@ -11,27 +11,27 @@
 # generator (it sets this up itself), no compiler loaded yet (top level,
 # first configure or a reconfigure), INCLUDE unset (not a Developer prompt),
 # and cl or clang-cl chosen (CMAKE_<LANG>_COMPILER, else CC/CXX), or nothing
-# chosen and no compiler CMake would take on PATH. -D PX_MSVC_ENV=OFF: never.
+# chosen and no compiler CMake would take on PATH. -D BIGA_MSVC_ENV=OFF: never.
 # Targets the host's architecture (x64, arm64, x86); others: a Developer
 # prompt for them, or a Visual Studio generator.
 
 include_guard(GLOBAL)
 
 # What's kept of vcvarsall's environment: path lists, then plain values.
-macro(__px_msvc_env_names)
+macro(__biga_msvc_env_names)
   set(lists INCLUDE LIB LIBPATH PATH)
   set(values VCINSTALLDIR VCToolsInstallDir VCToolsVersion VSINSTALLDIR VisualStudioVersion
     WindowsSdkDir WindowsSDKVersion WindowsSdkBinPath UniversalCRTSdkDir UCRTVersion VSCMD_ARG_TGT_ARCH)
 endmacro()
 
 
-function(__px_msvc_env)
+function(__biga_msvc_env)
   if(NOT CMAKE_HOST_WIN32 OR CMAKE_GENERATOR MATCHES "^Visual Studio"
       OR CMAKE_C_COMPILER_LOADED OR CMAKE_CXX_COMPILER_LOADED
-      OR (DEFINED PX_MSVC_ENV AND NOT PX_MSVC_ENV))
+      OR (DEFINED BIGA_MSVC_ENV AND NOT BIGA_MSVC_ENV))
     return()
   endif()
-  set(__px_msvc_env_used OFF CACHE INTERNAL "")
+  set(__biga_msvc_env_used OFF CACHE INTERNAL "")
 
   set(chosen "")
   foreach(lang C CXX)
@@ -66,22 +66,22 @@ function(__px_msvc_env)
     return()
   endif()
 
-  if(NOT __px_msvc_env_vcvarsall)
-    __px_msvc_capture()
-  elseif(NOT IS_DIRECTORY "${__px_msvc_env_check}")
-    px_log_fatal("Visual Studio's compiler environment this build dir took from ${__px_msvc_env_vcvarsall} "
-      "is gone (${__px_msvc_env_check}: VS updated or removed): configure it again with --fresh.")
+  if(NOT __biga_msvc_env_vcvarsall)
+    __biga_msvc_capture()
+  elseif(NOT IS_DIRECTORY "${__biga_msvc_env_check}")
+    biga_log_fatal("Visual Studio's compiler environment this build dir took from ${__biga_msvc_env_vcvarsall} "
+      "is gone (${__biga_msvc_env_check}: VS updated or removed): configure it again with --fresh.")
   endif()
 
-  set(__px_msvc_env_used ON CACHE INTERNAL "")
-  __px_msvc_env_names()
+  set(__biga_msvc_env_used ON CACHE INTERNAL "")
+  __biga_msvc_env_names()
 
   # The configure process: CMake's compiler search and checks.
   foreach(name IN LISTS lists values)
-    if(NOT DEFINED __px_msvc_env_${name})
+    if(NOT DEFINED __biga_msvc_env_${name})
       continue()
     endif()
-    set(value "${__px_msvc_env_${name}}")
+    set(value "${__biga_msvc_env_${name}}")
     if(name IN_LIST lists)
       list(TRANSFORM value REPLACE "/" "\\\\")
       if(NOT "$ENV{${name}}" STREQUAL "")
@@ -92,7 +92,7 @@ function(__px_msvc_env)
         set(llvm_x64 x64/bin)
         set(llvm_arm64 ARM64/bin)
         set(llvm_x86 bin)
-        cmake_path(APPEND_STRING __px_msvc_env_vcvarsall "/../../../Tools/Llvm/${llvm_${__px_msvc_env_arch}}" OUTPUT_VARIABLE llvm)
+        cmake_path(APPEND_STRING __biga_msvc_env_vcvarsall "/../../../Tools/Llvm/${llvm_${__biga_msvc_env_arch}}" OUTPUT_VARIABLE llvm)
         cmake_path(NORMAL_PATH llvm)
         if(IS_DIRECTORY "${llvm}")
           cmake_path(NATIVE_PATH llvm llvm)
@@ -106,10 +106,10 @@ function(__px_msvc_env)
   # The build: Ninja runs from the shell `cmake --build` is in.
   foreach(lang C CXX RC)
     set(CMAKE_${lang}_STANDARD_INCLUDE_DIRECTORIES ${CMAKE_${lang}_STANDARD_INCLUDE_DIRECTORIES}
-      ${__px_msvc_env_INCLUDE} PARENT_SCOPE)
+      ${__biga_msvc_env_INCLUDE} PARENT_SCOPE)
   endforeach()
   set(flags "")
-  foreach(dir IN LISTS __px_msvc_env_LIB __px_msvc_env_LIBPATH)
+  foreach(dir IN LISTS __biga_msvc_env_LIB __biga_msvc_env_LIBPATH)
     string(APPEND flags " \"/LIBPATH:${dir}\"")
   endforeach()
   foreach(kind EXE SHARED MODULE)
@@ -122,8 +122,8 @@ endfunction()
 # VS with the host's C++ tools; vcvarsall's environment minus the current one
 # goes into INTERNAL cache entries: lists as the entries it added, others as
 # they are.
-function(__px_msvc_capture)
-  __px_msvc_env_names()
+function(__biga_msvc_capture)
+  __biga_msvc_env_names()
   set(arch "$ENV{PROCESSOR_ARCHITEW6432}")
   if(NOT arch)
     set(arch "$ENV{PROCESSOR_ARCHITECTURE}")
@@ -154,7 +154,7 @@ function(__px_msvc_capture)
   endif()
   set(vcvarsall "${vs}/VC/Auxiliary/Build/vcvarsall.bat")
   if(NOT vs OR NOT EXISTS "${vcvarsall}")
-    px_log_fatal("No compiler environment: Ninja on Windows needs Visual Studio's (cl, its headers and "
+    biga_log_fatal("No compiler environment: Ninja on Windows needs Visual Studio's (cl, its headers and "
       "libraries), and no Visual Studio with C++ tools for ${arch} was found (vswhere). Install VS or its "
       "Build Tools with \"Desktop development with C++\"; or configure from a Developer prompt, or name "
       "another compiler (-D CMAKE_CXX_COMPILER=..., CXX).")
@@ -162,7 +162,7 @@ function(__px_msvc_capture)
 
   # A script of its own: cmd's quoting of a path with spaces and && in one
   # command line is fragile.
-  set(script "${CMAKE_BINARY_DIR}/CMakeFiles/px_vcvarsall.bat")
+  set(script "${CMAKE_BINARY_DIR}/CMakeFiles/biga_vcvarsall.bat")
   cmake_path(NATIVE_PATH vcvarsall native)
   file(WRITE "${script}" "@call \"${native}\" ${arch} >nul\r\n@if errorlevel 1 exit /b 1\r\n@set\r\n")
   cmake_path(NATIVE_PATH script native_script)
@@ -173,7 +173,7 @@ function(__px_msvc_capture)
   set(out "\n${out}")
   if(rc OR NOT out MATCHES "\nINCLUDE=[^\r\n]")
     string(STRIP "${err}" err)
-    px_log_fatal("${vcvarsall} ${arch} failed (exit ${rc}): ${err}")
+    biga_log_fatal("${vcvarsall} ${arch} failed (exit ${rc}): ${err}")
   endif()
 
   foreach(name IN LISTS lists values)
@@ -194,10 +194,10 @@ function(__px_msvc_capture)
     elseif("$ENV{${name}}" STREQUAL "${value}")
       continue()
     endif()
-    set(__px_msvc_env_${name} "${value}" CACHE INTERNAL "")
+    set(__biga_msvc_env_${name} "${value}" CACHE INTERNAL "")
   endforeach()
-  list(GET __px_msvc_env_INCLUDE 0 check)
-  set(__px_msvc_env_check "${check}" CACHE INTERNAL "")
-  set(__px_msvc_env_vcvarsall "${vcvarsall}" CACHE INTERNAL "")
-  set(__px_msvc_env_arch "${arch}" CACHE INTERNAL "")
+  list(GET __biga_msvc_env_INCLUDE 0 check)
+  set(__biga_msvc_env_check "${check}" CACHE INTERNAL "")
+  set(__biga_msvc_env_vcvarsall "${vcvarsall}" CACHE INTERNAL "")
+  set(__biga_msvc_env_arch "${arch}" CACHE INTERNAL "")
 endfunction()

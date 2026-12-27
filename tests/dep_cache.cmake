@@ -1,4 +1,4 @@
-# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P dep_cache.cmake
+# cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P dep_cache.cmake
 # After a dep's version, or its OPTIONS, change, a used build dir configures as
 # a clean one: the option defaults the old one left don't stay. What the user
 # or the project set does, also after a configure that failed.
@@ -7,7 +7,7 @@ file(REMOVE_RECURSE "${WORK}")
 find_program(GIT git REQUIRED)
 set(dep "${WORK}/dep")
 function(git)
-  execute_process(COMMAND "${GIT}" -c user.name=px -c user.email=px@localhost ${ARGN}
+  execute_process(COMMAND "${GIT}" -c user.name=biga -c user.email=biga@localhost ${ARGN}
     WORKING_DIRECTORY "${dep}" COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)
 endfunction()
 file(MAKE_DIRECTORY "${dep}")
@@ -42,9 +42,9 @@ file(READ "${src}/CMakeLists.txt" root)
 function(configure expected tag build)
   cmake_parse_arguments(ARG "" "BEFORE" "OPTIONS;ARGS" ${ARGN})
   file(WRITE "${src}/cmake/deps.cmake" "${ARG_BEFORE}
-px_import_dependency(dep::dep REPOSITORY \"file://${dep}\" TAG ${tag} OPTIONS ${ARG_OPTIONS})\n")
+biga_import_dependency(dep::dep REPOSITORY \"file://${dep}\" TAG ${tag} OPTIONS ${ARG_OPTIONS})\n")
   execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${WORK}/${build}" -G Ninja -D CMAKE_BUILD_TYPE=Debug
-      -D "PX_DIR=${PX_DIR}" -D "PX_DEPS_DIR=${WORK}/deps" -D PX_DEPS_LOCK= ${ARG_ARGS}
+      -D "BIGA_DIR=${BIGA_DIR}" -D "BIGA_DEPS_DIR=${WORK}/deps" -D BIGA_DEPS_LOCK= ${ARG_ARGS}
     OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
   if((expected EQUAL 0 AND rc) OR (NOT expected EQUAL 0 AND NOT rc))
     message(FATAL_ERROR "${tag} in ${build}: exit ${rc}, expected ${expected}:\n${out}")

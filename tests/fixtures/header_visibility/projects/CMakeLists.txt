@@ -1,10 +1,10 @@
 # A target includes only the headers of libs it links: unlinked doesn't link
-# a, so "myproj/a/a.hpp" isn't found (EXCLUDE_FROM_ALL: `px build unlinked`
+# a, so "myproj/a/a.hpp" isn't found (EXCLUDE_FROM_ALL: `biga build unlinked`
 # shows it). The driver deletes a/old.hpp: its stub must go.
 # hidden_user calls a symbol hidden doesn't export: its own link must fail.
-# linked includes a generated header (PX_GENERATED_DIR); legacy, a's headers
+# linked includes a generated header (BIGA_GENERATED_DIR); legacy, a's headers
 # through its LEGACY_INCLUDES. noheaders is a lib without headers.
-file(CONFIGURE OUTPUT "${PX_GENERATED_DIR}/myproj/version.hpp"
+file(CONFIGURE OUTPUT "${BIGA_GENERATED_DIR}/myproj/version.hpp"
   CONTENT "#define MYPROJ_VERSION_MAJOR @PROJECT_VERSION_MAJOR@\n" @ONLY)
 add_subdirectory(a)
 add_subdirectory(linked)
@@ -27,14 +27,14 @@ endif()
 # requests too: in Debug the project's switch is off, hiding them.
 get_target_property(lto myproj_a INTERPROCEDURAL_OPTIMIZATION_RELEASE)
 get_target_property(lto_on myproj_noheaders INTERPROCEDURAL_OPTIMIZATION_RELEASE)
-if(NOT lto STREQUAL "OFF" OR NOT lto_on STREQUAL "${__px_lto}")
-  message(FATAL_ERROR "STATIC LTO: a ${lto} (want OFF), noheaders ${lto_on} (want ${__px_lto})")
+if(NOT lto STREQUAL "OFF" OR NOT lto_on STREQUAL "${__biga_lto}")
+  message(FATAL_ERROR "STATIC LTO: a ${lto} (want OFF), noheaders ${lto_on} (want ${__biga_lto})")
 endif()
 foreach(target_want linked:OFF myproj_a:OFF myproj_noheaders:ON legacy:ON)
   string(REPLACE ":" ";" target_want ${target_want})
   list(GET target_want 0 target)
   list(GET target_want 1 want)
-  get_target_property(request ${target} __px_lto)
+  get_target_property(request ${target} __biga_lto)
   if(NOT request STREQUAL want)
     message(FATAL_ERROR "${target}: LTO request ${request}, want ${want}")
   endif()

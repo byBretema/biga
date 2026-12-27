@@ -1,7 +1,7 @@
-# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P submodules.cmake
+# cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P submodules.cmake
 # A dep with submodules (third/mid, which has its own leaf/, and docs/), local
 # repos made here: fetched by default, recursively; a checkout lacking them
-# (a px before SUBMODULES) gets them on the next configure; SUBMODULES <path>
+# (a biga before SUBMODULES) gets them on the next configure; SUBMODULES <path>
 # fetches only that one, OFF none; a PATCH may edit a submodule's file; local
 # edits in a submodule block the re-fetch with a recipe covering them.
 cmake_minimum_required(VERSION 3.28)
@@ -12,7 +12,7 @@ set(ENV{GIT_CONFIG_KEY_0} protocol.file.allow)
 set(ENV{GIT_CONFIG_VALUE_0} always)
 
 function(git dir)
-  execute_process(COMMAND git -c user.name=px -c user.email=px@localhost ${ARGN}
+  execute_process(COMMAND git -c user.name=biga -c user.email=biga@localhost ${ARGN}
     WORKING_DIRECTORY "${dir}" OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
 endfunction()
 
@@ -45,7 +45,7 @@ make_repo(dep
 set(src "${WORK}/project")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(app)\n")
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app DEPS dep::dep)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS dep::dep)\n")
 file(WRITE "${src}/projects/app/main.cpp" "#include \"mid.hpp\"\nint main() { return LEAF; }\n")
 file(WRITE "${src}/tests/CMakeLists.txt" "")
 set(deps "${WORK}/deps")
@@ -65,9 +65,9 @@ function(configure)
     file(WRITE "${src}/cmake/patches/dep.patch" "${ARG_PATCH}")
   endif()
   file(WRITE "${src}/cmake/deps.cmake"
-    "px_import_dependency(dep::dep REPOSITORY \"${WORK}/repos/dep\" TAG v1 INCLUDE_DIR third/mid ${ARG_ARGS} ${patch})\n")
+    "biga_import_dependency(dep::dep REPOSITORY \"${WORK}/repos/dep\" TAG v1 INCLUDE_DIR third/mid ${ARG_ARGS} ${patch})\n")
   execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${build}" -G Ninja
-      -D CMAKE_BUILD_TYPE=Debug -D "PX_DIR=${PX_DIR}" -D "PX_DEPS_DIR=${deps}" -D PX_DEPS_LOCK=
+      -D CMAKE_BUILD_TYPE=Debug -D "BIGA_DIR=${BIGA_DIR}" -D "BIGA_DEPS_DIR=${deps}" -D BIGA_DEPS_LOCK=
     OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
   if(NOT out MATCHES "${ARG_EXPECT}")
     message(FATAL_ERROR "configure (${ARG_ARGS}) didn't say '${ARG_EXPECT}':\n${out}")
@@ -99,7 +99,7 @@ endfunction()
 configure(EXPECT "From fetch -> dep::dep +\\(submodules: 3\\)" BUILD 7)
 configure(EXPECT "Fetched already -> dep::dep +\\(submodules: 3\\)")
 
-# A checkout from a px that fetched none: completed in place.
+# A checkout from a biga that fetched none: completed in place.
 git("${checkout}" submodule deinit -q --all -f)
 configure(EXPECT "Submodules fetched -> dep::dep +\\(submodules: 3\\)" BUILD 7)
 
@@ -121,11 +121,11 @@ configure(EXPECT "Fetched already -> dep::dep +\\(submodules: 3\\) +\\(patched\\
 
 # A local edit in a submodule blocks the re-fetch; the recipe stages it.
 file(APPEND "${checkout}/third/mid/mid.hpp" "#define EDITED 1\n")
-configure(EXPECT "local changes in.*would be lost by re-fetch.*submodule foreach --recursive git add -A.*--submodule=diff px-base")
+configure(EXPECT "local changes in.*would be lost by re-fetch.*submodule foreach --recursive git add -A.*--submodule=diff biga-base")
 # The recipe's patch (the earlier PATCH plus the edit) rebuilds the checkout.
 git("${checkout}" add -A)
 git("${checkout}" submodule foreach -q --recursive git add -A)
-execute_process(COMMAND git diff --binary --submodule=diff px-base
+execute_process(COMMAND git diff --binary --submodule=diff biga-base
   WORKING_DIRECTORY "${checkout}" OUTPUT_VARIABLE saved COMMAND_ERROR_IS_FATAL ANY)
 file(REMOVE_RECURSE "${checkout}")
 configure(EXPECT "From fetch -> dep::dep +\\(submodules: 3\\) +\\(patched\\)" BUILD 9 PATCH "${saved}")

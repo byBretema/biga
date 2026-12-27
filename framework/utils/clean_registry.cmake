@@ -1,9 +1,9 @@
-# cmake [-D PX_DEPS_CACHE_DIR=<dir>] [-D DAYS=<n>] [-D LIST=<file>] [-D ONLY=<names>] -P clean_registry.cmake
+# cmake [-D BIGA_DEPS_CACHE_DIR=<dir>] [-D DAYS=<n>] [-D LIST=<file>] [-D ONLY=<names>] -P clean_registry.cmake
 # Deletes from the deps cache (dep_store.cmake) the packages that no project has
 # used in <n> days (90), by the date of their `used` (dep_used.cmake), and the
 # sources that no package left there needs. A project that still needs one
-# builds it again. One that a configure is building is left. Only in a dir that px
-# made (.px-registry), and in it only what is named as px names them.
+# builds it again. One that a configure is building is left. Only in a dir that biga
+# made (.biga-registry), and in it only what is named as biga names them.
 # LIST: writes there what it would delete, a line each, and deletes nothing:
 #   <pkg or src>/<name>|<what it is>|<last use>|<bytes>
 # and for the sources that go with those packages, with|<bytes>. ONLY: deletes no other of those.
@@ -16,25 +16,25 @@ if("${DAYS}" STREQUAL "")
 elseif(NOT DAYS MATCHES "^[0-9]+$")
   message(FATAL_ERROR "DAYS: a number of days, got '${DAYS}'")
 endif()
-__px_store_dir(store)
+__biga_store_dir(store)
 if(store_problem)
-  message(FATAL_ERROR "px clean --registry: ${store_problem}")
+  message(FATAL_ERROR "biga clean --registry: ${store_problem}")
 endif()
 if(LIST)
   file(WRITE "${LIST}" "")
 endif()
 file(GLOB there LIST_DIRECTORIES ON "${store}/*")
 if(NOT there)
-  message(NOTICE "px: ${store}: nothing there")
+  message(NOTICE "biga: ${store}: nothing there")
   return()
 endif()
-if(NOT EXISTS "${store}/.px-registry")
-  message(FATAL_ERROR "${store} isn't where px builds dependencies (no .px-registry in it): nothing deleted. "
-    "Check PX_DEPS_CACHE_DIR; if it is, the next configure that uses it marks it")
+if(NOT EXISTS "${store}/.biga-registry")
+  message(FATAL_ERROR "${store} isn't where biga builds dependencies (no .biga-registry in it): nothing deleted. "
+    "Check BIGA_DEPS_CACHE_DIR; if it is, the next configure that uses it marks it")
 endif()
-execute_process(COMMAND "${CMAKE_COMMAND}" -E touch "${store}/.px-registry" RESULT_VARIABLE rc OUTPUT_QUIET ERROR_QUIET)
+execute_process(COMMAND "${CMAKE_COMMAND}" -E touch "${store}/.biga-registry" RESULT_VARIABLE rc OUTPUT_QUIET ERROR_QUIET)
 if(NOT rc EQUAL 0)
-  message(FATAL_ERROR "px clean --registry: can't write in ${store}: nothing deleted")
+  message(FATAL_ERROR "biga clean --registry: can't write in ${store}: nothing deleted")
 endif()
 string(REPEAT "[0-9a-f]" 8 hex)
 set(package_name "^[A-Za-z0-9_.+-]+-${hex}${hex}(\\.[0-9]+)?$")
@@ -68,8 +68,8 @@ function(size_of out dir)
   set(${out} ${bytes} PARENT_SCOPE)
 endfunction()
 
-# The dirs of <store>/<kind> named by px. Not a link to another place.
-function(px_dirs out kind pattern)
+# The dirs of <store>/<kind> named by biga. Not a link to another place.
+function(biga_dirs out kind pattern)
   set(found "")
   file(GLOB dirs LIST_DIRECTORIES ON RELATIVE "${store}/${kind}" "${store}/${kind}/*")
   foreach(name IN LISTS dirs)
@@ -101,11 +101,11 @@ function(unused name date_file)
     file(APPEND "${LIST}" "${name}|${what}|${date}|${bytes}\n")
   else()
     if(deleted EQUAL 0)
-      message(NOTICE "px: ${store}:")
+      message(NOTICE "biga: ${store}:")
     endif()
     math(EXPR mb "(${bytes} + 1048575) / 1048576")
     message(NOTICE "  ${name}  last used ${date}, ${mb} MB")
-    __px_store_delete(whole "${dir}")
+    __biga_store_delete(whole "${dir}")
     if(NOT whole)
       message(NOTICE "    not all of it could be deleted: is something using it? What needs it builds it again")
     endif()
@@ -162,7 +162,7 @@ set(deleted 0)
 set(needed "") # by a package that stays
 set(freed "")  # by one deleted, or listed
 set(with 0)    # their bytes, listed
-px_dirs(packages pkg "${package_name}")
+biga_dirs(packages pkg "${package_name}")
 foreach(name IN LISTS packages)
   set(package "${store}/pkg/${name}")
   set(source "")
@@ -189,7 +189,7 @@ foreach(name IN LISTS packages)
   endif()
 endforeach()
 
-px_dirs(sources src "${source_name}")
+biga_dirs(sources src "${source_name}")
 foreach(name IN LISTS sources)
   set(source "${store}/src/${name}")
   if(name IN_LIST needed OR (DEFINED ONLY AND NOT "src/${name}" IN_LIST ONLY AND NOT name IN_LIST freed))
@@ -213,7 +213,7 @@ endforeach()
 
 # The last commit of a TAG, whose sources are gone.
 if(NOT LIST AND deleted GREATER 0)
-  px_dirs(sources src "${source_name}")
+  biga_dirs(sources src "${source_name}")
   file(GLOB commits RELATIVE "${store}/commits" "${store}/commits/*")
   foreach(name IN LISTS commits)
     if(name MATCHES "^${hex}${hex}${hex}${hex}${hex}$")
@@ -234,8 +234,8 @@ if(LIST)
   return()
 endif()
 if(deleted EQUAL 0)
-  message(NOTICE "px: ${store}: nothing to delete")
+  message(NOTICE "biga: ${store}: nothing to delete")
 else()
   math(EXPR mb "(${total} + 1048575) / 1048576")
-  message(NOTICE "px: deleted, ${mb} MB")
+  message(NOTICE "biga: deleted, ${mb} MB")
 endif()

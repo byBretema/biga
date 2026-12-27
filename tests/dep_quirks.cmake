@@ -1,9 +1,9 @@
-# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P dep_quirks.cmake
+# cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P dep_quirks.cmake
 # What some deps do on their own (zlib, Eigen):
 # - change their sources when configured: no warning, another TAG is fetched;
 #   with an edit of the user's on top, it isn't.
 # - turn testing on: only the project's tests are in ctest, also in a build dir
-#   where an older px left theirs.
+#   where an older biga left theirs.
 # - public headers without an extension: installed, a script or README isn't.
 # - dirs beside the public ones its install rules don't name: not installed.
 cmake_minimum_required(VERSION 3.28)
@@ -11,7 +11,7 @@ file(REMOVE_RECURSE "${WORK}")
 find_program(GIT git REQUIRED)
 function(release dep tag)
   foreach(args "init;-q" "add;-A" "commit;-qm;${tag}" "tag;${tag}")
-    execute_process(COMMAND "${GIT}" -c user.name=px -c user.email=px@localhost ${args}
+    execute_process(COMMAND "${GIT}" -c user.name=biga -c user.email=biga@localhost ${args}
       WORKING_DIRECTORY "${WORK}/${dep}" COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)
   endforeach()
 endfunction()
@@ -56,18 +56,18 @@ set(src "${WORK}/project")
 set(build "${WORK}/build")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(util)\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util HEADER_ONLY DEPS bare::bare own::own)\n")
+file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util HEADER_ONLY DEPS bare::bare own::own)\n")
 file(WRITE "${src}/projects/util/util.hpp" "#pragma once\n#include <Bare/All>\n")
-file(WRITE "${src}/tests/CMakeLists.txt" "px_make_tests()\n")
+file(WRITE "${src}/tests/CMakeLists.txt" "biga_make_tests()\n")
 file(WRITE "${src}/tests/mine.cpp" "int main() { return 0; }\n")
 
 set(headers Bare/ one.h)
 # configure(<rc> <TAG of own> <regex in the log> [<regex not in it>])
 function(configure expected tag regex)
-  file(WRITE "${src}/cmake/deps.cmake" "px_import_dependency(own::own REPOSITORY \"file://${WORK}/own\" TAG ${tag})
-px_import_dependency(bare::bare REPOSITORY \"file://${WORK}/bare\" TAG 1.0 INCLUDE_DIR . INSTALL_HEADERS ${headers})\n")
+  file(WRITE "${src}/cmake/deps.cmake" "biga_import_dependency(own::own REPOSITORY \"file://${WORK}/own\" TAG ${tag})
+biga_import_dependency(bare::bare REPOSITORY \"file://${WORK}/bare\" TAG 1.0 INCLUDE_DIR . INSTALL_HEADERS ${headers})\n")
   execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${build}" -G Ninja -D CMAKE_BUILD_TYPE=Debug
-      -D "PX_DIR=${PX_DIR}" -D "PX_DEPS_DIR=${WORK}/deps" -D PX_DEPS_LOCK= -D "CMAKE_INSTALL_PREFIX=${WORK}/install"
+      -D "BIGA_DIR=${BIGA_DIR}" -D "BIGA_DEPS_DIR=${WORK}/deps" -D BIGA_DEPS_LOCK= -D "CMAKE_INSTALL_PREFIX=${WORK}/install"
     OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
   if(NOT rc EQUAL expected OR NOT out MATCHES "${regex}" OR (ARGN AND out MATCHES "${ARGN}"))
     message(FATAL_ERROR "own ${tag}: exit ${rc}, expected ${expected}, '${regex}' and not '${ARGN}':\n${out}")
@@ -104,7 +104,7 @@ set(headers Bore)
 configure(1 2.0 "INSTALL_HEADERS.*got 'Bore'")
 message(STATUS "deps' own ways: handled")
 
-# A nested px project's dep, walked with it and again with this one: its exe
+# A nested biga project's dep, walked with it and again with this one: its exe
 # isn't taken for another of the same name.
 file(WRITE "${WORK}/gen/CMakeLists.txt" "cmake_minimum_required(VERSION 3.28)
 project(gen LANGUAGES CXX)
@@ -118,17 +118,17 @@ file(COPY "${TEMPLATE}/" DESTINATION "${WORK}/nest")
 file(READ "${WORK}/nest/CMakeLists.txt" lists)
 string(REGEX REPLACE "\nproject\\([A-Za-z_]+" "\nproject(nest" lists "${lists}")
 file(WRITE "${WORK}/nest/CMakeLists.txt" "${lists}")
-file(WRITE "${WORK}/nest/cmake/deps.cmake" "px_import_dependency(gen::gen REPOSITORY \"file://${WORK}/gen\" TAG 1.0 INCLUDE_DIR .)\n")
+file(WRITE "${WORK}/nest/cmake/deps.cmake" "biga_import_dependency(gen::gen REPOSITORY \"file://${WORK}/gen\" TAG 1.0 INCLUDE_DIR .)\n")
 file(WRITE "${WORK}/nest/projects/CMakeLists.txt" "add_subdirectory(inner)\n")
-file(WRITE "${WORK}/nest/projects/inner/CMakeLists.txt" "px_make_lib(inner STATIC DEPS gen::gen)\n")
+file(WRITE "${WORK}/nest/projects/inner/CMakeLists.txt" "biga_make_lib(inner STATIC DEPS gen::gen)\n")
 file(WRITE "${WORK}/nest/projects/inner/inner.hpp" "#pragma once\nint inner();\n")
 file(WRITE "${WORK}/nest/projects/inner/inner.cpp" "#include \"inner.hpp\"\nint inner() { return 0; }\n")
 release(nest 1.0)
-file(WRITE "${WORK}/project/cmake/deps.cmake" "px_import_dependency(nest::inner REPOSITORY \"file://${WORK}/nest\" TAG 1.0 INCLUDE_DIR projects)\n")
-file(WRITE "${WORK}/project/projects/util/CMakeLists.txt" "px_make_exe(util DEPS nest::inner)\n")
+file(WRITE "${WORK}/project/cmake/deps.cmake" "biga_import_dependency(nest::inner REPOSITORY \"file://${WORK}/nest\" TAG 1.0 INCLUDE_DIR projects)\n")
+file(WRITE "${WORK}/project/projects/util/CMakeLists.txt" "biga_make_exe(util DEPS nest::inner)\n")
 file(WRITE "${WORK}/project/projects/util/main.cpp" "int main() { return 0; }\n")
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${WORK}/project" -B "${WORK}/nested" -G Ninja -D CMAKE_BUILD_TYPE=Debug
-  -D "PX_DIR=${PX_DIR}" -D "PX_DEPS_DIR=${WORK}/deps" OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
+  -D "BIGA_DIR=${BIGA_DIR}" -D "BIGA_DEPS_DIR=${WORK}/deps" OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
 if(rc)
   message(FATAL_ERROR "nested project:\n${out}")
 endif()

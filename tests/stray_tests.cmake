@@ -1,12 +1,12 @@
-# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P stray_tests.cmake
+# cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P stray_tests.cmake
 # add_test() under projects/: a legacy dir's reaches ctest unwarned, a
-# px_make_exe dir's reaches it too, warned (px tests go in tests/).
+# biga_make_exe dir's reaches it too, warned (biga tests go in tests/).
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 set(src "${WORK}/proj")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
-file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(app)\npx_add_legacy(old)\n")
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app)\nadd_test(NAME app_runs COMMAND app)\n")
+file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(app)\nbiga_add_legacy(old)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app)\nadd_test(NAME app_runs COMMAND app)\n")
 file(WRITE "${src}/projects/app/main.cpp" "int main() { return 0; }\n")
 file(WRITE "${src}/projects/old/CMakeLists.txt"
   "add_executable(oldtool main.cpp)\nadd_test(NAME oldtool_runs COMMAND oldtool)\n")
@@ -14,12 +14,12 @@ file(WRITE "${src}/projects/old/main.cpp" "int main() { return 0; }\n")
 file(WRITE "${src}/tests/CMakeLists.txt" "")
 set(build "${src}/.build/debug")
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${build}" -G Ninja
-    -D CMAKE_BUILD_TYPE=Debug -D "PX_DIR=${PX_DIR}" -D "PX_DEPS_DIR=${WORK}/deps" -D PX_DEPS_LOCK=
+    -D CMAKE_BUILD_TYPE=Debug -D "BIGA_DIR=${BIGA_DIR}" -D "BIGA_DEPS_DIR=${WORK}/deps" -D BIGA_DEPS_LOCK=
   OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
 if(rc)
   message(FATAL_ERROR "configure failed:\n${out}")
 endif()
-string(REGEX MATCH "px warning: add_test\\(\\) in projects/app \\(app_runs\\)[^\n]*" line "${out}")
+string(REGEX MATCH "biga warning: add_test\\(\\) in projects/app \\(app_runs\\)[^\n]*" line "${out}")
 if(NOT line)
   message(FATAL_ERROR "no warning for projects/app's add_test():\n${out}")
 endif()
