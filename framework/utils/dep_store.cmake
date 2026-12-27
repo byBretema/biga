@@ -695,7 +695,8 @@ function(__px_store_files out dir)
   list(LENGTH files count)
   set(bytes 0)
   foreach(file IN LISTS files)
-    if(EXISTS "${file}") # a link may lead nowhere
+    # A link may lead nowhere, or to a dir (a macOS framework's): no size.
+    if(EXISTS "${file}" AND NOT IS_DIRECTORY "${file}")
       file(SIZE "${file}" size)
       math(EXPR bytes "${bytes} + ${size}")
     endif()
@@ -787,7 +788,9 @@ endfunction()
 
 function(__px_file_state out file)
   set(state gone)
-  if(EXISTS "${file}")
+  if(IS_DIRECTORY "${file}") # a macOS framework: no size
+    set(state dir)
+  elseif(EXISTS "${file}")
     file(SIZE "${file}" size)
     file(TIMESTAMP "${file}" time "%s" UTC)
     set(state "${size} ${time}")

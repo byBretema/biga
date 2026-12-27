@@ -189,6 +189,21 @@ function(cases_broken)
   configure(one BUILDS base)
   run(one)
 
+  # Installs links to a dir and to nothing, as a macOS framework's.
+  if(CMAKE_HOST_UNIX)
+    repo(linked v1 "int linked() { return 0; }" "install(CODE [==[
+  file(MAKE_DIRECTORY \"\${CMAKE_INSTALL_PREFIX}/lib/it.framework/Versions/A\")
+  file(WRITE \"\${CMAKE_INSTALL_PREFIX}/lib/it.framework/Versions/A/it\" \"it\")
+  file(CREATE_LINK A \"\${CMAKE_INSTALL_PREFIX}/lib/it.framework/Versions/Current\" SYMBOLIC)
+  file(CREATE_LINK nowhere \"\${CMAKE_INSTALL_PREFIX}/lib/it.framework/none\" SYMBOLIC)
+]==])" INSTALL)
+    project(links)
+    uses(links "linked v1" "return linked();")
+    configure(links BUILDS linked)
+    configure(links)
+    run(links)
+  endif()
+
   # On another disk than the project: no rename goes there.
   if(IS_DIRECTORY "/dev/shm")
     string(RANDOM LENGTH 8 id)
