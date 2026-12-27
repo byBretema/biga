@@ -256,6 +256,14 @@ class Project:
                 return source[name]
         return ""
 
+    def configured(self, name):
+        """name in the build dir's cache, "" if it isn't there: what counts once
+        configured, given with -D or by an environment that has changed since."""
+        cache = Path(self.active[1] or self.root / ".build" / self.preset) / "CMakeCache.txt"
+        text = cache.read_text(encoding="utf-8", errors="replace") if cache.is_file() else ""
+        found = re.search(rf"^{name}:\w+=(.+)$", text, re.M)
+        return found[1].strip() if found else ""
+
     def deps_dir(self):
         return Path(self.root, self.setting("PX_DEPS_DIR") or ".deps")
 
@@ -722,10 +730,7 @@ def clean_registry(args):
     here = Path.cwd().resolve()
     if any((d / "cmake/px/px.cmake").is_file() for d in (here, *here.parents)):
         p = Project(args)
-        # That of its build dir: given with -D, it's nowhere else.
-        cache = Path(p.active[1] or p.root / ".build" / p.preset) / "CMakeCache.txt"
-        given = re.search(r"^PX_DEPS_CACHE_DIR:\w+=(.+)$", read_text(cache), re.M) if cache.is_file() else None
-        store = given[1].strip() if given else p.setting("PX_DEPS_CACHE_DIR")
+        store = p.configured("PX_DEPS_CACHE_DIR") or p.setting("PX_DEPS_CACHE_DIR")
     clean = ["cmake", "-D", f"PX_DEPS_CACHE_DIR={store}", "-D", f"DAYS={args.days}"]
     script = ["-P", FRAMEWORK / "utils/clean_registry.cmake"]
     if not args.yes:
@@ -2115,7 +2120,7 @@ def cmd_add(p, args, rest):
               f"edit it, then `px config`; or `px remove {name}`")
 
     seed(p.root, p.loader, p.setting)
-    fetched_before = {*p.deps_dir().glob("*")}
+    fetched_before = {*(p.root / ".deps").glob("*")}
     probe = p.root / ".build/px_add.txt"
     probe.parent.mkdir(exist_ok=True)
     probe.unlink(missing_ok=True)
@@ -2184,12 +2189,14 @@ def cmd_add(p, args, rest):
         if not done:
             restore()
     # Fetched there to look at it; its build has its own sources (PX_DEPS_CACHE).
-    if f"Cached -> {name} " in " ".join(run.stdout.split()):
-        for path in {*(p.deps_dir().glob("*"))} - fetched_before:
+    # Not in a dir shared with other projects: what's new there may be theirs.
+    own = p.root / ".deps"
+    if Path(p.configured("PX_DEPS_DIR") or "/") == own and f"Cached -> {name} " in " ".join(run.stdout.split()):
+        for path in {*own.glob("*")} - fetched_before:
             if re.search(r"-(src|build|subbuild)$", path.name) and path.is_dir():
                 remove_tree(path)
             elif path.suffix in (".stamp", ".own"):
-                path.unlink()
+                path.unlink(missing_ok=True)
     others = [t for t in found if t != name]
     if others and not args.target and name.lower().replace("-", "_") == f"{repo}::{repo}".lower().replace("-", "_"):
         print(f"px: the repo has others too, --target takes one: {', '.join(others)}")
