@@ -6,6 +6,7 @@ project(px_tests CXX)
 enable_testing()
 
 set(PX_TEST_PRESET debug CACHE STRING "Template preset template_example_project builds with")
+set(PX_TEST_MULTI_GENERATOR "Ninja Multi-Config" CACHE STRING "Multi-config generator of the multi_config and dep_store tests (generators.yml: Visual Studio's, Xcode)")
 set(PX_TEST_CHECKS -DPX_WARNINGS_AS_ERRORS=ON CACHE STRING "Configure args template_example_project also gets (checks)")
 
 cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH repo)
@@ -211,7 +212,7 @@ endfunction()
 # - release_lto_asan: Release (LTO, PCH) with ASan + UBSan, used from a plain
 #   Release build, which has neither: installed archives must hold no LTO
 #   objects, and libs must bring the sanitizer runtime;
-# - multi_config: Ninja Multi-Config, every config built, tested and
+# - multi_config: Ninja Multi-Config (PX_TEST_MULTI_GENERATOR), every config built, tested and
 #   installed, each into its own prefix (no debug postfix: configs share file
 #   names), the Release one consumed;
 # - debug_release_deps (Windows): Debug with Release deps, which must keep
@@ -236,8 +237,10 @@ foreach(variant IN LISTS variants)
   elseif(variant STREQUAL "multi_config")
     set(configs Debug Release)
     # The plain build (default target) builds every config.
-    set(args -G "Ninja Multi-Config" "-DCMAKE_CONFIGURATION_TYPES=Debug$<SEMICOLON>Release"
-      -D CMAKE_CROSS_CONFIGS=all -D CMAKE_DEFAULT_CONFIGS=all)
+    set(args -G "${PX_TEST_MULTI_GENERATOR}" "-DCMAKE_CONFIGURATION_TYPES=Debug$<SEMICOLON>Release")
+    if(PX_TEST_MULTI_GENERATOR MATCHES "Ninja")
+      list(APPEND args -D CMAKE_CROSS_CONFIGS=all -D CMAKE_DEFAULT_CONFIGS=all)
+    endif()
     set(consumer_args -D CMAKE_BUILD_TYPE=Release)
   elseif(variant STREQUAL "debug_release_deps")
     set(args -D PX_DEPS_BUILD_TYPE=Release)
@@ -245,6 +248,11 @@ foreach(variant IN LISTS variants)
   endif()
   set(prefix "${libs}/.install/${variant}")
   add_fixture(${lib} SOURCE "${libs}" BIN "${bin}" AFTER prepared ARGS -D "CMAKE_INSTALL_PREFIX=${prefix}" ${args})
+  if(configs AND NOT PX_TEST_MULTI_GENERATOR MATCHES "Ninja") # which builds one at a time
+    add_test(NAME ${lib}_build_Release COMMAND ${CMAKE_COMMAND} --build "${bin}" --config Release)
+    set_tests_properties(${lib}_build_Release PROPERTIES DEPENDS ${lib}_build
+      FIXTURES_SETUP ${lib} FIXTURES_REQUIRED ${lib}_configured)
+  endif()
   set_tests_properties(${lib}_configure PROPERTIES FAIL_REGULAR_EXPRESSION "CMAKE_DEBUG_POSTFIX;plain[ \n]+variable;a dep's configure warning")
   # Each public header on its own, but not hdr's detail/length.inl (not
   # self-contained), which consume_* use from the install.
@@ -531,7 +539,7 @@ set_tests_properties(dep_cache_versions PROPERTIES PASS_REGULAR_EXPRESSION "gone
 
 add_test(NAME dep_store
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
-    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_store" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_store.cmake")
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_store" -D "MULTI=${PX_TEST_MULTI_GENERATOR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_store.cmake")
 set_tests_properties(dep_store PROPERTIES PASS_REGULAR_EXPRESSION "deps cache: all cases passed")
 add_test(NAME dep_quirks
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"

@@ -37,6 +37,16 @@ __px_build_dep(${PX_DEP_NAME} ${PX_DEP_ID} "${PX_DEP_SRC}" "${PX_DEP_BUILD_TYPE}
 __px_build_installed("${PX_DEP_SRC}")
 __px_split_dep_exes()
 
+# All that its own build makes, when what px sees isn't enough to install it.
+add_custom_target(px_dep_all)
+__px_dep_all_targets(all "${PX_DEP_SRC}")
+foreach(target IN LISTS all)
+  get_target_property(excluded ${target} EXCLUDE_FROM_ALL)
+  if(NOT excluded)
+    add_dependencies(px_dep_all ${target})
+  endif()
+endforeach()
+
 # For dep_store.cmake:
 #   target|<name>|<installed name, without its namespace>
 #   install|<near or far>|<NAME>=<value>, options that may turn install rules on

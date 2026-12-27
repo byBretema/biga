@@ -156,6 +156,7 @@ project with Release dependencies.
 | `macos.yml` | The suite on macOS | `main` and release tags |
 | `release.yml` | `just publish_tag`, then CI on the new tag | By hand |
 | `real-libs.yml` | [Real libraries](#real-libraries) on Linux, Windows and macOS | By hand |
+| `generators.yml` | The multi-config tests with Visual Studio's and Xcode's generators | By hand |
 | `windows-user.yml` | A Windows user folder with accents | By hand |
 
 - Changes only to `.md` files or `.claude/` don't start CI.

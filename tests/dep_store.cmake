@@ -1,4 +1,4 @@
-# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P dep_store.cmake
+# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> [-D MULTI=<generator>] -P dep_store.cmake
 # PX_DEPS_CACHE, with made-up repos over file://: each dep built once, used by
 # another project and by two that configure at once; one that uses another; what
 # makes a new build (OPTIONS, -D, a patch, a new version of a dep it uses, a changed
@@ -246,24 +246,34 @@ endif()
 file(WRITE \${CMAKE_CURRENT_BINARY_DIR}/conf_type.h \"#define CONF_TYPE \${CMAKE_BUILD_TYPE}\\n\")
 target_include_directories(conf PUBLIC \$<BUILD_INTERFACE:\${CMAKE_CURRENT_BINARY_DIR}>)
 install(FILES \${CMAKE_CURRENT_BINARY_DIR}/conf_type.h DESTINATION include)" INSTALL)
+# late installs a file that only a build of all of it makes.
+repo(late v1 "int late() { return 0; }" "add_custom_target(late_file ALL COMMAND \${CMAKE_COMMAND} -E touch \${CMAKE_CURRENT_BINARY_DIR}/late.txt)
+install(FILES \${CMAKE_CURRENT_BINARY_DIR}/late.txt DESTINATION share)" INSTALL)
 project(multi)
-uses(multi "base v1;user v1;conf v1" "enum { Debug, Release };
+uses(multi "base v1;user v1;conf v1;late v1" "enum { Debug, Release };
 #include <conf_type.h>
 #if defined(NDEBUG) == defined(CONF_DEBUG)
 #error the interface of another config
 #endif
-  return user() - 10 + conf() - CONF_TYPE;")
-configure(multi BUILDS base user conf)
+  return user() - 10 + conf() - CONF_TYPE + late();")
+configure(multi BUILDS base user conf late)
 file(REMOVE_RECURSE "${WORK}/multi/.build")
 command_of(command multi)
 list(REMOVE_ITEM command Ninja -DCMAKE_BUILD_TYPE=Debug)
-list(TRANSFORM command REPLACE "^-G$" "-GNinja Multi-Config")
-foreach(built "base;user;conf" "")
+if(NOT MULTI)
+  set(MULTI "Ninja Multi-Config")
+endif()
+list(TRANSFORM command REPLACE "^-G$" "-G${MULTI}")
+set(expected "base;user;conf;late") # Release only
+if(NOT MULTI MATCHES "Ninja") # its own of each
+  set(expected "base;base;user;user;conf;conf;late;late")
+endif()
+foreach(built "${expected}" "")
   execute_process(COMMAND ${command} "-DCMAKE_CONFIGURATION_TYPES=Debug;Release" OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
   string(REGEX MATCHALL "px: building [a-z]+" got "${out}")
   list(TRANSFORM got REPLACE "px: building " "")
   if(rc OR NOT "${got}" STREQUAL "${built}")
-    message(FATAL_ERROR "multi-config: ${rc}, built '${got}', expected '${built}' (Release only)\n${out}")
+    message(FATAL_ERROR "multi-config: ${rc}, built '${got}', expected '${built}'\n${out}")
   endif()
 endforeach()
 foreach(config Debug Release)
