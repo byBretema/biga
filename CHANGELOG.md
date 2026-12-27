@@ -34,6 +34,7 @@ Fixed:
   `'_LIBCPP_HARDENING_MODE' macro redefined`.
 - After saving edits of a dependency as its `PATCH`, configure still stopped to protect them.
 - `px tree | head` ended with a Python error.
+
 ## 0.14.2
 
 Fixed:

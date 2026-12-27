@@ -5,6 +5,10 @@
 
 # The script with those of its subdirs in place of their include().
 function(__px_dep_install_code out script)
+  if(NOT EXISTS "${script}")
+    message(FATAL_ERROR "px: ${script} isn't there: a dependency was deleted since the last build (px clean --registry "
+      "deletes what is built once per machine). Build again, then install")
+  endif()
   file(READ "${script}" text)
   set(rest "${text}")
   set(code "")

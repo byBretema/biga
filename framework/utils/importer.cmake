@@ -81,6 +81,9 @@ endif()
 
 
 function(px_import_dependency qualified)
+  if(PX_DEPS_CACHE)
+    __px_store_outer()
+  endif()
   cmake_parse_arguments(ARG "DUPLICATE_OK"
     "REPOSITORY;GITHUB;GITLAB;BITBUCKET;CODEBERG;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE;CACHE"
     "OPTIONS;DEFINES;COMPILERS;PATCH;SUBMODULES;INSTALL_HEADERS" ${ARGN})
@@ -2269,29 +2272,34 @@ function(__px_fetch_source out qualified url ref tag patch submodules fetch_id d
     OUTPUT_VARIABLE commit
     OUTPUT_STRIP_TRAILING_WHITESPACE)
 
+  __px_apply_patches("${tmp}" "${patch}" ${fetch_id})
+
+  file(REMOVE_RECURSE "${dir}")
+  file(RENAME "${tmp}" "${dir}")
+  set(${out} ${commit} PARENT_SCOPE)
+endfunction()
+
+
+# Committed, so the patched checkout counts as clean; a patch may edit submodule
+# files: committed there first (the superproject records it).
+function(__px_apply_patches dir patch fetch_id)
   set(names "")
   foreach(patch_file IN LISTS patch)
     if(patch_file MATCHES "\\.(patch|diff)$")
-      __px_git("${tmp}" apply --whitespace=nowarn "${patch_file}")
+      __px_git("${dir}" apply --whitespace=nowarn "${patch_file}")
     else()
-      __px_patch_script("${patch_file}" "${tmp}" ${fetch_id})
+      __px_patch_script("${patch_file}" "${dir}" ${fetch_id})
     endif()
     cmake_path(GET patch_file FILENAME name)
     list(APPEND names ${name})
   endforeach()
   if(patch)
-    # Committed, so the patched checkout counts as clean; a patch may edit
-    # submodule files: committed there first (the superproject records it).
     list(JOIN names ", " names)
-    __px_commit_submodules("${tmp}" "${tmp}" "px: ${names}")
-    __px_git("${tmp}" add -A)
-    __px_git("${tmp}" -c user.name=px -c user.email=px@localhost
+    __px_commit_submodules("${dir}" "${dir}" "px: ${names}")
+    __px_git("${dir}" add -A)
+    __px_git("${dir}" -c user.name=px -c user.email=px@localhost
       commit -q --allow-empty -m "px: ${names}")
   endif()
-
-  file(REMOVE_RECURSE "${dir}")
-  file(RENAME "${tmp}" "${dir}")
-  set(${out} ${commit} PARENT_SCOPE)
 endfunction()
 
 

@@ -2290,6 +2290,10 @@ def cmd_add(p, args, rest):
     if others and not args.target and name.lower().replace("-", "_") == f"{repo}::{repo}".lower().replace("-", "_"):
         print(f"px: the repo has others too, --target takes one: {', '.join(others)}")
     headers = "" if found else f" (headers only, from {include_dir or 'the repo'})"
+    broken = re.search(r"^[^\n]*doesn't\s+build\s+apart\s+from\s+the\s+project.*", run.stdout, re.S | re.M)
+    if broken:
+        print("\n".join(broken[0].splitlines()[:30]), flush=True)
+        print(f"px: {name} doesn't build (above); it may need CMake options, its OPTIONS")
     print(f"Added {name} {tag} to cmake/deps.cmake{headers}" + (f", with OPTIONS {options}" if options else ""))
     offer_links(p, [name])
 

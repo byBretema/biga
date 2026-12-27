@@ -5,10 +5,8 @@
 
 cmake_minimum_required(VERSION 3.28)
 
+include("${PX_DEP_VARIABLES}") # the project's, project() may read some
 project(px_dep LANGUAGES ${PX_DEP_LANGUAGES})
-foreach(var IN LISTS PX_DEP_VARIABLES)
-  set(${var} "$CACHE{${var}}")
-endforeach()
 
 set(__px_base_dir "${CMAKE_CURRENT_LIST_DIR}")
 cmake_path(GET __px_base_dir PARENT_PATH __px_base_dir)
@@ -20,10 +18,15 @@ include("${__px_base_dir}/utils/scaffolding.cmake")
 include("${__px_base_dir}/configs/global.cmake")
 include("${__px_base_dir}/utils/importer.cmake")
 
+# The project's plain variables that the dep reads, over what is set above.
+include("${PX_DEP_VARIABLES}")
+
 get_cmake_property(cache_px CACHE_VARIABLES)
 set_property(DIRECTORY PROPERTY COMPILE_OPTIONS "${PX_DEP_COMPILE_OPTIONS}")
 set_property(DIRECTORY PROPERTY COMPILE_DEFINITIONS "${PX_DEP_COMPILE_DEFINITIONS}")
 set_property(DIRECTORY PROPERTY LINK_OPTIONS "${PX_DEP_LINK_OPTIONS}")
+set_property(DIRECTORY PROPERTY INCLUDE_DIRECTORIES "${PX_DEP_INCLUDE_DIRECTORIES}")
+set_property(DIRECTORY PROPERTY LINK_DIRECTORIES "${PX_DEP_LINK_DIRECTORIES}")
 
 # The imports it uses, before it: a dep may ask if(TARGET fmt::fmt), as when
 # all of them are in one project.
@@ -63,7 +66,9 @@ foreach(target IN LISTS all)
 endforeach()
 
 # For dep_store.cmake:
-#   target|<name>|<installed name, without its namespace>
+#   target|<name>|<installed name, without its namespace>, libraries and programs
+#   include|<name>|<an include dir of it in the sources, relative>
+#   program|<one it found>
 #   install|<near or far>|<NAME>=<value>, options that may turn install rules on
 #   system|<file it found in the system>
 #   dir|<dir it found in the system>
@@ -89,6 +94,28 @@ foreach(name IN LISTS libs aliases)
   get_target_property(export_name ${real} EXPORT_NAME)
   if(NOT export_name)
     set(export_name ${real})
+  endif()
+  string(APPEND out "target|${name}|${export_name}\n")
+  get_target_property(dirs ${real} INTERFACE_INCLUDE_DIRECTORIES)
+  if(NOT name STREQUAL real OR NOT dirs)
+    continue()
+  endif()
+  string(REGEX REPLACE "\\$<INSTALL_INTERFACE:([^<>]|\\$<[^<>]*>)*>" "" dirs "${dirs}")
+  string(REPLACE "$<SEMICOLON>" ";" dirs "${dirs}")
+  string(REGEX REPLACE "\\$<BUILD_INTERFACE:|>" "" dirs "${dirs}")
+  foreach(dir IN LISTS dirs)
+    cmake_path(IS_PREFIX PX_DEP_SRC "${dir}" NORMALIZE inside)
+    if(inside AND IS_DIRECTORY "${dir}")
+      cmake_path(RELATIVE_PATH dir BASE_DIRECTORY "${PX_DEP_SRC}")
+      string(APPEND out "include|${name}|${dir}\n")
+    endif()
+  endforeach()
+endforeach()
+get_property(exes GLOBAL PROPERTY __px_dep_exes)
+foreach(name IN LISTS exes)
+  get_target_property(export_name ${name} EXPORT_NAME)
+  if(NOT export_name)
+    set(export_name ${name})
   endif()
   string(APPEND out "target|${name}|${export_name}\n")
 endforeach()
@@ -119,8 +146,11 @@ foreach(var IN LISTS cache)
       endif()
     endforeach()
   endif()
-  # As px's CLI finds it (install_options).
-  if(var IN_LIST cache_before OR NOT type MATCHES "^(BOOL|STRING)$" OR NOT var MATCHES "[Ii][Nn][Ss][Tt][Aa][Ll][Ll]"
+  if(type STREQUAL "FILEPATH" AND NOT var IN_LIST cache_px AND NOT var MATCHES "^(PX_|FETCHCONTENT_)" AND value AND EXISTS "${value}")
+    string(APPEND out "program|${value}\n")
+  endif()
+  # As px's CLI finds it (install_options). Not one for its tests.
+  if(var IN_LIST cache_before OR "_${var}_" MATCHES "_(TESTS?|TESTING|EXAMPLES?|DEMOS?|BENCHMARKS?|INSTALLED)_" OR NOT type MATCHES "^(BOOL|STRING)$" OR NOT var MATCHES "[Ii][Nn][Ss][Tt][Aa][Ll][Ll]"
       OR var MATCHES "^(CMAKE|PX|CPACK)_" OR NOT value MATCHES "^(ON|OFF|TRUE|FALSE|YES|NO|Y|N|0|1)$")
     continue()
   endif()

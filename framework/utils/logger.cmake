@@ -2,21 +2,22 @@
 
 set(PX_PRE_LOG_TAG "" CACHE STRING "Prefix for framework log messages")
 
-macro(__px_log_msg level)
+# Functions: a macro would parse its text again (a compiler's, with \" in it).
+function(__px_log_msg level)
   if(PX_PRE_LOG_TAG)
     message(${level} "${PX_PRE_LOG_TAG} " ${ARGN})
   else()
     message(${level} ${ARGN})
   endif()
-endmacro()
+endfunction()
 
 macro(px_log_ln)
   message("")
 endmacro()
 
-macro(px_log_status)
+function(px_log_status)
   __px_log_msg(STATUS ${ARGN})
-endmacro()
+endfunction()
 # Behaviour gates: <out> is ON for a project written for a px older than
 # <version> (x.y, the release that changed the behaviour), which keeps the old
 # one. Off without px_pre_project(). Read in the project's directories,
@@ -31,13 +32,13 @@ endmacro()
 # A CMake warning, whose call stack starts at the project's own call. Raised
 # at the end of configure (px's deferred calls set __px_deferred), the stack
 # would show only px's files: a plain line instead.
-macro(px_log_warning)
+function(px_log_warning)
   if(__px_deferred)
     __px_log_msg(NOTICE "px warning: " ${ARGN})
   else()
     __px_log_msg(WARNING ${ARGN})
   endif()
-endmacro()
+endfunction()
 
 # A warning every configure repeats on purpose (a nudge): in full on a build
 # dir's first configure and when its text changes, else one line, <short>.
@@ -83,9 +84,9 @@ endfunction()
 macro(px_log_error)
   __px_log_msg(SEND_ERROR ${ARGN})
 endmacro()
-macro(px_log_fatal)
+function(px_log_fatal)
   __px_log_msg(FATAL_ERROR ${ARGN})
-endmacro()
+endfunction()
 
 macro(px_log_header)
   px_log_ln()
