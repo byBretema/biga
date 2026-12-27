@@ -63,6 +63,7 @@ is on `main`):
 ```sh
 gh workflow run real-libs.yml --ref <branch>                       # all
 gh workflow run real-libs.yml --ref <branch> -f names="fmt curl"   # some
+gh workflow run real-libs.yml --ref <branch> -f names="boost-conan qt-system"
 ```
 
 If a system fails, the others go on, and its logs are in the run's artifacts.
@@ -75,7 +76,8 @@ For each library it does what a user does:
 
 They are fmt, spdlog, nlohmann_json, Eigen, glm, zlib, libpng, curl, Mbed TLS, Abseil,
 yaml-cpp, pugixml, SDL, CLI11 and stb. The installed OpenSSL, Boost, GLFW and Qt too, through
-`px add --system`: without them, it says they were skipped.
+`px add --system`: without them, it says they were skipped. And with `conan` in the
+`PATH`, fmt (static and shared), OpenSSL and Boost from Conan Center.
 
 Each one's project and `log.txt` stay in `.build/real/<name>/`, to look into a failure.
 

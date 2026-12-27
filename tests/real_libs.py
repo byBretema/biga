@@ -12,11 +12,13 @@ how it installs is what this finds. One dir per library in .build/real/<name>,
 with a log.txt; only the fetched sources are kept between runs."""
 import argparse
 import concurrent.futures
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -25,7 +27,8 @@ OUT = REPO / ".build/real"
 BIN = OUT / "venv" / ("Scripts" if os.name == "nt" else "bin")
 PX = BIN / ("px.exe" if os.name == "nt" else "px")  # this checkout's, not the installed one
 
-# name: (what px add takes, target in DEPS, include, an int expression that is 0,
+# name: (what px add takes, or --conan <requirement> <what px add --system takes>
+#        [<Conan option>...], target in DEPS, include, an int expression that is 0,
 #        the OPTIONS it doesn't configure without: px link finds the install ones).
 # Those that aren't installed, or need a package that isn't, are skipped (--no-skip: fail).
 LIBS = {
@@ -60,7 +63,15 @@ LIBS = {
     "glfw-system": ("--system glfw3", "glfw", "GLFW/glfw3.h", "glfwGetVersionString() == nullptr", ""),
     "qt-system": ("--system Qt6::Network", "Qt6::Network", "QtNetwork/QHostAddress",
                   'QHostAddress("1.2.3.4").isNull()', ""),
+    "fmt-conan": ("--conan fmt/[>=11] fmt", "fmt::fmt", "fmt/format.h", 'fmt::format("{}", 42) != "42"', ""),
+    "fmt-conan-shared": ("--conan fmt/[>=11] fmt fmt/*:shared=True", "fmt::fmt", "fmt/format.h",
+                         'fmt::format("{}", 42) != "42"', ""),
+    "openssl-conan": ("--conan openssl/[~3] OpenSSL::SSL", "OpenSSL::SSL", "openssl/ssl.h",
+                      "[] { SSL_CTX* c = SSL_CTX_new(TLS_method()); SSL_CTX_free(c); return c == nullptr; }()", ""),
+    "boost-conan": ("--conan boost/[>=1.83] Boost::filesystem", "Boost::filesystem", "boost/filesystem.hpp",
+                    'boost::filesystem::path("/a/b").filename() != "b"', ""),
 }
+CONAN = threading.Lock()  # its cache takes one conan at a time
 
 
 class Failed(Exception):
@@ -72,6 +83,9 @@ def check(name, jobs):
     name, _, version = name.partition("@")
     source, target, include, wrong, options = LIBS[name]
     system = source.startswith("--system")
+    conan = source.split()[1:] if source.startswith("--conan") else None
+    if conan and not shutil.which("conan"):
+        return "skipped, not installed: conan"
     if version:
         source = f"{source.partition('@')[0]}@{version}"
     work = OUT / name
@@ -90,8 +104,10 @@ def check(name, jobs):
             rc = subprocess.run([str(c) for c in command], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                 stdout=out, stderr=subprocess.STDOUT).returncode
         if rc and not may_fail:
-            tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-25:]
-            raise Failed("\n".join([f"exit {rc}: {' '.join(map(str, command))}", *tail]))
+            lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+            # Other jobs go on after the error: it can be far from the end.
+            errors = [line for line in lines[:-25] if re.search(r"\b(error|fatal)\b.*:", line, re.I)][-10:]
+            raise Failed("\n".join([f"exit {rc}: {' '.join(map(str, command))}", *errors, "...", *lines[-25:]]))
         return rc
 
     def px(*args, **kw):
@@ -100,6 +116,23 @@ def check(name, jobs):
     px("init", "own", cwd=work)
     own = work / "own"
     px("new", "--lib", "wrap", cwd=own)
+    toolchain = []
+    if conan:  # as docs/dependencies.md says, "Conan 2"
+        requirement, package, *settings = conan
+        source, system = f"--system {package}", True
+        (own / "conanfile.txt").write_text(
+            f"[requires]\n{requirement}\n\n[generators]\nCMakeDeps\nCMakeToolchain\n", encoding="utf-8")
+        with CONAN:
+            run("conan", "profile", "detect", "--exist-ok", cwd=own)
+            run("conan", "install", ".", "--output-folder=.build/conan", "--build=missing", "-s", "build_type=Debug",
+                "-c", "tools.cmake.cmaketoolchain:generator=Ninja", "-c", "tools.cmake.cmaketoolchain:user_presets=",
+                *(a for s in settings for a in ("-o", s)),
+                "--deployer=runtime_deploy", f"--deployer-folder={work / 'runtime'}", cwd=own)
+        (own / "CMakeUserPresets.json").write_text(json.dumps({"version": 8, "include": ["CMakePresets.json"], "configurePresets": [
+            {"name": "with-conan", "inherits": "debug",
+             "toolchainFile": "${sourceDir}/.build/conan/conan_toolchain.cmake"}]}), encoding="utf-8")
+        px("build", "--preset", "with-conan", cwd=own)
+        toolchain = ["-D", f"CMAKE_TOOLCHAIN_FILE={(own / '.build/conan/conan_toolchain.cmake').as_posix()}"]
     deps = own / "cmake/deps.cmake"
     failed = px("add", *source.split(), *([] if system or name == "stb" else ["--target", target]),
                 *(["--keep"] if options else []), cwd=own, may_fail=True)
@@ -126,6 +159,12 @@ def check(name, jobs):
         encoding="utf-8")
     (own / "projects/wrap/wrap.cpp").write_text(
         f'#include "wrap.hpp"\nint wrap() {{ return ({wrong}) ? 1 : 0; }}\n', encoding="utf-8")
+    if conan:  # in the project too: on Windows, px puts the package's DLLs beside it
+        px("new", "app", cwd=own)
+        px("link", target, "app", cwd=own)
+        (own / "projects/app/main.cpp").write_text(
+            f"#include <{include}>\nint main() {{ return ({wrong}) ? 1 : 0; }}\n", encoding="utf-8")
+        px("run", "app", cwd=own)
     px("install", cwd=own)
 
     use = work / "use"
@@ -139,10 +178,14 @@ target_link_libraries(use PRIVATE own::wrap)
 """, encoding="utf-8")
     (use / "main.cpp").write_text(
         f"#include <own/wrap/wrap.hpp>\nint main() {{ return wrap() + (({wrong}) ? 2 : 0); }}\n", encoding="utf-8")
-    prefix = own / ".install/debug"
+    prefix = own / ".install" / ("with-conan" if conan else "debug")
     env["PATH"] = f"{prefix / 'bin'}{os.pathsep}{env['PATH']}"
+    if conan:  # what its shared libraries need to run, as its conanrun script does
+        dirs = str(work / "runtime")
+        for var in ("PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
+            env[var] = os.pathsep.join(filter(None, [dirs, env.get(var)]))
     run("cmake", "-S", use, "-B", use / "build", "-G", "Ninja", "-D", "CMAKE_BUILD_TYPE=Debug",
-        "-D", f"CMAKE_PREFIX_PATH={prefix.as_posix()}", cwd=use)
+        "-D", f"CMAKE_PREFIX_PATH={prefix.as_posix()}", *toolchain, cwd=use)
     leaked = [f for f in (prefix / "lib/cmake/own").glob("*.cmake")
               if (OUT / "deps").as_posix() in f.read_text(encoding="utf-8")]
     if leaked:
