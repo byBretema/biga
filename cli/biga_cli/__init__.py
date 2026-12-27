@@ -50,6 +50,8 @@ CHECKS = {
     "pch": ("BIGA_USE_PCH", "precompiled headers of targets with PCH (cold builds: CI)"),
     "deps_warnings": ("BIGA_DEPS_WARNINGS", "deps' own compiler warnings and configure messages"),
     "deps_cache": ("BIGA_DEPS_CACHE", "deps built once per machine, in ~/.biga/registry"),
+    "locked": ("BIGA_DEPS_LOCKED", "stop if a dep isn't in cmake/deps.lock, instead of adding it (CI)"),
+    "offline": ("BIGA_DEPS_OFFLINE", "fetch nothing: stop if a dep's sources aren't here"),
 }
 
 # --<compiler>: C and C++ compiler. A versioned one (clang-19, g++-14) stands in
@@ -593,7 +595,7 @@ def read_tree(p):
                *(p.root / "projects").glob("**/CMakeLists.txt")]
     if not current or max((f.stat().st_mtime for f in sources if f.is_file()), default=0) > file.stat().st_mtime:
         seed(p.root, p.loader, p.setting)
-        run = quiet_configure(p)
+        run = quiet_configure(p, relock=False)
         if run.returncode:
             die_configure(p, run, "the project doesn't configure (above)")
         file = Path(p.active[1]) / "biga_tree.txt"
@@ -1394,8 +1396,11 @@ def select(question, rows, marked=None):
             termios.tcsetattr(sys.stdin, termios.TCSADRAIN, saved)
 
 
-def quiet_configure(p, **env):
-    """Not the project's configure log: the user asked for something else."""
+def quiet_configure(p, relock=True, **env):
+    """Not the project's configure log: the user asked for something else. With
+    relock, an edit of deps.cmake: cmake/deps.lock follows it, --locked or not."""
+    if relock:
+        env["__BIGA_RELOCK"] = "1"
     return subprocess.run(["cmake", "-S", str(p.root), "--preset", p.preset], cwd=p.root, env={**os.environ, **env},
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                           errors="replace")
@@ -1563,7 +1568,7 @@ def try_edits(p, edits):
             for f, text in edits.items():
                 write_text(f, text)
                 written[f] = f.read_bytes()
-            run = quiet_configure(p)
+            run = quiet_configure(p, relock=any(f.name in ("deps.cmake", "deps.lock") for f in edits))
             done = run.returncode == 0
             return run
         finally:

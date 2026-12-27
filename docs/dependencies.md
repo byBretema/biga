@@ -737,11 +737,28 @@ file. Everyone then builds the same code, even if a tag moves or `TAG` is a bran
 - **If configure says the lock is stale**, the tag was moved and the server doesn't give
   the old commit any more. Delete the line.
 
+In CI, `biga build --locked` (`-D BIGA_DEPS_LOCKED=ON`) checks that you committed it: if
+a dependency isn't there, configure stops instead of adding it. Lines for other
+dependencies, such as those of another system, are fine. Like the other checks, it stays
+on in that build directory until `--no-locked`.
+
 `-D BIGA_DEPS_LOCK=<file>` uses another file, and `-D BIGA_DEPS_LOCK=` none.
 
 With [biga inside biga](subprojects.md#biga-inside-biga), only the outermost project's
 lock is used, and it lists the dependencies of all of them. If the parent is a plain CMake
 project, biga reads your lock but doesn't change it.
+
+## Without network
+
+If the sources are here, in `.deps/` or [built once per machine](#build-dependencies-once),
+configure works without network.
+
+`biga build --offline` (`-D BIGA_DEPS_OFFLINE=ON`) never tries it: if the sources of a
+dependency aren't here, configure stops and names it. It still uses
+[mirrors](#mirrors) that are directories of your machine. What a dependency downloads
+by itself is up to it: with git, while it configures, it fails; in other ways, or while it
+builds, it still can. Like the other checks, it stays on in that build directory until
+`--no-offline`.
 
 ## Mirrors
 

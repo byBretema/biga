@@ -35,6 +35,8 @@ change them or use `--fresh`.
 | `--pch` | `BIGA_USE_PCH` | `OFF` | [Precompiled headers](targets.md#precompiled-headers). |
 | `--deps-cache` | `BIGA_DEPS_CACHE` | `OFF` | [Dependencies built once per machine](dependencies.md#build-dependencies-once). |
 | `--deps-warnings` | `BIGA_DEPS_WARNINGS` | `OFF` | Warnings and messages of your dependencies. |
+| `--locked` | `BIGA_DEPS_LOCKED` | `OFF` | Stops if a dependency isn't in the [lock file](dependencies.md#lock-file), for CI. |
+| `--offline` | `BIGA_DEPS_OFFLINE` | `OFF` | [Fetches nothing](dependencies.md#without-network). |
 
 `--no-<flag>` turns one off: `biga build --no-lto`.
 
