@@ -2657,18 +2657,14 @@ function(__biga_warn_unused_edits dir qualified fetch_id patches)
 endfunction()
 
 
-# The tag of a checkout's upstream commit: px-base if fetched when biga was px,
-# HEAD in older ones.
+# The tag of a checkout's upstream commit, HEAD without it.
 function(__biga_base_tag out dir)
   set(${out} HEAD PARENT_SCOPE)
-  foreach(base biga-base px-base)
-    execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse -q --verify ${base} WORKING_DIRECTORY "${dir}"
-      RESULT_VARIABLE missing OUTPUT_QUIET)
-    if(NOT missing)
-      set(${out} ${base} PARENT_SCOPE)
-      return()
-    endif()
-  endforeach()
+  execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse -q --verify biga-base WORKING_DIRECTORY "${dir}"
+    RESULT_VARIABLE missing OUTPUT_QUIET)
+  if(NOT missing)
+    set(${out} biga-base PARENT_SCOPE)
+  endif()
 endfunction()
 
 
@@ -2678,7 +2674,7 @@ function(__biga_user_commits out dir)
   execute_process(COMMAND "${GIT_EXECUTABLE}" log --no-show-signature "--format=%ae commit %h: %s" ${base}..HEAD
     WORKING_DIRECTORY "${dir}"
     OUTPUT_VARIABLE commits ERROR_QUIET)
-  string(REGEX REPLACE "(^|\n)(biga|px)@localhost [^\n]*" "\\1" commits "${commits}")
+  string(REGEX REPLACE "(^|\n)biga@localhost [^\n]*" "\\1" commits "${commits}")
   string(REGEX REPLACE "\n\n+" "\n" commits "${commits}")
   string(REGEX REPLACE "(^|\n)[^ \n]+ commit" "\\1commit" commits "${commits}")
   string(REGEX REPLACE "^\n+" "" commits "${commits}")

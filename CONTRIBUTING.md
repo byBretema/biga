@@ -131,7 +131,6 @@ to. The main ones build whole projects:
 | `app_prebuilt` | An app with prebuilt libraries and runtime files, built and installed. |
 | `legacy_*` | Plain CMake directories added with `biga_add_legacy`. |
 | `biga_cli_*` | The `biga` command of this checkout. |
-| `biga_cli_from_px` | A project of px, biga's old name, moved by `biga upgrade`. |
 | `new_project_*` | A project from `biga init`, from its creation to its build. |
 | `template_compat` | A project from the last compatible release, upgraded to this checkout. |
 

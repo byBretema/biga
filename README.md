@@ -3,8 +3,7 @@
 **Write C++, not CMake boilerplate.** Put code in a directory, say what it uses,
 and build it.
 
-*biga* (BEE-ga) is the starter that pizza dough is made from. It was called px until 0.15:
-[how to move a project](docs/project.md#from-px).
+*biga* (BEE-ga) is the starter that pizza dough is made from.
 
 biga is a **CMake framework**, a **project template** and a **command line**. It handles:
 

@@ -227,12 +227,6 @@ class Project:
         self.args = args
         here = Path.cwd().resolve()
         root = next((d for d in [here, *here.parents] if (d / "cmake/biga/biga.cmake").is_file()), None)
-        px = next((d for d in [here, *here.parents] if (d / PX_LOADER).is_file()), None) if not root else None
-        if px and args.command == "upgrade":
-            from_px(px)
-            sys.exit()
-        if px:
-            die(f"{px} is a px project, biga's old name: `biga upgrade` moves it to biga")
         if not root:
             die("not in a biga project: `biga init` creates one")
         self.root = root
@@ -790,9 +784,7 @@ def edited_deps(deps):
         if not (checkout / ".git").is_dir():
             continue
         changes = ask(checkout, "status", "--porcelain", "--untracked-files=all", "--no-renames", "--ignore-submodules=none")
-        # px-base: fetched when biga was px.
-        base = "biga-base" if ask(checkout, "tag", "-l", "biga-base") else "px-base"
-        commits = ask(checkout, "log", "--format=%ae", f"{base}..HEAD").split()
+        commits = ask(checkout, "log", "--format=%ae", "biga-base..HEAD").split()
         own = checkout.with_name(checkout.name[:-4] + ".own")
         if changes and own.is_file():
             text = changes
@@ -804,7 +796,7 @@ def edited_deps(deps):
                     text += hashlib.sha1(file.read_bytes()).hexdigest().encode() + b"\n"
             if hashlib.sha1(text).hexdigest() == own.read_text(encoding="utf-8").strip():
                 changes = b""
-        if changes or any(email not in (b"biga@localhost", b"px@localhost") for email in commits):
+        if changes or any(email != b"biga@localhost" for email in commits):
             out.append(checkout)
     return out
 
@@ -841,15 +833,11 @@ def cmd_upgrade(p, args, rest):
         die(f"cmake/biga/ is biga {current}, newer than this biga ({VERSION}): `biga self update` first")
     # Kept as it was, local edits included (never meant, but nothing stops
     # them): cmake/biga_<old>.bak/, git-ignored by the template's *.bak.
-    replace_loader(p.root, "biga", current)
-
-
-def replace_loader(root, name, current):
-    """cmake/<name>/ of that release (px: biga's old name), by this one's."""
-    backup = root / f"cmake/{name}_{current}.bak"
+    root = p.root
+    backup = root / f"cmake/biga_{current}.bak"
     if backup.exists():
         remove_tree(backup)
-    shutil.move(root / f"cmake/{name}", backup)
+    shutil.move(root / "cmake/biga", backup)
     shutil.copytree(TEMPLATE / "cmake/biga", root / "cmake/biga")
 
     # The release notes after the current version, up to this one.
@@ -859,7 +847,7 @@ def replace_loader(root, name, current):
         if m and numbers(current) < numbers(m.group(1)) <= numbers(VERSION):
             print(section.rstrip() + "\n")
 
-    print(f"biga: cmake/biga/ upgraded from {name} {current} to {VERSION}; the old one is in "
+    print(f"biga: cmake/biga/ upgraded from biga {current} to {VERSION}; the old one is in "
           f"cmake/{backup.name}/ (delete it once nothing there is missed).")
     if compat(current) != compat(VERSION):
         print("biga: a release that may break the project: the notes above say what to change.")
@@ -872,82 +860,6 @@ def replace_loader(root, name, current):
               + "".join(f"\n    {f}" for f in differ))
     major_minor = ".".join(VERSION.split(".")[:2])
     print(f"biga: once the project builds with it, set biga_pre_project(BIGA_VERSION {major_minor}) in CMakeLists.txt.")
-
-
-# biga was px until 0.15: its projects have cmake/px/, px_* and PX_*.
-PX_LOADER = "cmake/px/px.cmake"
-PX_FILES = ("CMakeLists.txt", "*.cmake", "*.cmake.in", "*.json", "*.yml", "*.yaml", "*.md", "*.sh", "*.ps1", "*.bat",
-            "justfile", "Makefile", ".gitignore", ".clang-format", ".clang-tidy", ".gitlab-ci.yml")
-
-
-def px_files(root):
-    """The project's files that may name px: no sources, nothing generated, no
-    third-party code, no other project inside (each has its own upgrade)."""
-    for here, dirs, files in os.walk(root):
-        here = Path(here)
-        inside = here != root and ((here / PX_LOADER).is_file() or (here / ".git").exists())
-        if inside or here == root / "vendor":
-            if inside and (here / PX_LOADER).is_file():
-                print(f"biga: {here.relative_to(root).as_posix()}/ is another px project, left as it is: "
-                      "`biga upgrade` there moves it")
-            dirs.clear()
-            continue
-        dirs[:] = sorted(d for d in dirs if (not d.startswith(".") or d in (".github", ".claude", ".vscode"))
-                         and not (here == root / "cmake" and (d == "px" or d.endswith(".bak"))))
-        yield from (here / f for f in sorted(files)
-                    if f != "compile_commands.json" and any(Path(f).match(kind) for kind in PX_FILES))
-
-
-def renamed_from_px(text, names, commands, comments):
-    """text with px's names as biga's: those that biga has, so a px_* of the
-    project's own stays; in comments, the word too."""
-    def name(m):
-        new = m[1] + ("biga" if m[2] == "px" else "BIGA") + m[3]
-        return new if new in names else m[0]
-    text = re.sub(r"(?<![A-Za-z0-9_])(_*)(px|PX)(_\w+)", name, text)
-    text = re.sub(r"(?<=-D)(PX)(_\w+)", lambda m: "BIGA" + m[2] if "BIGA" + m[2] in names else m[0], text)
-    text = re.sub(r"cmake/px/px\.cmake", "cmake/biga/biga.cmake", text)
-    text = re.sub(r"cmake/px(?=/|\b(?![_\w]))", "cmake/biga", text)
-    text = re.sub(r"~/\.px\b", "~/.biga", text)
-    text = re.sub(rf"(?<![\w./:-])px(?= (?:{'|'.join(commands)}|-h|--version)\b)", "biga", text)
-    if comments:
-        text = re.sub(r"(?m)#.*$", lambda m: re.sub(r"(?<![\w./:-])px(?![\w:/]|\.\w)", "biga", m[0]), text)
-    return text
-
-
-def from_px(root):
-    """`biga upgrade` in a px project: px's names in its files, then cmake/px/."""
-    current = re.search(r"\nset\(__px_version (\d+\.\d+\.\d+)\)", read_text(root / PX_LOADER))
-    current = current[1] if current else die(f"{PX_LOADER} has no 'set(__px_version x.y.z)' line")
-    shipped = [f for d in (FRAMEWORK, TEMPLATE) for f in d.rglob("*") if f.is_file()]
-    names = {n for f in shipped for n in re.findall(r"_*(?:biga|BIGA)_\w+", f.read_text(encoding="utf-8", errors="ignore"))}
-    commands = sorted(parser()[1])
-    changed, left = [], []
-    for file in px_files(root):
-        try:
-            text = read_text(file)
-        except (UnicodeDecodeError, OSError):
-            continue
-        shown = file.relative_to(root).as_posix()
-        new = renamed_from_px(text, names, commands, file.suffix not in (".json", ".md"))
-        if file.suffix == ".md" and (TEMPLATE / shown).is_file():  # px's text
-            new = re.sub(r"(?<![A-Za-z0-9])px(?![A-Za-z0-9])", "biga", new)
-        if new != text:
-            write_text(file, new)
-            changed.append(shown)
-        left += [f"{shown}:{i}: {line.strip()[:100]}" for i, line in enumerate(new.splitlines(), 1)
-                 if re.search(r"(?<![A-Za-z0-9])px(?![A-Za-z0-9])|(?<![A-Za-z0-9])PX_", line)]
-    replace_loader(root, "px", current)
-    print("biga: px is now biga: its names changed in" + "".join(f"\n    {f}" for f in changed))
-    if left:
-        print("biga: these still say px, and may be yours; change them if they aren't:" + "".join(f"\n    {f}" for f in left))
-    env = sorted(v for v in os.environ if v.startswith("PX_") and "BIGA" + v[2:] in names | {"BIGA_JOBS"})
-    if env:
-        print("biga: in your environment, no longer read: " + ", ".join(f"{v} (now BIGA{v[2:]})" for v in env))
-    if (root / ".build").is_dir():
-        print("biga: checks turned on in .build/ (--asan, --strict...) are off again: give them in the next build.")
-    if (Path.home() / ".px").is_dir():
-        print(f"biga: {Path.home() / '.px'} is px's: delete it when no project uses px.")
 
 
 USER_PRESET = """{{
@@ -2772,8 +2684,6 @@ def cmd_init(args):
         answer = input(f"biga: {dest} isn't empty; the template's files are added, its own kept. Continue? [y/N] ")
         if not answer.lower().startswith("y"):
             die("aborted")
-    if (dest / PX_LOADER).is_file():
-        die(f"{dest} is a px project, biga's old name: `biga upgrade` moves it to biga")
     git_exe = git()
 
     # cmake/biga/ is biga's: replaced, as `biga upgrade` does, never moved back.

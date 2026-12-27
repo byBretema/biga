@@ -138,10 +138,6 @@ if(uv_exe)
     -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/update"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/update.cmake")
   set_tests_properties(biga_cli_update PROPERTIES FIXTURES_REQUIRED biga_cli PASS_REGULAR_EXPRESSION "biga update: checked")
-  # A project of px, biga's old name.
-  add_test(NAME biga_cli_from_px COMMAND ${CMAKE_COMMAND} -D "BIGA=${biga_cli}" -D "TEMPLATE=${repo}/template"
-    -D "BIGA_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/from_px" -P "${CMAKE_CURRENT_SOURCE_DIR}/from_px.cmake")
-  set_tests_properties(biga_cli_from_px PROPERTIES FIXTURES_REQUIRED biga_cli PASS_REGULAR_EXPRESSION "px to biga: checked")
   add_test(NAME biga_cli_tree COMMAND ${CMAKE_COMMAND} -D "BIGA=${biga_cli}" -D "TEMPLATE=${repo}/template"
     -D "BIGA_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/tree" -P "${CMAKE_CURRENT_SOURCE_DIR}/tree.cmake")
   set_tests_properties(biga_cli_tree PROPERTIES FIXTURES_REQUIRED biga_cli PASS_REGULAR_EXPRESSION "biga tree: checked")

@@ -146,27 +146,6 @@ uvx --from "git+https://github.com/byBretema/biga@v<version>" biga upgrade
 
 Without the `biga` command, copy that release's `template/cmake/biga/` over yours.
 
-### From px
-
-biga was called px until 0.15. To move a project, commit its changes, and in it:
-
-```sh
-biga upgrade
-git diff            # what it changed
-biga build
-```
-
-- It renames `cmake/px/`, `px_*` and `PX_*` in the project's CMake files, presets, CI
-  workflows, scripts and Markdown. It doesn't touch your sources or `vendor/`, or names
-  that px didn't have, as a `px_width` of yours.
-- It lists the lines that still say px, for you to look at, and the `PX_*` variables of
-  your environment that need the new name.
-- Options that `.build/` kept from before, as `--asan`, are off until you give them again.
-- A px project inside another one, as a submodule, isn't changed: run it there too.
-
-Then remove the old command with `uv tool uninstall px-cli` and, when no project uses px,
-delete `~/.px`.
-
 ## Which biga a project loads
 
 `cmake/biga/biga.cmake` loads biga from the first of these:

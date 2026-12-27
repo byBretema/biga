@@ -1,6 +1,6 @@
 # biga
 
-Called px until 0.15 (CHANGELOG history, `biga upgrade` of px projects: `.claude/rules/cli.md`); always lowercase.
+Always lowercase.
 
 C++ project template: CMake wrapper managing deps, opinionated defaults. Projects made from it must also work as subprojects.
 

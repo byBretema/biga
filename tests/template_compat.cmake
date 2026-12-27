@@ -17,7 +17,12 @@ if(major EQUAL 0)
   string(APPEND prefix "${minor}\\.")
 endif()
 
-set(upstream https://github.com/byBretema/px.git) # biga's first name: GitHub redirects it
+# Where this checkout came from.
+execute_process(COMMAND git remote get-url origin WORKING_DIRECTORY "${REPO}"
+  OUTPUT_VARIABLE upstream OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE rc)
+if(rc)
+  set(upstream https://github.com/byBretema/biga.git)
+endif()
 execute_process(COMMAND ${CMAKE_COMMAND} -E env GIT_TERMINAL_PROMPT=0 git ls-remote --tags --refs "${upstream}" "v*"
   OUTPUT_VARIABLE refs COMMAND_ERROR_IS_FATAL ANY)
 string(REGEX MATCHALL "refs/tags/${prefix}[0-9]+\n" tags "${refs}")
