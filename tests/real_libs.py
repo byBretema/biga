@@ -171,6 +171,12 @@ def check(name, jobs, cache=False):
     px("install", cwd=own)
     if cache:
         px("tree", cwd=own)
+        # What its package leaves in the CMake cache must not make another build.
+        repo = LIBS[name][0].rpartition("/")[2].partition("@")[0].removesuffix(".git")
+        before = set((OUT / "cache/pkg").glob(f"{repo}-*"))
+        px("config", cwd=own)
+        if set((OUT / "cache/pkg").glob(f"{repo}-*")) != before:
+            raise Failed("configuring again built it again")
 
     use = work / "use"
     use.mkdir()

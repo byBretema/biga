@@ -53,7 +53,7 @@ ${more}\n")
     string(APPEND text "option(${upper}_INSTALL \"\" \${PROJECT_IS_TOP_LEVEL})
 if(${upper}_INSTALL)
   file(WRITE \"\${CMAKE_CURRENT_BINARY_DIR}/${name}Config.cmake\"
-    \"include(CMakeFindDependencyMacro)\\n${finds}include(\\\"\\\${CMAKE_CURRENT_LIST_DIR}/T.cmake\\\")\\n\")
+    \"option(${upper}_LOUD \\\"\\\" OFF)\\ninclude(CMakeFindDependencyMacro)\\n${finds}include(\\\"\\\${CMAKE_CURRENT_LIST_DIR}/T.cmake\\\")\\n\")
   include(CMakePackageConfigHelpers)
   write_basic_package_version_file(${name}ConfigVersion.cmake COMPATIBILITY SameMajorVersion)
   install(TARGETS ${name} EXPORT T)
