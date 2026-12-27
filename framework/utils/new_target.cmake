@@ -1,8 +1,9 @@
-# cmake -D NAME=<name> -D TYPE=<EXE|SHARED|STATIC|HEADER_ONLY|MODULE|TEST> -P <biga>/utils/new_target.cmake
+# cmake -D NAME=<name> -D TYPE=<EXE|SHARED|STATIC|HEADER_ONLY|MODULE|TEST|EXAMPLE> -P <biga>/utils/new_target.cmake
 # Scaffolds projects/<NAME> and adds it to projects/CMakeLists.txt; a TEST
 # is one file, tests/test_<NAME>.cpp (the test_ prefix added if missing), a
 # test of its own through tests/CMakeLists.txt's biga_make_tests() (added there
-# when missing).
+# when missing). An EXAMPLE is one file too, examples/<NAME>.cpp, with
+# biga_make_examples() in examples/CMakeLists.txt and that dir in the root's.
 
 cmake_minimum_required(VERSION 3.28)
 
@@ -15,16 +16,19 @@ if(TYPE STREQUAL "TEST")
   endif()
   set(projects "${root}/tests")
 endif()
+if(TYPE STREQUAL "EXAMPLE")
+  set(projects "${root}/examples")
+endif()
 set(dir "${projects}/${NAME}")
 
 # Also the libs' C++ namespace.
 if(NOT NAME MATCHES "^[A-Za-z_][A-Za-z0-9_]*$")
   message(FATAL_ERROR "invalid name: '${NAME}' (use [A-Za-z_][A-Za-z0-9_]*)")
 endif()
-if(NOT TYPE MATCHES "^(EXE|SHARED|STATIC|HEADER_ONLY|MODULE|TEST)$")
-  message(FATAL_ERROR "invalid type: '${TYPE}' (use EXE, SHARED, STATIC, HEADER_ONLY, MODULE or TEST)")
+if(NOT TYPE MATCHES "^(EXE|SHARED|STATIC|HEADER_ONLY|MODULE|TEST|EXAMPLE)$")
+  message(FATAL_ERROR "invalid type: '${TYPE}' (use EXE, SHARED, STATIC, HEADER_ONLY, MODULE, TEST or EXAMPLE)")
 endif()
-if(EXISTS "${dir}" OR (TYPE STREQUAL "TEST" AND EXISTS "${dir}.cpp"))
+if(EXISTS "${dir}" OR (TYPE MATCHES "^(TEST|EXAMPLE)$" AND EXISTS "${dir}.cpp"))
   message(FATAL_ERROR "already exists: ${dir}")
 endif()
 
@@ -52,6 +56,26 @@ if(TYPE STREQUAL "TEST")
   endif()
   file(RELATIVE_PATH rel "${root}" "${dir}.cpp")
   message(STATUS "created test: ${NAME} (${rel}; its deps: biga_make_tests(DEPS ...) in tests/CMakeLists.txt)")
+  return()
+elseif(TYPE STREQUAL "EXAMPLE")
+  file(WRITE "${dir}.cpp" "int main() {\n    return 0;\n}\n")
+  if(NOT EXISTS "${projects}/CMakeLists.txt")
+    file(WRITE "${projects}/CMakeLists.txt" "# Each source file here is a program of its own, linking DEPS; never installed.\nbiga_make_examples()\n")
+  endif()
+  file(RELATIVE_PATH rel "${root}" "${dir}.cpp")
+  message(STATUS "created example: ${NAME} (${rel}; its deps: biga_make_examples(DEPS ...) in examples/CMakeLists.txt)")
+  if(NOT root_list MATCHES "add_subdirectory\\([ \t]*examples[ \t]*\\)")
+    # Beside tests/, which a parent project doesn't build either.
+    string(REGEX MATCH "\n[ \t]*add_subdirectory\\(tests\\)[^\n]*" at "${root_list}")
+    if(at)
+      string(REGEX REPLACE "^\n([ \t]*).*" "\\1" indent "${at}")
+      string(REPLACE "${at}" "${at}\n${indent}add_subdirectory(examples)" root_list "${root_list}")
+      file(WRITE "${root}/CMakeLists.txt" "${root_list}")
+      message(STATUS "added to CMakeLists.txt: add_subdirectory(examples)")
+    else()
+      message(STATUS "now add add_subdirectory(examples) to CMakeLists.txt, inside if(PROJECT_IS_TOP_LEVEL)")
+    endif()
+  endif()
   return()
 elseif(TYPE STREQUAL "EXE")
   file(WRITE "${dir}/CMakeLists.txt" "biga_make_exe(${NAME})\n")

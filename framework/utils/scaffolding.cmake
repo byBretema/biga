@@ -6,6 +6,7 @@
 #               [LEGACY_INCLUDES [<subdirs>... | **]] [DUPLICATE_OK])
 #   biga_make_test(<name> [DEPS ...] [INTERNALS_OF <libs>] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>])
 #   biga_make_tests([DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>])
+#   biga_make_examples([DEPS ...])
 #
 # DEPS: used by public headers (libs) or at all (exes); PRIVATE_DEPS: by lib
 # sources only, and left out of a SHARED lib's installed package. A dep
@@ -264,6 +265,36 @@ function(biga_make_tests)
 endfunction()
 
 
+# examples/CMakeLists.txt, as Cargo's examples/: each source file there is a
+# program of its own, <name>, linking DEPS; never installed. Headers there are for
+# all of them. One with more files: a dir with biga_make_exe(<name> NO_INSTALL).
+function(biga_make_examples)
+  cmake_parse_arguments(ARG "" "" "DEPS" ${ARGN})
+  set(dir "${CMAKE_CURRENT_SOURCE_DIR}")
+  if(ARG_UNPARSED_ARGUMENTS)
+    list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
+    biga_log_fatal("biga_make_examples: unknown arguments '${ARG_UNPARSED_ARGUMENTS}' (DEPS)")
+  endif()
+  file(GLOB files LIST_DIRECTORIES false CONFIGURE_DEPENDS "${dir}/*")
+  __biga_filter_exts(sources INCLUDE "${__biga_source_exts}" ${files})
+  __biga_filter_exts(headers INCLUDE "${__biga_header_exts}" ${files})
+  set(names "")
+  foreach(file IN LISTS sources)
+    cmake_path(GET file STEM name)
+    if(TARGET ${name})
+      biga_log_fatal("biga_make_examples: ${file} makes the program ${name}, and there's already a target with that name")
+    endif()
+    __biga_make_target(${name} EXE DEPS ${ARG_DEPS} __SOURCES ${file} ${headers})
+    set_property(GLOBAL APPEND PROPERTY __biga_examples_${PROJECT_NAME} ${name})
+    list(APPEND names ${name})
+  endforeach()
+  if(names)
+    list(JOIN names ", " names)
+    biga_log_status("Examples -> ${names}")
+  endif()
+endfunction()
+
+
 # Macro: enable_testing() must run in the caller's scope.
 macro(biga_setup_testing)
   biga_log_header("Testing enabled")
@@ -508,7 +539,7 @@ function(__biga_make_target target kind)
   __biga_link_deps(${target} ${scope} ${ARG_DEPS})
   # For messages of the summary and biga_setup_export, after this call's stack.
   string(REGEX REPLACE "^${PROJECT_NAME}_" "" short "${target}")
-  __biga_call_site(site "biga_make_[a-z]+\\([ \t\n]*(${short}|${target})[ \t\n)]" "biga_make_tests\\(")
+  __biga_call_site(site "biga_make_[a-z]+\\([ \t\n]*(${short}|${target})[ \t\n)]" "biga_make_(tests|examples)\\(")
   set_target_properties(${target} PROPERTIES __biga_call_site "${site}")
   if(scope STREQUAL "INTERFACE")
     return()
@@ -1329,6 +1360,10 @@ function(__biga_write_target_list project)
   endforeach()
   foreach(test IN LISTS tests)
     string(APPEND out "test ${test}\n")
+  endforeach()
+  get_property(examples GLOBAL PROPERTY __biga_examples_${project})
+  foreach(example IN LISTS examples)
+    string(APPEND out "example ${example}\n")
   endforeach()
   # In conversion order: legacy <name> <kind> <dir>.
   __biga_legacy_order(order ${project})

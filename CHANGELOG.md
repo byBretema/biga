@@ -13,6 +13,9 @@ Breaking:
   your `projects/`, `tests/` and `cmake/deps.cmake` into it, with the new names.
 
 Added:
+- `examples/`: each source file is a program, linking what `biga_make_examples(DEPS ...)`
+  says, that isn't installed. `biga new <name> --example` makes one, `biga run <name>`
+  runs it.
 - `biga build --timings` lists the files, links and targets that take longest to build.
 - `--locked` (`BIGA_DEPS_LOCKED`): configure stops if a dependency isn't in
   `cmake/deps.lock`, instead of adding it. For CI.
