@@ -760,6 +760,32 @@ by itself is up to it: with git, while it configures, it fails; in other ways, o
 builds, it still can. Like the other checks, it stays on in that build directory until
 `--no-offline`.
 
+### biga vendor
+
+```sh
+biga vendor                  # or: cmake --preset debug -D BIGA_VENDOR=ON
+git add cmake/vendor
+```
+
+It copies the sources of your dependencies into `cmake/vendor/`. Once you commit them,
+the project builds from a clone without network, even if a library's repository is gone.
+
+- They are the original files, byte by byte. Only `.gitignore` and `.gitattributes` get
+  `.vendored` added to their names, so that your git doesn't apply them.
+- Your patches stay in `cmake/patches/`, and are applied when configure takes the sources
+  from there.
+- Don't edit them: configure stops if they aren't what `biga vendor` wrote, and running it
+  again mends them. For changes, use a [patch](#changing-a-dependency).
+- After `biga add`, `biga update` or a new `TAG`, run `biga vendor` again. Until then,
+  configure fetches that dependency, and warns.
+- To stop using it, delete `cmake/vendor/`.
+- It has the dependencies of the system you run it on. Run it on each one if they differ:
+  it keeps the rest.
+- What a dependency downloads by itself isn't there. `biga vendor` names what it gets with
+  CMake's `FetchContent`.
+- biga itself isn't there either. The first configure needs the `biga` command of the
+  project's release, or [another way to load it](project.md#which-biga-a-project-loads).
+
 ## Mirrors
 
 To fetch from another server, for example in an offline network, map the start of each

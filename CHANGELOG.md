@@ -18,6 +18,8 @@ Added:
   `cmake/deps.lock`, instead of adding it. For CI.
 - `--offline` (`BIGA_DEPS_OFFLINE`): configure fetches nothing, and names the dependency
   whose sources aren't here.
+- `biga vendor` copies the sources of the dependencies into `cmake/vendor/`: once committed,
+  the project builds without network, or if a repository is gone.
 
 Fixed:
 - With git set to sign commits or tags (`commit.gpgsign`, `tag.gpgsign`), or with hooks for

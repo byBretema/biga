@@ -524,6 +524,14 @@ add_test(NAME dep_submodules
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_submodules" -P "${CMAKE_CURRENT_SOURCE_DIR}/submodules.cmake")
 set_tests_properties(dep_submodules PROPERTIES PASS_REGULAR_EXPRESSION "submodules: all cases passed")
 
+add_test(NAME dep_vendor
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_vendor" -D "BIGA=${biga_cli}" -P "${CMAKE_CURRENT_SOURCE_DIR}/vendor.cmake")
+set_tests_properties(dep_vendor PROPERTIES PASS_REGULAR_EXPRESSION "deps in cmake/vendor/: checked")
+if(biga_cli)
+  set_tests_properties(dep_vendor PROPERTIES FIXTURES_REQUIRED biga_cli)
+endif()
+
 add_test(NAME dep_locked_offline
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_locked_offline" -D "BIGA=${biga_cli}" -P "${CMAKE_CURRENT_SOURCE_DIR}/locked_offline.cmake")
