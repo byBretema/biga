@@ -6,9 +6,6 @@ name: IDE generators
 # (dep_store.cmake, __px_multi_config) changes.
 on:
   workflow_dispatch:
-  push: # until it is on main, where GitHub finds it
-    branches: [claude/zen-wozniak-96ma51]
-    paths: [".github/workflows/generators.yml", "framework/**", "tests/**"]
 
 permissions:
   contents: read
