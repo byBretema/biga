@@ -34,6 +34,14 @@ Fixed:
   `'_LIBCPP_HARDENING_MODE' macro redefined`.
 - After saving edits of a dependency as its `PATCH`, configure still stopped to protect them.
 - `px tree | head` ended with a Python error.
+## 0.14.2
+
+Fixed:
+- A configure run by a git hook or `git rebase --exec` that had to fetch a dependency did
+  it in your own repository: it could move its HEAD, add a remote and tags, or leave
+  `core.bare = true`, after which git refuses to work there. If that is your case,
+  `git config core.bare false` fixes it.
+  A project gets the fix with `px upgrade`.
 
 ## 0.14.1
 
