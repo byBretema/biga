@@ -110,6 +110,13 @@ def check(name, jobs, cache=False):
     if not system:
         env.pop("CMAKE_PREFIX_PATH", None)
 
+    def end():
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+        # Other jobs, or the rest of a configure, go on after the error: it can be far from the end.
+        errors = [i for i, line in enumerate(lines[:-25]) if re.search(r"\b(error|fatal)\b.*:|CMake Error", line, re.I)][-10:]
+        shown = sorted({j for i in errors for j in range(i, min(i + 6, len(lines) - 25))})
+        return "\n".join([*(lines[i] for i in shown), "...", *lines[-25:]])
+
     def run(*command, cwd, may_fail=False):
         with log.open("a", encoding="utf-8") as out:
             out.write(f"\n$ {' '.join(map(str, command))}\n")
@@ -117,10 +124,7 @@ def check(name, jobs, cache=False):
             rc = subprocess.run([str(c) for c in command], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                 stdout=out, stderr=subprocess.STDOUT).returncode
         if rc and not may_fail:
-            lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
-            # Other jobs go on after the error: it can be far from the end.
-            errors = [line for line in lines[:-25] if re.search(r"\b(error|fatal)\b.*:", line, re.I)][-10:]
-            raise Failed("\n".join([f"exit {rc}: {' '.join(map(str, command))}", *errors, "...", *lines[-25:]]))
+            raise Failed(f"exit {rc}: {' '.join(map(str, command))}\n{end()}")
         return rc
 
     def px(*args, **kw):
@@ -156,7 +160,7 @@ def check(name, jobs, cache=False):
             return "skipped, not installed"
         if needs:
             return f"skipped, it needs {needs[1]}"
-        raise Failed("\n".join(["px add failed", *text.splitlines()[-25:]]))
+        raise Failed(f"px add failed\n{end()}")
     if options:
         text = deps.read_text(encoding="utf-8")
         text, kept = re.subn(r"# OPTIONS( +)<NAME>=<value>", lambda m: f"OPTIONS{m[1]}{options}", text)
