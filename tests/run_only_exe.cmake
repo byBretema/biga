@@ -2,6 +2,8 @@
 # `biga run` without a name runs the only exe, names them when there are several
 # (one made since the last configure too), and says so with none. A build of
 # one target after a preset switch updates the root compile_commands.json.
+# `biga build --timings` lists the files, links and targets built, those of a
+# deleted target not, and again when there is nothing to build.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 file(COPY "${TEMPLATE}/" DESTINATION "${WORK}")
@@ -37,6 +39,14 @@ biga(0 "RUN" run two)
 biga(1 "there's no program 'three', only: one, two" run three)
 biga(0 "" new three)
 biga(0 "RUN" run three)
+foreach(again RANGE 1)
+  biga(0 "Slowest files:.* s  projects/three/main.cpp\n.*Slowest targets[^\n]*:.* s  three  \\(1 file\\)" build --timings)
+  biga(0 " s  bin/three[^\n]*  \\(link\\)" build --timings)
+endforeach()
+# A name that CMake reads as false.
+biga(0 "" new n)
+biga(0 "Slowest targets[^\n]*:.* s  n  \\(1 file\\)" build --timings)
+file(REMOVE_RECURSE "${WORK}/projects/n")
 file(REMOVE_RECURSE "${WORK}/projects/two" "${WORK}/projects/three")
 file(WRITE "${WORK}/projects/CMakeLists.txt" "add_subdirectory(one)\n")
 biga(0 "RUN" run)

@@ -12,6 +12,9 @@ Breaking:
   doesn't move projects of earlier releases: make a new one with `biga init` and copy
   your `projects/`, `tests/` and `cmake/deps.cmake` into it, with the new names.
 
+Added:
+- `biga build --timings` lists the files, links and targets that take longest to build.
+
 Fixed:
 - With git set to sign commits or tags (`commit.gpgsign`, `tag.gpgsign`), or with hooks for
   every repository (`core.hooksPath`), dependencies couldn't be fetched or patched.

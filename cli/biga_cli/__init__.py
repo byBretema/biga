@@ -646,6 +646,9 @@ def cmd_config(p, args, rest):
 
 def cmd_build(p, args, rest):
     p.build(args.targets, rest)
+    if args.timings:
+        banner("TIMINGS")
+        p.script("timings.cmake", f"BUILD_DIR={p.active[1]}")
 
 
 def build_only_exe(p):
@@ -2935,8 +2938,9 @@ def parser():
     group.add_argument("target", nargs="?", help="only what this target, or dependency, uses")
     group.add_argument("--who", metavar="<dependency>", help="the tree the other way: who uses it (a dependency, or a library of the project)")
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, compiler, checks])
-    add("build", cmd_build, "build the given targets, or all: biga build [<targets>] [-- <build tool args>]",
-        [build]).add_argument("targets", nargs="*")
+    s = add("build", cmd_build, "build the given targets, or all: biga build [<targets>] [-- <build tool args>]", [build])
+    s.add_argument("targets", nargs="*")
+    s.add_argument("--timings", action="store_true", help="then list what takes longest to build (Ninja only)")
     add("run", cmd_run, "build and run an executable: biga run [<name>] [-- <args>]", [build]).add_argument(
         "target", nargs="?", help="may be left out when the project has only one")
     add("test", cmd_test, "build and run the given tests, or all: biga test [<tests>] [-- <ctest args>]",
