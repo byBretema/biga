@@ -2677,7 +2677,6 @@ def parser():
     checks = argparse.ArgumentParser(add_help=False)
     for name, (_, what) in CHECKS.items():
         checks.add_argument("--" + name.replace("_", "-"), action=argparse.BooleanOptionalAction, help=what)
-    checks.add_argument("--deps-no-cache", dest="deps_cache", action="store_false", default=None, help=argparse.SUPPRESS)
     checks.add_argument("--warnings", choices=["strict", "baseline"],
                         help="own targets' warnings: px's strict set (default), or baseline (-Wall -Wextra -Wpedantic)")
     checks.add_argument("--fresh", action="store_true", help="reconfigure from scratch")
