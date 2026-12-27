@@ -14,6 +14,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 from typing import NoReturn
@@ -704,13 +705,34 @@ def cmd_package(p, args, rest):
 
 
 def clean_registry(args):
-    """framework/utils/clean_registry.cmake; in a project, of the directory its preset names."""
+    """framework/utils/clean_registry.cmake; in a project, of the directory its
+    preset names. Asks which, all marked, unless --yes."""
     store = os.environ.get("PX_DEPS_CACHE_DIR", "")
     here = Path.cwd().resolve()
     if any((d / "cmake/px/px.cmake").is_file() for d in (here, *here.parents)):
         store = Project(args).setting("PX_DEPS_CACHE_DIR")
-    call(["cmake", "-D", f"PX_DEPS_CACHE_DIR={store}", "-D", f"DAYS={args.days}",
-          "-P", FRAMEWORK / "utils/clean_registry.cmake"])
+    clean = ["cmake", "-D", f"PX_DEPS_CACHE_DIR={store}", "-D", f"DAYS={args.days}"]
+    script = ["-P", FRAMEWORK / "utils/clean_registry.cmake"]
+    if not args.yes:
+        with tempfile.TemporaryDirectory() as tmp:
+            listed = Path(tmp) / "list.txt"
+            call([*clean, "-D", f"LIST={listed.as_posix()}", *script])
+            found = [line.split("|") for line in listed.read_text(encoding="utf-8").splitlines()]
+        found = [(f[0].removeprefix("pkg/"), *f) for f in found]
+        if not found:
+            print(f"px: every dependency there was used in the last {args.days} days: nothing to delete" if args.days
+                  else "px: no dependencies there: nothing to delete")
+            return
+        width = max(len(f[0]) for f in found)
+        rows = [f"{name:{width}}  {date}  {-(-int(size) // 2**20):4} MB  {what}" for name, _, what, date, size in found]
+        if not terminal():
+            show_choices(f"unused for {args.days} days:", rows, f"px clean --registry --days {args.days} --yes   (all of them)")
+        chosen = select("Last used on these dates. Unmark those to keep", rows, range(len(rows)))
+        if not chosen:
+            print("px: nothing deleted")
+            return
+        clean += ["-D", "ONLY=" + ";".join(found[i][1] for i in sorted(chosen))]
+    call([*clean, *script])
 
 
 def cmd_clean(p, args, rest):
@@ -2772,6 +2794,7 @@ def parser():
     group.add_argument("--registry", action="store_true",
                        help="from ~/.px/registry, the deps no project has used in --days (works anywhere)")
     s.add_argument("--days", type=int, metavar="N", help="with --registry: days without use (default 90; 0: all)")
+    s.add_argument("-y", "--yes", action="store_true", help="with --registry: delete them all, without asking which")
 
     add("migrate-check", cmd_migrate_check,
         "compare the sources this build compiles with an old build's compile_commands.json").add_argument(
@@ -2843,6 +2866,8 @@ def main():
             return
         if args.command == "clean" and args.days is not None and (args.days < 0 or not args.registry):
             die("--days: a number of days, 0 or more, with --registry")
+        if args.command == "clean" and args.yes and not args.registry:
+            die("--yes: with --registry only, the rest asks nothing")
         if args.command == "clean" and args.registry:
             args.days = 90 if args.days is None else args.days
             clean_registry(args)

@@ -349,8 +349,9 @@ twice: the second waits.
 They are in `~/.px/registry`, or in `PX_DEPS_CACHE_DIR`: the sources in `src/` and the
 built ones in `pkg/`. The sources and headers are read-only, as all your projects use them.
 
-Nothing deletes old ones by itself. `px clean --registry` deletes those that no project
-has used in 90 days, or in `--days <n>`, and lists them. A configure counts as a use, and
+Nothing deletes old ones by itself. `px clean --registry` lists those that no project has
+used in 90 days, or in `--days <n>`, for you to unmark the ones to keep, and deletes the
+rest. `-y` deletes them all without asking. A configure counts as a use, and
 so does a build that links something of yours. If a project still needs one, its next
 build makes it again. You can also delete the whole directory at any time.
 
