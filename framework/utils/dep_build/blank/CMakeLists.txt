@@ -12,6 +12,7 @@ set(text "")
 if(EXISTS "${CMAKE_BINARY_DIR}/blank.cmake") # its first configure
   include("${CMAKE_BINARY_DIR}/blank.cmake")
   file(READ "${CMAKE_BINARY_DIR}/blank.cmake" text) # some are only there
+  string(REPLACE "# end\n" "" text "${text}")
 endif()
 set(own "")
 get_property(only_here GLOBAL PROPERTY __px_store_only_here)

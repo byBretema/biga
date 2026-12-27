@@ -6,6 +6,9 @@
 cmake_minimum_required(VERSION 3.28)
 
 include("${PX_DEP_VARIABLES}") # the project's, project() may read some
+if(NOT px_dep_variables_end OR NOT PX_DEP_CACHE_END)
+  message(FATAL_ERROR "${PX_DEP_VARIABLES} or cache.cmake beside it was cut: is the disk full?")
+endif()
 project(px_dep LANGUAGES ${PX_DEP_LANGUAGES})
 
 set(__px_base_dir "${CMAKE_CURRENT_LIST_DIR}")

@@ -157,7 +157,8 @@ px update fmt glm
 
 - It changes the `TAG` in `cmake/deps.cmake`, one dependency at a time, and configures. One
   that fails goes back to its version, and the others stay.
-- It doesn't build. Run `px build` and `px test` afterwards to see if your code needs
+- It doesn't build your code, only the dependencies that are
+  [built once per machine](#build-dependencies-once). Run `px build` and `px test` afterwards to see if your code needs
   changes.
 - If `TAG` is a branch, it moves to the branch's last commit in `cmake/deps.lock`.
 - It leaves alone a `TAG` that is a commit, comes from a variable or is inside an `if()`,
@@ -402,6 +403,9 @@ What is different from a dependency that builds in your project:
 - **It knows only its place in the cache**: a library that compiles in its install
   directory, to find its data files, looks for them there. For one that you install or
   package, use `CACHE OFF`.
+- **A target it doesn't name may be missing**: spdlog built with its own fmt and another
+  import of fmt are two copies. `OPTIONS SPDLOG_FMT_EXTERNAL=ON`, or what your library
+  calls that option, has it use yours.
 - **Its own CMake can't be changed from yours**: `target_compile_options()` on its target fails,
   and its directories (`foo_BINARY_DIR`) don't exist. Use `CACHE OFF` for that.
 
@@ -421,7 +425,7 @@ A dependency that uses one with `CACHE OFF` builds in your project as well.
 
 ## Changing a dependency
 
-You can edit a library's sources in `.deps/<name>-src` to debug it. If it's
+You can edit a library's sources in `.deps/<org>_<repo>-src` to debug it. If it's
 [built once per machine](#build-dependencies-once), first add `CACHE OFF` to its import. px doesn't
 overwrite your changes: if it needs to fetch the library again, configure stops and
 prints the commands to save them as a patch.
