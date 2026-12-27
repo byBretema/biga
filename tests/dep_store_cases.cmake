@@ -352,9 +352,17 @@ function(cases_project)
   unset(ENV{PX_DEPS_CACHE})
   cached(OFF -DPX_DEPS_CACHE=OFF)
   cached(OFF)
+  # In a new build dir: off, unless the environment says ON.
+  file(REMOVE_RECURSE "${WORK}/two/.build")
+  cached(OFF)
+  file(REMOVE_RECURSE "${WORK}/two/.build")
+  set(ENV{PX_DEPS_CACHE} ON)
+  cached(ON)
+  unset(ENV{PX_DEPS_CACHE})
 endfunction()
 
 function(cases_cli)
+  set(ENV{PX_DEPS_CACHE} ON) # for what px configures
   repo(base v1 "int base() { return 1; }" "" INSTALL)
   repo(broken v1 "#error this is why" "" INSTALL)
   project(one)

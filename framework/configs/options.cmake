@@ -144,7 +144,7 @@ if(NOT DEFINED CACHE{PX_DEPS_CACHE} AND NOT DEFINED PX_DEPS_CACHE AND NOT "$ENV{
     set(PX_DEPS_CACHE OFF CACHE BOOL "")
   endif()
 endif()
-__px_option(PX_DEPS_CACHE      BOOL   ON                "Build deps once per machine, shared by its projects")
+__px_option(PX_DEPS_CACHE      BOOL   OFF               "Build deps once per machine, shared by its projects")
 # Empty: $PX_DEPS_CACHE_DIR, else ~/.px/registry.
 __px_option(PX_DEPS_CACHE_DIR  PATH   ""                "Where PX_DEPS_CACHE keeps them")
 # Empty: $PX_DEPS_MIRROR. Read at each fetch, so a mirror is no part of a

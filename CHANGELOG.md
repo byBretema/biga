@@ -6,17 +6,13 @@ for its own minor and, from 0.10, the one before it.
 
 ## 0.15.0
 
-Breaking:
-- Dependencies build once per machine, into `~/.px/registry`, and every project, git
-  worktree and build directory that needs the same ones uses them, instead of building
-  its own. `cmake/deps.cmake` stays as it is, unless it changes a dependency's own
-  targets: add `CACHE OFF` to that import. `px build --no-deps-cache` or
-  `PX_DEPS_CACHE=OFF` in the environment builds them in the project as before.
-  See "Build dependencies once" in `docs/dependencies.md`.
-- What can't be built apart from a project builds in it, as before, and configure says why.
-  One that fails to build apart does too, with a warning.
-
 Added:
+- Dependencies can build once per machine, into `~/.px/registry`, for every project, git
+  worktree and build directory that needs the same ones, instead of each building its own.
+  Off by default: `px build --deps-cache`, or `PX_DEPS_CACHE=ON` in the environment, turns
+  it on. `cmake/deps.cmake` stays as it is, unless it changes a dependency's own targets:
+  add `CACHE OFF` to that import. What can't be built apart from a project builds in it, as
+  before, and configure says why. See "Build dependencies once" in `docs/dependencies.md`.
 - `CACHE OFF` in a `px_import_dependency`, `PX_DEPS_CACHE` and `PX_DEPS_CACHE_DIR`.
 - `px clean --registry` deletes from there what no project has used in 90 days
   (`--days <n>`). It asks which, and `-y` doesn't.

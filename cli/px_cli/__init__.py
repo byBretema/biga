@@ -49,7 +49,7 @@ CHECKS = {
     "lto": ("PX_USE_LTO", "LTO in release and profile (on by default)"),
     "pch": ("PX_USE_PCH", "precompiled headers of targets with PCH (cold builds: CI)"),
     "deps_warnings": ("PX_DEPS_WARNINGS", "deps' own compiler warnings and configure messages"),
-    "deps_cache": ("PX_DEPS_CACHE", "deps built once per machine, in ~/.px/registry (on by default)"),
+    "deps_cache": ("PX_DEPS_CACHE", "deps built once per machine, in ~/.px/registry"),
 }
 
 # --<compiler>: C and C++ compiler. A versioned one (clang-19, g++-14) stands in

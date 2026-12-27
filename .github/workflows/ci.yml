@@ -71,7 +71,7 @@ jobs:
     env:
       CC: ${{ matrix.compiler == 'gcc' && 'gcc' || 'clang' }}
       CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
-      # One of the two with deps built in each project.
+      # One of the two with deps built once per machine.
       PX_DEPS_CACHE: ${{ matrix.compiler == 'gcc' && 'ON' || 'OFF' }}
 
     steps:
@@ -136,6 +136,8 @@ jobs:
     env:
       CC: ${{ matrix.compiler }}
       CXX: ${{ matrix.compiler }}
+      # One of the two with deps built once per machine, as on Linux.
+      PX_DEPS_CACHE: ${{ matrix.compiler == 'cl' && 'ON' || 'OFF' }}
 
     steps:
       - uses: actions/checkout@v7

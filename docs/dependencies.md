@@ -158,8 +158,8 @@ px update fmt glm
 - It changes the `TAG` in `cmake/deps.cmake`, one dependency at a time, and configures. One
   that fails goes back to its version, and the others stay.
 - It doesn't build your code, only the dependencies that are
-  [built once per machine](#build-dependencies-once). Run `px build` and `px test`
-  afterwards to see if your code needs changes.
+  [built once per machine](#build-dependencies-once), if you turned that on. Run
+  `px build` and `px test` afterwards to see if your code needs changes.
 - If `TAG` is a branch, it moves to the branch's last commit in `cmake/deps.lock`.
 - It leaves alone a `TAG` that is a commit, comes from a variable or is inside an `if()`,
   and says so.
@@ -327,9 +327,9 @@ their errors. `px build --deps-warnings` shows them.
 
 ## Where sources are
 
-Those [built once per machine](#build-dependencies-once) are in `~/.px/registry/src/`. The
-rest are fetched once into `.deps/`, and all your build directories use them. They are
-fetched again only when you change the URL, the `TAG` or a patch.
+Dependencies are fetched once into `.deps/`, and all your build directories use them. They
+are fetched again only when you change the URL, the `TAG` or a patch. Those
+[built once per machine](#build-dependencies-once) are in `~/.px/registry/src/` instead.
 
 You can share a directory between projects with `PX_DEPS_DIR`. It holds one version of
 each library, so those projects must use the same `TAG` and patches. If they don't, each
@@ -344,10 +344,20 @@ target_include_directories(${PX_TARGET} SYSTEM PRIVATE "${foo_dir}/code")
 
 ## Build dependencies once
 
-Each dependency is built once per machine, and every project, git worktree and build
-directory that needs the same one uses it. The first configure that needs it builds it,
-which can take minutes, and the rest take no time. Two configures at once don't build it
-twice: the second waits.
+px can build each dependency once per machine, for every project, git worktree and build
+directory that needs the same one. It's off by default: each build directory builds its
+own. To turn it on:
+
+```sh
+px build --deps-cache          # in this build directory, until --no-deps-cache
+export PX_DEPS_CACHE=ON        # in every new one
+```
+
+For everyone who builds a project, put `set(PX_DEPS_CACHE ON)` before `px_post_project()`
+in its `CMakeLists.txt`.
+
+The first configure that needs a dependency builds it, which can take minutes, and the
+rest take no time. Two configures at once don't build it twice: the second waits.
 
 They are in `~/.px/registry`, or in `PX_DEPS_CACHE_DIR`: the sources in `src/` and the
 built ones in `pkg/`. The headers are read-only, as all your projects use them.
@@ -361,16 +371,6 @@ rest. `-y` deletes them all without asking. A configure counts as a use, and
 so does a build that links something of yours. If a project still needs one, its next
 build makes it again; until then, its programs that use a shared library from there
 don't start. You can also delete the whole directory at any time.
-
-To build them in your project instead:
-
-```sh
-px build --no-deps-cache       # in this build directory, until --deps-cache
-export PX_DEPS_CACHE=OFF       # in every new one
-```
-
-For everyone who builds a project, put `set(PX_DEPS_CACHE OFF)` before `px_post_project()`
-in its `CMakeLists.txt`.
 
 **What makes another build**: the version, patches, `OPTIONS`, build type, compiler and
 its flags, the toolchain file, and the dependencies it uses. Also what it reads of your
