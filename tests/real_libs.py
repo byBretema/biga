@@ -58,7 +58,8 @@ LIBS = {
     "cli11": ("CLIUtils/CLI11", "CLI11::CLI11", "CLI/CLI.hpp", 'CLI::App("a").get_description() != "a"', ""),
     "stb": ("nothings/stb@master", "stb::stb", "stb_easy_font.h", "stb_easy_font_height(const_cast<char*>(\"\")) != 0", ""),
     "raylib": ("raysan5/raylib", "raylib::raylib", "raylib.h", "Vector2{1, 0}.x != 1 || GetRandomValue(1, 1) != 1",
-               "PLATFORM=Memory"),
+               # No window: its desktop needs X11's headers. That mode doesn't build with MSVC.
+               "PLATFORM=Memory" if sys.platform == "linux" else ""),
     "flatbuffers": ("google/flatbuffers", "FlatBuffers::FlatBuffers", "flatbuffers/flatbuffers.h",
                     "flatbuffers::FlatBufferBuilder().GetSize() != 0", ""),
     "magic_enum": ("Neargye/magic_enum", "magic_enum::magic_enum", "magic_enum/magic_enum.hpp",
