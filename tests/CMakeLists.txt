@@ -115,7 +115,7 @@ if(uv_exe)
   add_test(NAME px_cli_clean_readonly COMMAND ${CMAKE_COMMAND} -D "PX=${px_cli}" -D "TEMPLATE=${repo}/template"
     -D "DIR=${CMAKE_CURRENT_BINARY_DIR}/clean_readonly" -P "${CMAKE_CURRENT_SOURCE_DIR}/clean_readonly.cmake")
   set_tests_properties(px_cli_clean_readonly PROPERTIES FIXTURES_REQUIRED px_cli
-    PASS_REGULAR_EXPRESSION "removed read-only files")
+    PASS_REGULAR_EXPRESSION "removed read-only files.*--registry: checked")
   # Args of the program without `--`: px says where they go.
   add_test(NAME px_cli_run_args_hint COMMAND ${px_cli} run tool --foo)
   set_tests_properties(px_cli_run_args_hint PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"

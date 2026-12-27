@@ -518,6 +518,7 @@ function(__px_make_target target kind)
   if(compile_commands)
     add_dependencies(${target} ${compile_commands})
   endif()
+  __px_store_date_uses(${target})
   # The build's only: an installed lib's C++20 modules are built again by
   # its consumers, with the include dirs its export records.
   target_include_directories(${target} PRIVATE "$<BUILD_INTERFACE:${dir}>")

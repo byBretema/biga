@@ -17,6 +17,8 @@ Breaking:
 
 Added:
 - `CACHE OFF` in a `px_import_dependency`, `PX_DEPS_CACHE` and `PX_DEPS_CACHE_DIR`.
+- `px clean --registry` deletes from there what no project has used in 90 days
+  (`--days <n>`).
 - `px tree` says which dependencies come from there, and why the rest don't.
 
 ## 0.14.1

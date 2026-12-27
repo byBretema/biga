@@ -7,6 +7,8 @@
 #     install/   the package, used with find_package (its headers read-only)
 #     build/     what its build generated, for the debugger (objects deleted)
 #     mode       last, when complete: "cached", or "here|<why>"
+#     used       its date: the last use, to the day (dep_used.cmake; that of the
+#                sources: <same>.names), for clean_registry.cmake
 #     info.txt   its targets and packages, the system's files it was built with
 #
 # A dep is built in the project as without the cache ("here") when its own CMake
@@ -88,6 +90,7 @@ function(__px_store_import out)
   __px_source_stamp(stamp "${url}" "${ARG_TAG}" "${ARG_SUBMODULES}" "${ARG_PATCH}")
   __px_store_source(src commit how "${stamp}")
   set_property(GLOBAL PROPERTY __px_store_copy_${fetch_id} "${stamp}|${src}|${commit}")
+  __px_store_used("${src}.names")
   if(NOT EXISTS "${src}/CMakeLists.txt")
     __px_store_here("no CMakeLists.txt")
     return()
@@ -498,12 +501,35 @@ function(__px_store_package out out_reason)
       __px_store_build(mode)
     endif()
   endif()
+  __px_store_used("${pkg}/used")
   set(${out} "${pkg}" PARENT_SCOPE)
   set(reason "")
   if(mode MATCHES "^here\\|(.*)$")
     set(reason "${CMAKE_MATCH_1}")
   endif()
   set(${out_reason} "${reason}" PARENT_SCOPE)
+endfunction()
+
+
+# Dates <file> now, and after each link of an own target (__px_store_date_uses).
+function(__px_store_used file)
+  set(files "${file}")
+  include("${__px_base_dir}/utils/dep_used.cmake")
+  set_property(GLOBAL APPEND PROPERTY __px_store_used "${file}")
+  get_property(files GLOBAL PROPERTY __px_store_used)
+  list(REMOVE_DUPLICATES files)
+  file(WRITE "${CMAKE_BINARY_DIR}/CMakeFiles/px_deps/used.cmake"
+    "set(files [==[${files}]==])\ninclude([==[${__px_base_dir}/utils/dep_used.cmake]==])\n")
+endfunction()
+
+
+# A link, not each build: a build with nothing to do stays so ("no work to do").
+function(__px_store_date_uses target)
+  get_property(files GLOBAL PROPERTY __px_store_used)
+  if(files)
+    add_custom_command(TARGET ${target} POST_BUILD VERBATIM
+      COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_BINARY_DIR}/CMakeFiles/px_deps/used.cmake")
+  endif()
 endfunction()
 
 
@@ -728,6 +754,7 @@ endforeach()
   __px_store_prune("${build}")
   # What "go to definition" opens: one project's edit would reach all of them.
   __px_writable("${pkg}/install/include" OFF)
+  file(WRITE "${pkg}/used" "")
   file(WRITE "${pkg}/info.txt" "${info}")
   file(WRITE "${pkg}/mode" "cached\n")
   string(TIMESTAMP ended "%s" UTC)
@@ -740,6 +767,7 @@ endfunction()
 # A dep that is built in the project: only that is kept.
 macro(__px_store_done mode)
   file(REMOVE_RECURSE "${build}" "${pkg}/install")
+  file(WRITE "${pkg}/used" "")
   file(WRITE "${pkg}/info.txt" "")
   file(WRITE "${pkg}/mode" "${mode}\n")
 endmacro()

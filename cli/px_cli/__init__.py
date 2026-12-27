@@ -703,6 +703,16 @@ def cmd_package(p, args, rest):
     p.build(["package"])
 
 
+def clean_registry(args):
+    """framework/utils/clean_registry.cmake; in a project, of the directory its preset names."""
+    store = os.environ.get("PX_DEPS_CACHE_DIR", "")
+    here = Path.cwd().resolve()
+    if any((d / "cmake/px/px.cmake").is_file() for d in (here, *here.parents)):
+        store = Project(args).setting("PX_DEPS_CACHE_DIR")
+    call(["cmake", "-D", f"PX_DEPS_CACHE_DIR={store}", "-D", f"DAYS={args.days}",
+          "-P", FRAMEWORK / "utils/clean_registry.cmake"])
+
+
 def cmd_clean(p, args, rest):
     paths = []
     if not args.deps or args.all:
@@ -2759,6 +2769,9 @@ def parser():
     group = s.add_mutually_exclusive_group()
     group.add_argument("--deps", action="store_true", help="the fetched deps (.deps/) only")
     group.add_argument("--all", action="store_true", help="build outputs and deps")
+    group.add_argument("--registry", action="store_true",
+                       help="from ~/.px/registry, the deps no project has used in --days (works anywhere)")
+    s.add_argument("--days", type=int, metavar="N", help="with --registry: days without use (default 90; 0: all)")
 
     add("migrate-check", cmd_migrate_check,
         "compare the sources this build compiles with an old build's compile_commands.json").add_argument(
@@ -2827,6 +2840,12 @@ def main():
             return
         if args.command == "self":
             cmd_self_update(args)
+            return
+        if args.command == "clean" and args.days is not None and (args.days < 0 or not args.registry):
+            die("--days: a number of days, 0 or more, with --registry")
+        if args.command == "clean" and args.registry:
+            args.days = 90 if args.days is None else args.days
+            clean_registry(args)
             return
         p = Project(args)
         # upgrade moves the project to this px's release: never another px's;

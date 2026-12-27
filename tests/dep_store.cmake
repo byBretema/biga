@@ -3,7 +3,7 @@
 # another project and by two that configure at once; one that uses another; what
 # makes a new build (OPTIONS, -D, a patch, a new version of a dep it uses, a changed
 # system file) and what doesn't; those built in the project, and why; CACHE OFF; a
-# build that fails; its install, moved; a package deleted while in use; multi-config.
+# build that fails; its install, moved; a package deleted while in use; multi-config; what clean_registry.cmake deletes.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 find_program(GIT git REQUIRED)
@@ -357,4 +357,42 @@ foreach(args "-S;${WORK}/consumer;-B;${WORK}/consumer/build;-G;Ninja;-DCMAKE_BUI
   endif()
 endforeach()
 file(RENAME "${WORK}/store_away" "${store}")
+
+# clean_registry.cmake: what no project used in 90 days, by dates that a link
+# renews. All made old: the archive keeps the time it's told.
+project(dated)
+uses(dated "base v2;plain v1" "return base() - 2 + plain();")
+configure(dated)
+run(dated)
+file(GLOB used RELATIVE "${store}" "${store}/pkg/*/used" "${store}/src/*.names")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${WORK}/old.tar" "--mtime=2020-01-01 00:00:00" ${used}
+  WORKING_DIRECTORY "${store}" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar xf "${WORK}/old.tar" WORKING_DIRECTORY "${store}" COMMAND_ERROR_IS_FATAL ANY)
+function(clean days kept_packages kept_sources)
+  execute_process(COMMAND "${CMAKE_COMMAND}" -D "PX_DEPS_CACHE_DIR=${store}" -D "DAYS=${days}" -P "${PX_DIR}/utils/clean_registry.cmake"
+    OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
+  set(left "")
+  foreach(kind pkg src)
+    file(GLOB dirs LIST_DIRECTORIES ON RELATIVE "${store}/${kind}" "${store}/${kind}/*")
+    list(FILTER dirs EXCLUDE REGEX "\\.(lock|names)$")
+    list(TRANSFORM dirs REPLACE "-.*" "")
+    list(APPEND left "${kind}: ${dirs}")
+  endforeach()
+  if(rc OR NOT "${left}" STREQUAL "pkg: ${kept_packages};src: ${kept_sources}")
+    message(FATAL_ERROR "clean of ${days} days: ${rc}, left '${left}', expected '${kept_packages}', '${kept_sources}':\n${out}")
+  endif()
+endfunction()
+run(dated) # nothing to link: not used
+foreach(file IN LISTS used)
+  file(TIMESTAMP "${store}/${file}" date "%Y")
+  if(NOT date STREQUAL "2020" AND NOT date STREQUAL "2019") # by the time zone
+    message(FATAL_ERROR "${file}: dated ${date} by a build that did nothing")
+  endif()
+endforeach()
+file(APPEND "${WORK}/dated/projects/app/main.cpp" "// edited\n")
+run(dated)
+clean(90 "base;broken;plain" "base;broken;plain") # broken: failed just now
+configure(dated)
+clean(0 "" "")
+run(dated)
 message(STATUS "deps cache: all cases passed")

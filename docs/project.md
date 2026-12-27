@@ -225,4 +225,9 @@ a parent project's.
 px clean            # builds, installs, .cache/ and compile_commands.json
 px clean --deps     # fetched dependencies
 px clean --all      # both
+px clean --registry # from ~/.px/registry, the dependencies unused for 90 days
 ```
+
+`--registry` cleans what [all your projects share](dependencies.md#build-dependencies-once),
+so it works in any directory, and is never part of `--all`. `--days <n>` changes the 90
+days, and `--days 0` deletes all of it.
