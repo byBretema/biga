@@ -127,6 +127,9 @@ if(uv_exe)
     -P "${CMAKE_CURRENT_SOURCE_DIR}/run_only_exe.cmake")
   set_tests_properties(biga_cli_run_only_exe PROPERTIES FIXTURES_REQUIRED biga_cli
     PASS_REGULAR_EXPRESSION "biga run without a name: checked")
+  add_test(NAME biga_cli_examples COMMAND ${CMAKE_COMMAND} -D "BIGA=${biga_cli}" -D "TEMPLATE=${repo}/template"
+    -D "BIGA_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/examples" -P "${CMAKE_CURRENT_SOURCE_DIR}/examples.cmake")
+  set_tests_properties(biga_cli_examples PROPERTIES FIXTURES_REQUIRED biga_cli PASS_REGULAR_EXPRESSION "examples: checked")
   # biga add, link, unlink, remove, with their questions.
   add_test(NAME biga_cli_add COMMAND ${CMAKE_COMMAND} -D "BIGA=${biga_cli}" -D "PYTHON=${biga_python}"
     -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/add"

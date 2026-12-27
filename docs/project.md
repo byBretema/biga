@@ -52,7 +52,7 @@ environment](configuration.md#visual-studios-compiler-environment).
 ```
 CMakeLists.txt        project name, version, and the biga calls
 CMakePresets.json     build presets: biga's (included), then yours
-cmake/biga/             owned by biga, replaced by `biga upgrade`: don't edit it
+cmake/biga/           owned by biga, replaced by `biga upgrade`: don't edit it
 cmake/deps.cmake      the third-party dependencies, one block each
 cmake/deps.lock       the commit of each dependency (written by configure)
 cmake/patches/        your changes to dependencies
@@ -60,6 +60,7 @@ cmake/vendor/         the dependencies' sources, if you want them (biga vendor)
 projects/<name>/      one target per directory: an executable or a library
 tests/*.cpp           one test per file, tests/common/ shared
 tests/test_<name>/    a test with its own files or dependencies
+examples/*.cpp        one program per file, not installed
 vendor/               third-party code you copy in
 .github/workflows/    CI with GCC and Clang
 

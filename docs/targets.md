@@ -8,6 +8,7 @@ Each directory under `projects/` is one target. `biga new` creates it:
 biga new app              # an executable
 biga new util --lib       # a shared library (--static, --header and --module: other kinds)
 biga new util --test      # a test, tests/test_util.cpp
+biga new hello --example  # a program that shows how to use it, examples/hello.cpp
 ```
 
 Its `CMakeLists.txt` is usually one line. Every source file in the directory is
@@ -266,6 +267,29 @@ biga_make_test(test_net DEPS myproj::net myproj::tests_common)
 
 Tests go in `tests/`. An `add_test()` in a directory under `projects/` runs too, but
 configure warns. The tests of your dependencies never run.
+
+## Examples
+
+Each source file directly in `examples/` is a program that shows how to use your code, or
+that you try things with. `biga new hello --example` writes `examples/hello.cpp`.
+
+```sh
+biga run hello
+```
+
+They build with the rest of the project, so they can't go out of date unnoticed, but they are
+never installed, and a parent project doesn't build them. `biga run` without a name still
+runs the project's own executable.
+
+`examples/CMakeLists.txt` lists what they all link (`biga link util examples`):
+
+```cmake
+biga_make_examples(DEPS myproj::util)
+```
+
+A header there is for all of them. An example with more files gets a directory,
+`examples/<name>/`, with `biga_make_exe(<name> NO_INSTALL ...)` in its `CMakeLists.txt`, and an
+`add_subdirectory(<name>)` in `examples/CMakeLists.txt`.
 
 ## Testing unexported code
 

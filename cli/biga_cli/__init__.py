@@ -465,7 +465,7 @@ class Project:
         myproj_util), a one-file test's without its test_ prefix (geo is
         test_geo). Others (install, a CMake target) pass as given."""
         rows = self.target_rows() or []
-        known = {r[1]: r[1] for r in rows if r[0] in ("exe", "test", "legacy")}
+        known = {r[1]: r[1] for r in rows if r[0] in ("exe", "test", "example", "legacy")}
         known.update({r[1]: r[3] if len(r) > 3 else r[1] for r in rows if r[0] == "lib"})
         tests = {r[1] for r in rows if r[0] == "test"}
         return [known.get(n) or (f"test_{n}" if f"test_{n}" in tests else n) for n in names]
@@ -485,6 +485,11 @@ class Project:
                 if f.suffix in SOURCE_SUFFIXES:
                     names.append(f.stem if f.stem.startswith("test_") else f"test_{f.stem}")
         return sorted(names)
+
+    def examples(self):
+        """Each source file in examples/."""
+        found = (self.root / "examples").glob("*") if (self.root / "examples/CMakeLists.txt").is_file() else ()
+        return sorted(f.stem for f in found if f.suffix in SOURCE_SUFFIXES)
 
     def names(self, pattern):
         """Dirs under projects/ whose CMakeLists.txt holds pattern."""
@@ -508,12 +513,14 @@ def cmd_list(p, args, rest):
         section("Executables (biga run <name>)", sorted(r[1] for r in rows if r[0] == "exe"))
         section("Libraries", sorted(f"{r[1]} ({r[2].lower().replace('_', '-')})" for r in rows if r[0] == "lib"))
         section("Tests (biga test <name>)", sorted(r[1] for r in rows if r[0] == "test"))
+        section("Examples (biga run <name>)", sorted(r[1] for r in rows if r[0] == "example"))
         section("Legacy, plain CMake (biga_add_legacy): convert in this order",
                 [f"{i}. {line}" for i, line in enumerate(p.legacy(), 1)])
     else:
         section("Executables (biga run <name>)", p.names("biga_make_exe("))
         section("Libraries", p.names("biga_make_lib("))
         section("Tests (biga test <name>)", p.tests())
+        section("Examples (biga run <name>)", p.examples())
         print("No target list from a configure yet: read from the CMakeLists.txt files (`biga config` writes the real one)\n")
     out = subprocess.run(["cmake", "--list-presets"], cwd=p.root, capture_output=True, text=True).stdout
     presets = re.findall(r'^\s+"([^"]+)"', out, re.M)
@@ -569,7 +576,7 @@ class Tree:
             user, used = (other, node) if users else (node, other)
             asked = self.asks.get((user, used))
             self.wanted = "" if not asked else "  " + asked[1] + (f"asks for {asked[0]}" if users else f"{asked[0]} is asked for")
-            if self.own(user) and self.nodes[user][2] not in ("exe", "test", "module") and (users or scope == "private"):
+            if self.own(user) and self.nodes[user][2] not in ("exe", "test", "example", "module") and (users or scope == "private"):
                 self.wanted = f"  {'PRIVATE_DEPS' if scope == 'private' else 'DEPS'}" + self.wanted
             last = i == len(links)
             self.draw(other, users, seen, bars + (end if last else tee), bars + ("   " if last else bar))
@@ -592,6 +599,7 @@ def read_tree(p):
     file = Path(build_dir) / "biga_tree.txt"
     current = preset == p.preset and build_dir and generated(Path(build_dir)) and file.is_file()
     sources = [p.root / "CMakeLists.txt", *(p.root / "cmake").glob("*.cmake"), *(p.root / "tests").glob("**/CMakeLists.txt"),
+               *(p.root / "examples").glob("**/CMakeLists.txt"),
                *(p.root / "projects").glob("**/CMakeLists.txt")]
     if not current or max((f.stat().st_mtime for f in sources if f.is_file()), default=0) > file.stat().st_mtime:
         seed(p.root, p.loader, p.setting)
@@ -951,7 +959,7 @@ def cmd_crash(p, args, rest):
 
 def cmd_new(p, args, rest):
     kind = ("SHARED" if args.lib else "STATIC" if args.static else "HEADER_ONLY" if args.header
-            else "MODULE" if args.module else "TEST" if args.test else "EXE")
+            else "MODULE" if args.module else "TEST" if args.test else "EXAMPLE" if args.example else "EXE")
     p.script("new_target.cmake", f"NAME={args.name}", f"TYPE={kind}")
 
 
@@ -1137,7 +1145,7 @@ def put_arg(text, after, value):
 
 class Target:
     """A biga_make_* call that links deps: `name` as biga list shows it, `kind`
-    (EXE, SHARED, STATIC, HEADER_ONLY, MODULE, TEST, TESTS) and `why` biga can't
+    (EXE, SHARED, STATIC, HEADER_ONLY, MODULE, TEST, TESTS, EXAMPLES) and `why` biga can't
     edit it, if so."""
     def __init__(self, root, file, name, kind, line):
         self.root, self.file, self.name, self.kind, self.line = root, file, name, kind, line
@@ -1149,7 +1157,7 @@ class Target:
 
     @property
     def label(self):
-        return {"EXE": "executable", "TEST": "test", "TESTS": "each one-file test"}.get(
+        return {"EXE": "executable", "TEST": "test", "TESTS": "each one-file test", "EXAMPLES": "each one-file example"}.get(
             self.kind, self.kind.lower().replace("_", "-") + " library")
 
     def call(self, text):
@@ -1207,6 +1215,8 @@ def target_of(command, args):
     words = [a[0].strip('"') for a in args]
     if command == "biga_make_tests":
         return "tests", "TESTS"
+    if command == "biga_make_examples":
+        return "examples", "EXAMPLES"
     if command in ("biga_make_exe", "biga_make_test") and words:
         return words[0], "EXE" if command == "biga_make_exe" else "TEST"
     if command == "biga_make_lib" and len(words) > 1:
@@ -1254,7 +1264,7 @@ def put_back(before, written):
 def link_targets(root):
     """The targets under projects/ and tests/, as their CMakeLists.txt say."""
     out = {}
-    for top in ("projects", "tests"):
+    for top in ("projects", "tests", "examples"):
         for file in sorted((root / top).rglob("CMakeLists.txt")):
             text = read_text(file)
             for command, args, start, _, nested in cmake_calls(text):
@@ -1731,7 +1741,7 @@ def mentions(root, dep, edits=None):
     edits: {file: text}, in place of what's on disk."""
     word = re.compile(rf"(?<![\w:.+-]){re.escape(dep)}(?![\w:.+-])")
     files = [root / "CMakeLists.txt", *sorted((root / "cmake").glob("*.cmake")),
-             *(f for top in ("projects", "tests") for f in sorted((root / top).rglob("CMakeLists.txt")))]
+             *(f for top in ("projects", "tests", "examples") for f in sorted((root / top).rglob("CMakeLists.txt")))]
     out = []
     for file in files:
         if file == root / "cmake/deps.cmake" or not file.is_file():
@@ -2911,7 +2921,7 @@ def parser():
     s.set_defaults(func=None)
 
     s = add("new", cmd_new, "new target in projects/<name>/: an executable unless a lib kind is given; "
-            "--test: tests/test_<name>.cpp")
+            "--test: tests/test_<name>.cpp, --example: examples/<name>.cpp")
     s.add_argument("name")
     kind = s.add_mutually_exclusive_group()
     kind.add_argument("--lib", action="store_true", help="shared library")
@@ -2919,6 +2929,7 @@ def parser():
     kind.add_argument("--header", action="store_true", help="header-only library")
     kind.add_argument("--module", action="store_true", help="plugin, loaded at run time (dlopen, QPluginLoader)")
     kind.add_argument("--test", action="store_true", help="test in tests/test_<name>.cpp (test_ added if missing)")
+    kind.add_argument("--example", action="store_true", help="program in examples/<name>.cpp, not installed")
 
     s = add("add", cmd_add, "add a dependency to cmake/deps.cmake: biga add <org>/<repo>[@<version>] (GitHub; gl:, bb:, cb: "
             "before it for GitLab, Bitbucket, Codeberg), a git URL, or --system <package>", [preset])
@@ -2984,7 +2995,7 @@ def parser():
     add("user", cmd_user, "personal presets: cmake/presets/users/<name>.json (committed), "
         "included by this machine's CMakeUserPresets.json").add_argument("name", help="your name, as the file's")
     add("set-remote", cmd_set_remote, "set the project's git remote origin (added, or replaced)").add_argument("url")
-    add("format", cmd_format, "clang-format over projects/ and tests/").add_argument(
+    add("format", cmd_format, "clang-format over projects/, tests/ and examples/").add_argument(
         "--check", action="store_true", help="fail on unformatted files instead (what CI runs)")
 
     s = add("crash", cmd_crash, "the target's last crash as the OS recorded it: cause and stack")
