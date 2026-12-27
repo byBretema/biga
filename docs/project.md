@@ -56,6 +56,7 @@ cmake/biga/             owned by biga, replaced by `biga upgrade`: don't edit it
 cmake/deps.cmake      the third-party dependencies, one block each
 cmake/deps.lock       the commit of each dependency (written by configure)
 cmake/patches/        your changes to dependencies
+cmake/vendor/         the dependencies' sources, if you want them (biga vendor)
 projects/<name>/      one target per directory: an executable or a library
 tests/*.cpp           one test per file, tests/common/ shared
 tests/test_<name>/    a test with its own files or dependencies

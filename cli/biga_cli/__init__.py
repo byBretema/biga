@@ -646,6 +646,11 @@ def cmd_config(p, args, rest):
     p.configure(always=True)
 
 
+def cmd_vendor(p, args, rest):
+    seed(p.root, p.loader, p.setting)
+    call(["cmake", "-S", p.root, "--preset", p.preset, "-D", "BIGA_VENDOR=ON"], cwd=p.root)
+
+
 def cmd_build(p, args, rest):
     p.build(args.targets, rest)
     if args.timings:
@@ -1555,6 +1560,11 @@ def show_choices(title, rows, *commands):
     sys.exit(1)
 
 
+def vendor_note(p):
+    if (p.root / "cmake/vendor").is_dir():
+        print("cmake/vendor/ doesn't have that yet: `biga vendor`")
+
+
 def try_edits(p, edits):
     """Writes {file: text} and configures: the run. If that fails, the files
     are put back."""
@@ -2318,6 +2328,7 @@ def cmd_add(p, args, rest):
         print("\n".join(broken[0].splitlines()[:30]), flush=True)
         print(f"biga: {name} doesn't build (above); it may need CMake options, its OPTIONS")
     print(f"Added {name} {tag} to cmake/deps.cmake{headers}" + (f", with OPTIONS {options}" if options else ""))
+    vendor_note(p)
     offer_links(p, [name])
 
 
@@ -2522,6 +2533,7 @@ def cmd_update(p, args, rest):
         failed.append(dep)
         print(error + f"\n{what}: doesn't configure (above), left at {dep.tag}", flush=True)
     if len(failed) < len(chosen):
+        vendor_note(p)
         print("The project configures; `biga build` and `biga test` tell if the code needs changes")
     if failed:
         sys.exit(1)
@@ -2942,6 +2954,8 @@ def parser():
     group = s.add_mutually_exclusive_group()
     group.add_argument("target", nargs="?", help="only what this target, or dependency, uses")
     group.add_argument("--who", metavar="<dependency>", help="the tree the other way: who uses it (a dependency, or a library of the project)")
+    add("vendor", cmd_vendor, "copy the sources of the fetched dependencies into cmake/vendor/, to build without network "
+        "(update them: again after biga update)", [preset])
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, compiler, checks])
     s = add("build", cmd_build, "build the given targets, or all: biga build [<targets>] [-- <build tool args>]", [build])
     s.add_argument("targets", nargs="*")
