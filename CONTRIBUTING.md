@@ -53,7 +53,7 @@ dependencies are fetched, linked or installed:
 just test_real                             # all, some minutes
 just test_real fmt curl                    # some
 just test_real fmt@11.0.2                  # a version, instead of the latest release
-just test_real --cache fmt                 # with PX_DEPS_CACHE, from an empty cache
+just test_real --cache fmt                 # deps built once, from an empty cache
 python3 tests/real_libs.py --no-skip       # one that isn't installed fails, instead of skipped
 ```
 

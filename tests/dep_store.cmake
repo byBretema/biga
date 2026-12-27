@@ -3,7 +3,7 @@
 # another project and by two that configure at once; one that uses another; what
 # makes a new build (OPTIONS, -D, a patch, a new version of a dep it uses, a changed
 # system file) and what doesn't; those built in the project, and why; CACHE OFF; a
-# build that fails; its install, moved.
+# build that fails; its install, moved; a package deleted while in use; multi-config.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 find_program(GIT git REQUIRED)
@@ -222,6 +222,57 @@ file(WRITE "${WORK}/system/libsys.txt" "another")
 configure(two BUILDS sys)
 configure(two)
 run(two)
+
+# Read-only headers, and one deleted while in use: the next build makes it again.
+if(UNIX)
+  execute_process(COMMAND find "${store}/src" "${store}/pkg" -path "*/include/*" -type f -perm -200 -not -path "*/build/*"
+    -not -path "*/.git/*" OUTPUT_VARIABLE out)
+  if(out)
+    message(FATAL_ERROR "headers that can be edited:\n${out}")
+  endif()
+endif()
+uses(one "base v2" "return base() - 2;")
+configure(one)
+run(one)
+file(REMOVE_RECURSE "${store}/pkg" "${store}/src")
+run(one)
+
+# Multi-config: each config with its own package, that of a single-config build.
+# conf's CMake does more in a Debug build, and its header is made for each.
+repo(conf v1 "#ifdef NDEBUG\nint conf() { return 1; }\n#else\nint conf() { return 0; }\n#endif" "if(CMAKE_BUILD_TYPE STREQUAL Debug)
+  target_compile_definitions(conf PUBLIC CONF_DEBUG)
+endif()
+file(WRITE \${CMAKE_CURRENT_BINARY_DIR}/conf_type.h \"#define CONF_TYPE \${CMAKE_BUILD_TYPE}\\n\")
+target_include_directories(conf PUBLIC \$<BUILD_INTERFACE:\${CMAKE_CURRENT_BINARY_DIR}>)
+install(FILES \${CMAKE_CURRENT_BINARY_DIR}/conf_type.h DESTINATION include)" INSTALL)
+project(multi)
+uses(multi "base v1;user v1;conf v1" "enum { Debug, Release };
+#include <conf_type.h>
+#if defined(NDEBUG) == defined(CONF_DEBUG)
+#error the interface of another config
+#endif
+  return user() - 10 + conf() - CONF_TYPE;")
+configure(multi BUILDS base user conf)
+file(REMOVE_RECURSE "${WORK}/multi/.build")
+command_of(command multi)
+list(REMOVE_ITEM command Ninja -DCMAKE_BUILD_TYPE=Debug)
+list(TRANSFORM command REPLACE "^-G$" "-GNinja Multi-Config")
+foreach(built "base;user;conf" "")
+  execute_process(COMMAND ${command} "-DCMAKE_CONFIGURATION_TYPES=Debug;Release" OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
+  string(REGEX MATCHALL "px: building [a-z]+" got "${out}")
+  list(TRANSFORM got REPLACE "px: building " "")
+  if(rc OR NOT "${got}" STREQUAL "${built}")
+    message(FATAL_ERROR "multi-config: ${rc}, built '${got}', expected '${built}' (Release only)\n${out}")
+  endif()
+endforeach()
+foreach(config Debug Release)
+  foreach(args "--build;${WORK}/multi/.build;--config;${config}" "-E;env;${WORK}/multi/.build/bin/${config}/app")
+    execute_process(COMMAND "${CMAKE_COMMAND}" ${args} OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
+    if(rc)
+      message(FATAL_ERROR "multi-config, ${config}, cmake ${args}: ${rc}\n${out}")
+    endif()
+  endforeach()
+endforeach()
 
 # Built in the project, each with its reason, the same with the store filled.
 uses(two "plain v1;onplain v1;fetches v1;base v1 CACHE OFF;user v1" "return plain() + onplain() + fetches() + user() - 10;")

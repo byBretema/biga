@@ -1415,7 +1415,17 @@ endif()
 
 # One ccache for all, outside the fixture sources.
 get_property(tests DIRECTORY PROPERTY TESTS)
-set_tests_properties(${tests} PROPERTIES ENVIRONMENT "CCACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/ccache")
+set_tests_properties(${tests} PROPERTIES ENVIRONMENT "CCACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/ccache;PX_DEPS_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/registry")
+# Built by the framework of before otherwise (its sources stay).
+file(REMOVE_RECURSE "${CMAKE_CURRENT_BINARY_DIR}/registry/pkg")
+# These read .deps/, a dep's own dirs or targets, or what an import built in the
+# project says.
+set(deps_here_tests px_cli_add px_cli_tree deps_build_type_option install_components dep_install_unused dep_scope)
+foreach(test IN LISTS deps_here_tests)
+  if(test IN_LIST tests)
+    set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT "PX_DEPS_CACHE=OFF")
+  endif()
+endforeach()
 # These check where ccache's cache goes without it.
 if(ccache_dir_tests)
   set_tests_properties(${ccache_dir_tests} PROPERTIES ENVIRONMENT_MODIFICATION "CCACHE_DIR=unset:")

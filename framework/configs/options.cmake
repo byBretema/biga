@@ -135,13 +135,13 @@ __px_option(PX_DEPS_DIR        PATH   ""                "Where dependency source
 __px_option(PX_DEPS_BUILD_TYPE STRING ""                "Build type of dependencies, empty: the project's (single-config generators only)")
 __px_option(PX_DEPS_WARNINGS   BOOL   OFF               "Deps' own warnings and messages: compiler (hidden: -w, /w) and configure (errors only)")
 __px_option(PX_DEPS_ONE_COPY   BOOL   ON                "A dep that fetches a library the project imports gets that import")
-# Default: $PX_DEPS_CACHE, for every project of the machine.
-set(__deps_cache OFF)
-if("$ENV{PX_DEPS_CACHE}")
-  set(__deps_cache ON)
+# Off with $PX_DEPS_CACHE too, for every project of the machine.
+set(__deps_cache ON)
+if(NOT "$ENV{PX_DEPS_CACHE}" STREQUAL "" AND NOT "$ENV{PX_DEPS_CACHE}")
+  set(__deps_cache OFF)
 endif()
-__px_option(PX_DEPS_CACHE      BOOL   ${__deps_cache}   "Build deps once per machine, shared by its projects (experimental)")
-# Empty: $PX_DEPS_CACHE_DIR, else ~/.cache/px (Windows: %LOCALAPPDATA%/px).
+__px_option(PX_DEPS_CACHE      BOOL   ${__deps_cache}   "Build deps once per machine, shared by its projects")
+# Empty: $PX_DEPS_CACHE_DIR, else ~/.px/registry.
 __px_option(PX_DEPS_CACHE_DIR  PATH   ""                "Where PX_DEPS_CACHE keeps them")
 # Empty: $PX_DEPS_MIRROR. Read at each fetch, so a mirror is no part of a
 # dep's identity (stamp, deps.lock).

@@ -40,14 +40,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build ccache mold libclang-rt-18-dev clang-tidy
 
-      # px and dep sources are reused while their stamp (URL, TAG, PATCH)
-      # matches: a stale cache only re-fetches what changed.
-      - name: Cache dependency sources
+      # px, dep sources and built deps are reused while nothing they depend on
+      # changes: a stale cache only fetches and builds what did.
+      - name: Cache dependencies
         uses: actions/cache@v6
         with:
-          path: .deps
-          key: deps-${{ hashFiles('cmake/**') }}
-          restore-keys: deps-
+          path: |
+            .deps
+            ~/.px/registry
+          key: deps-${{ matrix.compiler }}-${{ hashFiles('cmake/**') }}
+          restore-keys: deps-${{ matrix.compiler }}-
 
       - name: Cache ccache
         uses: actions/cache@v6

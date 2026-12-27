@@ -71,6 +71,8 @@ jobs:
     env:
       CC: ${{ matrix.compiler == 'gcc' && 'gcc' || 'clang' }}
       CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
+      # One of the two with deps built in each project.
+      PX_DEPS_CACHE: ${{ matrix.compiler == 'gcc' && 'ON' || 'OFF' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -100,6 +102,7 @@ jobs:
           path: |
             tests/.deps
             .build/tests/*/.deps
+            .build/tests/registry/src
           key: deps-${{ hashFiles('tests/fixtures/*/cmake/**') }}
           restore-keys: deps-
 

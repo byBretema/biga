@@ -47,6 +47,7 @@ CHECKS = {
     "lto": ("PX_USE_LTO", "LTO in release and profile (on by default)"),
     "pch": ("PX_USE_PCH", "precompiled headers of targets with PCH (cold builds: CI)"),
     "deps_warnings": ("PX_DEPS_WARNINGS", "deps' own compiler warnings and configure messages"),
+    "deps_cache": ("PX_DEPS_CACHE", "deps built once per machine, in ~/.px/registry (on by default)"),
 }
 
 # --<compiler>: C and C++ compiler. A versioned one (clang-19, g++-14) stands in
@@ -2676,6 +2677,7 @@ def parser():
     checks = argparse.ArgumentParser(add_help=False)
     for name, (_, what) in CHECKS.items():
         checks.add_argument("--" + name.replace("_", "-"), action=argparse.BooleanOptionalAction, help=what)
+    checks.add_argument("--deps-no-cache", dest="deps_cache", action="store_false", default=None, help=argparse.SUPPRESS)
     checks.add_argument("--warnings", choices=["strict", "baseline"],
                         help="own targets' warnings: px's strict set (default), or baseline (-Wall -Wextra -Wpedantic)")
     checks.add_argument("--fresh", action="store_true", help="reconfigure from scratch")

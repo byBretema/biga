@@ -245,7 +245,7 @@ them does it only if its targets are missing. Move that one after the others in
 | `COMPILERS` | Minimum compiler versions, checked before fetching: `GNU=13 Clang=18`. |
 | `PACKAGE` | Its `find_package` name, if it isn't the part before `::`. |
 | `INSTALL_HEADERS` | px installs its headers, instead of running its install rules. With directories or files after it, only those and what they include: `INSTALL_HEADERS Eigen unsupported`. For header-only libraries. |
-| `CACHE` | `OFF`: built in your project, with [`PX_DEPS_CACHE`](#build-dependencies-once) on. |
+| `CACHE` | `OFF`: built in your project, not [once per machine](#build-dependencies-once). |
 | `DUPLICATE_OK` | No warning if several shared libraries have a copy: [One copy per shared lib](targets.md#one-copy-per-shared-lib). |
 
 ### When you change the version
@@ -325,8 +325,8 @@ their errors. `px build --deps-warnings` shows them.
 
 ## Where sources are
 
-Dependencies are fetched once into `.deps/`, and all your build directories use them.
-They are fetched again only when you change the URL, the `TAG` or a patch.
+Those [built once per machine](#build-dependencies-once) are in `~/.px/registry/src/`. The
+rest are fetched once into `.deps/`, and all your build directories use them. They are fetched again only when you change the URL, the `TAG` or a patch.
 
 You can share a directory between projects with `PX_DEPS_DIR`. It holds one version of
 each library, so those projects must use the same `TAG` and patches. If they don't, each
@@ -341,35 +341,36 @@ target_include_directories(${PX_TARGET} SYSTEM PRIVATE "${foo_dir}/code")
 
 ## Build dependencies once
 
-Experimental, and off by default. Every git worktree, project and build directory
-builds its own copy of each dependency. With `PX_DEPS_CACHE`, each one is built once per
-machine, and all of them use it:
+Each dependency is built once per machine, and every project, git worktree and build
+directory that needs the same one uses it. The first configure that needs it builds it,
+which can take minutes, and the rest take no time. Two configures at once don't build it
+twice: the second waits.
+
+They are in `~/.px/registry`, or in `PX_DEPS_CACHE_DIR`: the sources in `src/` and the
+built ones in `pkg/`. The sources and headers are read-only, as all your projects use them.
+You can delete it at any time: the next build makes again what it needs. Nothing deletes
+old ones yet.
+
+To build them in your project instead:
 
 ```sh
-cmake --preset debug -D PX_DEPS_CACHE=ON   # this build directory
-export PX_DEPS_CACHE=ON                    # every new build directory
+px build --no-deps-cache       # in this build directory, until --deps-cache
+export PX_DEPS_CACHE=OFF       # in every new one
 ```
-
-`cmake/deps.cmake` stays as it is. The first configure that needs a dependency builds
-it, which can take minutes, and the rest take no time. Two configures at once don't
-build it twice: the second waits.
-
-They are in `~/.cache/px` (Windows: `%LOCALAPPDATA%\px`), or in `PX_DEPS_CACHE_DIR`: the
-sources in `src/`, read-only, and the built ones in `pkg/`. You can delete it at any time.
-Nothing deletes old ones yet.
 
 **What makes another build**: the version, patches, `OPTIONS`, build type, compiler and
 its flags, the toolchain file, and the dependencies it uses. Builds don't replace each
-other, so two projects can use two versions.
+other, so two projects can use two versions. With a multi-config generator (Visual
+Studio, Xcode, Ninja Multi-Config), one for each of `CMAKE_CONFIGURATION_TYPES`, at
+configure: leave there only those you use.
 
 **Which dependencies**: those that install a CMake package. px turns their install
-options on by itself. The rest build in your project, as without the cache: those that
-install no package, download other libraries or use one that builds in your project,
-px projects, those with `INSTALL_HEADERS`, and all of them with a multi-config
-generator. Configure and `px tree` say which and why:
+options on by itself. The rest build in your project: those that install no package,
+download other libraries or use one that builds in your project, px projects, and those
+with `INSTALL_HEADERS`. Configure and `px tree` say which and why:
 
 ```
--- Cached -> spdlog::spdlog  (/home/me/.cache/px/pkg/spdlog-a159b70c1fdb697a)
+-- Cached -> spdlog::spdlog  (/home/me/.px/registry/pkg/spdlog-a159b70c1fdb697a)
 -- From fetch -> foo::foo  (built here, not in the cache: it installs no CMake package)
 ```
 
@@ -394,8 +395,8 @@ A dependency that uses one with `CACHE OFF` builds in your project as well.
 
 ## Changing a dependency
 
-You can edit a library's sources in `.deps/<name>-src` to debug it (with
-`PX_DEPS_CACHE`, after adding `CACHE OFF` to its import). px doesn't
+You can edit a library's sources in `.deps/<name>-src` to debug it. If it's
+[built once per machine](#build-dependencies-once), first add `CACHE OFF` to its import. px doesn't
 overwrite your changes: if it needs to fetch the library again, configure stops and
 prints the commands to save them as a patch.
 
