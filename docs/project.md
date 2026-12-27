@@ -223,7 +223,7 @@ a parent project's.
 
 ```sh
 px clean            # builds, installs, .cache/ and compile_commands.json
-px clean --deps     # fetched dependencies
+px clean --deps     # fetched dependencies, but those with changes of yours
 px clean --all      # both
 px clean --registry # from ~/.px/registry, the dependencies unused for 90 days: asks which
 ```

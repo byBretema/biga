@@ -348,7 +348,7 @@ which can take minutes, and the rest take no time. Two configures at once don't 
 twice: the second waits.
 
 They are in `~/.px/registry`, or in `PX_DEPS_CACHE_DIR`: the sources in `src/` and the
-built ones in `pkg/`. The sources and headers are read-only, as all your projects use them.
+built ones in `pkg/`. The headers are read-only, as all your projects use them.
 
 Without network, configure works if the sources are already there or in `.deps/`. A `TAG`
 that isn't in `cmake/deps.lock` is then the commit it was last time.
@@ -368,21 +368,22 @@ export PX_DEPS_CACHE=OFF       # in every new one
 ```
 
 **What makes another build**: the version, patches, `OPTIONS`, build type, compiler and
-its flags, the toolchain file with those it includes, the `CMAKE_*` variables you give or
-set in your `CMakeLists.txt` and `cmake/`,
-those of the environment that compilers and searches read (`CXXFLAGS`, `CMAKE_PREFIX_PATH`),
-and the dependencies it uses. Builds don't replace each
-other, so two projects can use two versions. If a system
-library that it found changes, that makes another too. An optional one that you install
-later doesn't, until you delete the dependency with `px clean --registry --days 0`. With a multi-config generator (Visual
-Studio, Xcode, Ninja Multi-Config), one for each of `CMAKE_CONFIGURATION_TYPES`, at
-configure: leave there only those you use.
+its flags, the toolchain file, and the dependencies it uses. Also what it reads of your
+project (variables, cache entries, `include_directories()`), of the environment
+(`CXXFLAGS`, `CMAKE_PREFIX_PATH`, the programs it finds in `PATH`) and of files (a
+`Find*.cmake` or an `-include` of yours). Builds don't replace each other, so two projects
+can use two versions. If a system library that it found changes, that makes another too.
+An optional one that you install later doesn't, until you delete the dependency with
+`px clean --registry --days 0`. With a multi-config generator (Visual Studio, Xcode, Ninja
+Multi-Config), one for each of `CMAKE_CONFIGURATION_TYPES`, at configure: leave there only
+those you use.
 
 **Which dependencies**: those that install a CMake package. px turns their install
 options on by itself. The rest build in your project: those that install no package, or
 not the library you import, those that download other libraries or use one that builds in
-your project, px projects, and those with `INSTALL_HEADERS`. Configure and `px tree` say
-which and why:
+your project, px projects, and those with `INSTALL_HEADERS`. So do those that use a target
+of your project, and all of them after a `link_libraries()` or with a dependency provider
+(`cmake-conan`). Configure and `px tree` say which and why:
 
 ```
 -- Cached -> spdlog::spdlog  (/home/me/.px/registry/pkg/spdlog-a159b70c1fdb697a)
@@ -395,8 +396,6 @@ where the cache is off. `px link` adds it by itself.
 
 What is different from a dependency that builds in your project:
 
-- **Its options** come from `OPTIONS`, `-D`, presets and the CMake cache. A plain `set()` in
-  `cmake/deps.cmake` doesn't reach it: px warns, move it to `OPTIONS`.
 - **All that it installs is built**, not only what you link: a big library like abseil
   takes longer the first time.
 - **You get only what it installs**: a header that its CMake doesn't install isn't there.
@@ -406,7 +405,8 @@ What is different from a dependency that builds in your project:
 - **Its own CMake can't be changed from yours**: `target_compile_options()` on its target fails,
   and its directories (`foo_BINARY_DIR`) don't exist. Use `CACHE OFF` for that.
 
-To edit a library, or if it doesn't build apart from your project, take it out:
+One that doesn't build apart from your project builds in it, with a warning that has the
+error. To save the time of trying, or to edit a library, take it out:
 
 ```cmake
 px_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 12.0.0 CACHE OFF)
@@ -414,7 +414,8 @@ px_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 12.0.0 CACHE OFF)
 
 Its sources are then in `.deps/`, for you to change, and you save the changes as a
 [patch](#changing-a-dependency). When you remove `CACHE OFF`, configure warns about changes
-in `.deps/` that aren't in a patch, as they aren't used. The debugger steps into cached
+in `.deps/` that aren't in a patch, as they aren't used, until you delete them:
+`git checkout .` in that directory. The debugger steps into cached
 ones too, without `CACHE OFF`.
 A dependency that uses one with `CACHE OFF` builds in your project as well.
 

@@ -10,8 +10,7 @@ Breaking:
 - Dependencies build once per machine, into `~/.px/registry`, and every project, git
   worktree and build directory that needs the same ones uses them, instead of building
   its own. `cmake/deps.cmake` stays as it is, unless it changes a dependency's own
-  targets or gives it options with a plain `set()` (px warns): add `CACHE OFF` to that
-  import, or move them to its `OPTIONS`. `px build --no-deps-cache` or
+  targets: add `CACHE OFF` to that import. `px build --no-deps-cache` or
   `PX_DEPS_CACHE=OFF` in the environment builds them in the project as before.
   See "Build dependencies once" in `docs/dependencies.md`.
 

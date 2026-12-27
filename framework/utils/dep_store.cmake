@@ -854,6 +854,7 @@ function(__px_store_build out)
   # Install rules are often off in a dep added to a project: its options that
   # look like theirs, by its own name first, then all.
   __px_store_write("${pkg}/variables.cmake" "${plain}")
+  __px_store_write("${pkg}/key.txt" "${settings_key}") # nothing reads it: to see why there are two
   set(turned "")
   foreach(try "" near far)
     if(try)

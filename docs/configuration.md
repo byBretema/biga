@@ -33,6 +33,7 @@ change them or use `--fresh`.
 | `--tidy` | `PX_USE_CLANG_TIDY` | `OFF` | clang-tidy while building: [Static analysis](#static-analysis). |
 | `--lto` | `PX_USE_LTO` | `ON` | [LTO](targets.md#lto) in release and profile. |
 | `--pch` | `PX_USE_PCH` | `OFF` | [Precompiled headers](targets.md#precompiled-headers). |
+| `--deps-cache` | `PX_DEPS_CACHE` | `ON` | [Dependencies built once per machine](dependencies.md#build-dependencies-once). |
 | `--deps-warnings` | `PX_DEPS_WARNINGS` | `OFF` | Warnings and messages of your dependencies. |
 
 `--no-<flag>` turns one off: `px build --no-lto`.

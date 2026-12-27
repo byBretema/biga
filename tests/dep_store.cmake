@@ -76,7 +76,11 @@ configure(one EXPECT "with BASE_LOUD=ON")
 configure(one ARGS -UBASE_LOUD)
 file(READ "${WORK}/one/cmake/deps.cmake" text)
 file(WRITE "${WORK}/one/cmake/deps.cmake" "set(BASE_LOUD ON)\n${text}")
-configure(one EXPECT "OPTIONS BASE_LOUD=ON")
+configure(one BUILDS base EXPECT "with BASE_LOUD=ON")
+uses(one "base v2" "\n#ifndef BASE_LOUD\n#error no BASE_LOUD\n#endif\nreturn base() - 2;")
+file(READ "${WORK}/one/cmake/deps.cmake" text)
+file(WRITE "${WORK}/one/cmake/deps.cmake" "set(BASE_LOUD ON)\n${text}")
+run(one)
 file(WRITE "${WORK}/one/cmake/patches/three.cmake"
   "file(WRITE \"\${PX_DEP_SOURCE_DIR}/base.cpp\" \"#include <base.hpp>\\nint base() { return 3; }\\n\")\n")
 uses(one "base v2 PATCH \"\${CMAKE_CURRENT_SOURCE_DIR}/cmake/patches/three.cmake\"" "return base() - 3;")
@@ -167,10 +171,10 @@ if(NOT EXISTS "${WORK}/two/.deps/.gitignore")
   message(FATAL_ERROR "a dep built in the project has no sources in .deps/")
 endif()
 
-# It says how to go on, and nothing is left as if it was there.
+# In the project then, and not tried at each configure.
 uses(two "broken v1" "return 0;")
-configure(two FAILS BUILDS broken EXPECT "broken::broken doesn't build. It is built apart from the project" "CACHE OFF")
-configure(two FAILS BUILDS broken)
+configure(two BUILDS broken EXPECT "broken::broken doesn't build apart from the project" "CACHE OFF")
+configure(two EXPECT "it didn't build apart from the project")
 uses(two "broken v1 CACHE NO" "return 0;")
 configure(two FAILS EXPECT "CACHE takes ON or OFF")
 
