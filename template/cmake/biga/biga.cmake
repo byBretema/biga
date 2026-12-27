@@ -59,6 +59,10 @@ endif()
 # Build dirs configured at once share the deps dir.
 file(LOCK "${__biga_src}.lock" GUARD FILE TIMEOUT 600)
 if(NOT EXISTS "${__biga_src}/framework/bigaConfig.cmake")
+  if(BIGA_DEPS_OFFLINE)
+    message(FATAL_ERROR "biga ${BIGA_GIT_TAG} isn't here, and BIGA_DEPS_OFFLINE (--offline) doesn't let configure fetch it. "
+      "Configure once with the network, or with the `biga` command of that release.")
+  endif()
   message(STATUS "Fetching biga ${BIGA_GIT_TAG} (${BIGA_GIT_REPOSITORY})")
   # Into a temp dir first: an interrupted fetch leaves no half copy behind.
   set(__biga_tmp "${__biga_src}.tmp")

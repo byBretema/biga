@@ -14,6 +14,10 @@ Breaking:
 
 Added:
 - `biga build --timings` lists the files, links and targets that take longest to build.
+- `--locked` (`BIGA_DEPS_LOCKED`): configure stops if a dependency isn't in
+  `cmake/deps.lock`, instead of adding it. For CI.
+- `--offline` (`BIGA_DEPS_OFFLINE`): configure fetches nothing, and names the dependency
+  whose sources aren't here.
 
 Fixed:
 - With git set to sign commits or tags (`commit.gpgsign`, `tag.gpgsign`), or with hooks for

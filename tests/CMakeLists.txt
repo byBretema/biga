@@ -524,6 +524,14 @@ add_test(NAME dep_submodules
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_submodules" -P "${CMAKE_CURRENT_SOURCE_DIR}/submodules.cmake")
 set_tests_properties(dep_submodules PROPERTIES PASS_REGULAR_EXPRESSION "submodules: all cases passed")
 
+add_test(NAME dep_locked_offline
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_locked_offline" -D "BIGA=${biga_cli}" -P "${CMAKE_CURRENT_SOURCE_DIR}/locked_offline.cmake")
+set_tests_properties(dep_locked_offline PROPERTIES PASS_REGULAR_EXPRESSION "deps locked and offline: checked")
+if(biga_cli)
+  set_tests_properties(dep_locked_offline PROPERTIES FIXTURES_REQUIRED biga_cli)
+endif()
+
 # The Runtime and Development install components, a dep's files in one of
 # them, and SHARED libs' soname (ELF names).
 if(CMAKE_HOST_LINUX)

@@ -41,6 +41,8 @@
 # resolved to, written on configure. A dep whose URL@TAG matches its line is
 # fetched at that commit, so a moved tag or branch doesn't change the build.
 # `biga update` moves one: a line only dropped keeps sources already in BIGA_DEPS_DIR.
+# BIGA_DEPS_LOCKED: a dep that has no line there stops configure, and the file isn't
+# written. biga's commands that edit deps.cmake pass __BIGA_RELOCK, to write it.
 #-------------------------------------------------------------------------------
 
 include(FetchContent)
@@ -52,6 +54,12 @@ find_package(Git REQUIRED)
 # Sources are shared across build dirs (BIGA_DEPS_DIR); build trees are not.
 set(FETCHCONTENT_BASE_DIR "${CMAKE_BINARY_DIR}/_deps")
 set(FETCHCONTENT_QUIET ON)
+
+# The git of a dep's own FetchContent too.
+if(BIGA_DEPS_OFFLINE AND NOT "$ENV{GIT_ALLOW_PROTOCOL}" STREQUAL "file")
+  set(ENV{GIT_ALLOW_PROTOCOL} file)
+  biga_log_status("Offline (BIGA_DEPS_OFFLINE): what a dependency fetches with git while it configures fails too")
+endif()
 
 # Deps are shared and the first import wins, so only the outermost biga
 # project's lock is read, and written only when it's the top-level project.
@@ -179,6 +187,7 @@ function(biga_import_dependency qualified)
     set(ARG_OPTIONS "")
   else()
     __biga_warn_fetched_before(${qualified} ${fetch_id})
+    __biga_check_locked(${qualified} "${url}" "${ARG_TAG}")
     set_property(GLOBAL PROPERTY __biga_configured_${fetch_id} ${qualified})
     set_property(GLOBAL PROPERTY __biga_tag_${fetch_id} "${ARG_TAG}")
     set_property(GLOBAL PROPERTY __biga_importer_${fetch_id} "${PROJECT_NAME}")
@@ -1018,6 +1027,24 @@ function(__biga_locked_commit out source)
 endfunction()
 
 
+function(__biga_check_locked qualified url tag)
+  if(NOT BIGA_DEPS_LOCKED OR DEFINED ENV{__BIGA_RELOCK})
+    return()
+  endif()
+  __biga_locked_commit(commit "${url}@${tag}")
+  if(NOT commit)
+    if(NOT BIGA_DEPS_LOCK)
+      biga_log_fatal("biga_import_dependency(${qualified}): BIGA_DEPS_LOCKED (--locked) needs the lock file, and "
+        "BIGA_DEPS_LOCK is empty, which turns it off")
+    endif()
+    file(RELATIVE_PATH lock "${CMAKE_SOURCE_DIR}" "${BIGA_DEPS_LOCK}")
+    biga_log_fatal("biga_import_dependency(${qualified}): ${url}@${tag} isn't in ${lock}, and "
+      "BIGA_DEPS_LOCKED (--locked) doesn't let configure add it. Configure without it, "
+      "`biga config --no-locked`, and commit ${lock}.")
+  endif()
+endfunction()
+
+
 function(__biga_lock_record qualified source commit)
   set_property(GLOBAL APPEND PROPERTY __biga_lock_out "${qualified} ${source} ${commit}")
 endfunction()
@@ -1027,6 +1054,9 @@ endfunction()
 # their deps after the parent's deps.cmake. Rewritten only when it changes.
 function(__biga_write_lock file)
   set(__biga_deferred ON)
+  if(BIGA_DEPS_LOCKED AND NOT DEFINED ENV{__BIGA_RELOCK})
+    return()
+  endif()
   get_property(lines GLOBAL PROPERTY __biga_lock_out)
   if(NOT lines AND NOT EXISTS "${file}")
     return()
@@ -2455,6 +2485,14 @@ endfunction()
 # its TAG, shallow when the TAG still is that commit, else the TAG's whole
 # history, which must hold it. `out`: what to check out.
 function(__biga_fetch_ref out qualified url ref tag dir)
+  __biga_mirror_url(from "${url}")
+  __biga_offline(offline "${from}")
+  if(offline)
+    file(REMOVE_RECURSE "${dir}")
+    biga_log_fatal("biga_import_dependency(${qualified}): the sources of ${url}@${tag} aren't here, and "
+      "BIGA_DEPS_OFFLINE (--offline) doesn't let configure fetch them. Configure once with "
+      "the network, `biga config --no-offline`.")
+  endif()
   set(git ${CMAKE_COMMAND} -E env GIT_TERMINAL_PROMPT=0 "${GIT_EXECUTABLE}")
   execute_process(COMMAND ${git} fetch -q --depth 1 origin "${ref}"
     WORKING_DIRECTORY "${dir}"
@@ -2518,6 +2556,15 @@ endfunction()
 # no signing (it would need a key of biga's, or ask for a passphrase), no hooks.
 function(__biga_git_config out)
   set(${out} -c commit.gpgsign=false -c tag.gpgsign=false -c core.hooksPath=/dev/null PARENT_SCOPE)
+endfunction()
+
+
+# Whether BIGA_DEPS_OFFLINE leaves <url> out of reach: not one of this machine.
+function(__biga_offline out url)
+  set(${out} OFF PARENT_SCOPE)
+  if(BIGA_DEPS_OFFLINE AND NOT url MATCHES "^(file:|[/\\.]|[A-Za-z]:[/\\])")
+    set(${out} ON PARENT_SCOPE)
+  endif()
 endfunction()
 
 
