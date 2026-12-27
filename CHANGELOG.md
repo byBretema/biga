@@ -4,6 +4,28 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.14.2
+
+Fixed:
+- A configure run by a git hook or `git rebase --exec` that had to fetch a dependency did
+  it in your own repository: it could move its HEAD, add a remote and tags, or leave
+  `core.bare = true`, after which git refuses to work there. If that is your case,
+  `git config core.bare false` fixes it.
+- `px clean --deps` deleted changes made in `.deps/` without a word. Checkouts with
+  changes now stay, and px names them.
+- Changing a dependency's version or patch also deleted commits made in its checkout in
+  `.deps/`, and new files if your git config hides them. It now stops, as with edits.
+- `px add` and `px link` wrote over what was changed in `cmake/deps.cmake` or a
+  `CMakeLists.txt` while they ran, two `px add` at once included.
+- After a dependency that stopped the configure (a failed `px add`), the others could be
+  built with its `BUILD_SHARED_LIBS`, until a clean build.
+- A shared library whose own install rules are off (yaml-cpp's), used in a `PRIVATE_DEPS`,
+  wasn't installed: the program didn't start out of its build directory.
+- `px link` and `px add` kept one line ending only in a file with both, and could write
+  an option inside a `#[[ ]]` comment.
+
+A project gets the first one, and those of its configure, with `px upgrade`.
+
 ## 0.14.1
 
 Fixed:

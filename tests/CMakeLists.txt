@@ -131,6 +131,8 @@ if(uv_exe)
     -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/add"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/add.cmake")
   set_tests_properties(px_cli_add PROPERTIES FIXTURES_REQUIRED px_cli PASS_REGULAR_EXPRESSION "px add, link, unlink, remove: checked")
+  add_test(NAME px_cli_keeps COMMAND ${px_python} "${CMAKE_CURRENT_SOURCE_DIR}/keeps.py" "${px_cli}" "${CMAKE_CURRENT_BINARY_DIR}/keeps")
+  set_tests_properties(px_cli_keeps PROPERTIES FIXTURES_REQUIRED px_cli PASS_REGULAR_EXPRESSION "keeps: nothing lost")
   add_test(NAME px_cli_update COMMAND ${CMAKE_COMMAND} -D "PX=${px_cli}" -D "PYTHON=${px_python}"
     -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/update"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/update.cmake")
@@ -504,6 +506,11 @@ set_tests_properties(compat_logged PROPERTIES
 
 # A dep's submodules: all by default (recursive), completed in an older
 # checkout, SUBMODULES <path>/OFF, a PATCH into one, the local-edit recipe.
+add_test(NAME git_hook
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/git_hook" -P "${CMAKE_CURRENT_SOURCE_DIR}/git_hook.cmake")
+set_tests_properties(git_hook PROPERTIES PASS_REGULAR_EXPRESSION "git hooks: the repo is untouched")
+
 add_test(NAME dep_submodules
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_submodules" -P "${CMAKE_CURRENT_SOURCE_DIR}/submodules.cmake")
