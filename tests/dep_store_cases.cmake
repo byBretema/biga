@@ -32,8 +32,12 @@ function(cases_key)
   flag_is(0 flag)
   set(ENV{CXXFLAGS} "-DFROM_FLAGS=1")
   flag_is(1 flag)
-  # Emptied: not that of the environment.
-  flag_is(0 "" -DCMAKE_CXX_FLAGS=)
+  # Emptied: not that of the environment. For MSVC, not its defaults either.
+  set(emptied "")
+  if(CMAKE_HOST_WIN32)
+    set(emptied flag)
+  endif()
+  flag_is(0 "${emptied}" -DCMAKE_CXX_FLAGS=)
   unset(ENV{CXXFLAGS})
   flag_is(0 "")
 
