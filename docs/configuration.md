@@ -75,7 +75,7 @@ checks above are options too.
 | `PX_DEPS_DIR` | `.deps/` | Where dependencies are fetched. Also from the environment. |
 | `PX_DEPS_BUILD_TYPE` | your build type | Build type of the dependencies: [Deps build as your project](dependencies.md#deps-build-as-your-project). |
 | `PX_DEPS_MIRROR` | none | Other servers to fetch from: [Mirrors](dependencies.md#mirrors). Also from the environment. |
-| `PX_DEPS_CACHE` | `ON`, or `$PX_DEPS_CACHE` | Build dependencies once per machine: [Build dependencies once](dependencies.md#build-dependencies-once). |
+| `PX_DEPS_CACHE` | `ON`, or `$PX_DEPS_CACHE` in a new build directory | Build dependencies once per machine: [Build dependencies once](dependencies.md#build-dependencies-once). |
 | `PX_DEPS_CACHE_DIR` | `$PX_DEPS_CACHE_DIR`, or `~/.px/registry` | Where they are kept. |
 | `PX_DEPS_ONE_COPY` | `ON` | A dependency that downloads a library you import gets yours: [Two versions of one dependency](dependencies.md#two-versions-of-one-dependency). |
 | `PX_DEPS_LOCK` | `cmake/deps.lock` | The [lock file](dependencies.md#lock-file). Empty: none. |

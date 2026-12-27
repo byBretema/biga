@@ -541,6 +541,19 @@ add_test(NAME dep_store
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_store" -D "MULTI=${PX_TEST_MULTI_GENERATOR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_store.cmake")
 set_tests_properties(dep_store PROPERTIES PASS_REGULAR_EXPRESSION "deps cache: all cases passed")
+set(groups key uses broken offline project)
+if(px_cli)
+  list(APPEND groups cli)
+endif()
+foreach(group IN LISTS groups)
+  add_test(NAME dep_store_${group}
+    COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework" -D "CASES=${group}" -D "PX=${px_cli}"
+      -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_store_${group}" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_store_cases.cmake")
+  set_tests_properties(dep_store_${group} PROPERTIES PASS_REGULAR_EXPRESSION "deps cache, ${group}: all cases passed")
+endforeach()
+if(px_cli)
+  set_tests_properties(dep_store_cli PROPERTIES FIXTURES_REQUIRED px_cli)
+endif()
 add_test(NAME dep_quirks
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_quirks" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_quirks.cmake")

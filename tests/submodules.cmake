@@ -97,7 +97,7 @@ function(configure)
 endfunction()
 
 configure(EXPECT "From fetch -> dep::dep +\\(submodules: 3\\)" BUILD 7)
-configure(EXPECT "From cache -> dep::dep +\\(submodules: 3\\)")
+configure(EXPECT "Fetched already -> dep::dep +\\(submodules: 3\\)")
 
 # A checkout from a px that fetched none: completed in place.
 git("${checkout}" submodule deinit -q --all -f)
@@ -109,14 +109,14 @@ if(docs_files)
   message(FATAL_ERROR "SUBMODULES third/mid fetched docs/ too: ${docs_files}")
 endif()
 configure(ARGS SUBMODULES OFF EXPECT "-> dep::dep +\\(submodules: off\\)")
-configure(ARGS SUBMODULES OFF EXPECT "From cache -> dep::dep +\\(submodules: off\\)")
+configure(ARGS SUBMODULES OFF EXPECT "Fetched already -> dep::dep +\\(submodules: off\\)")
 configure(ARGS SUBMODULES OFF third/mid EXPECT "SUBMODULES takes OFF or paths, not both")
 configure(ARGS SUBMODULES nope EXPECT "fetching the submodules of.*pathspec .nope. did not match")
 
 # A patch editing the nested submodule's file: applied, committed, clean.
 configure(EXPECT "Updated .*patch:[0-9a-f]+\\) -> dep::dep +\\(submodules: 3\\)" BUILD 9
   PATCH "--- a/third/mid/leaf/leaf.hpp\n+++ b/third/mid/leaf/leaf.hpp\n@@ -1,2 +1,2 @@\n #pragma once\n-#define LEAF 7\n+#define LEAF 9\n")
-configure(EXPECT "From cache -> dep::dep +\\(submodules: 3\\) +\\(patched\\)"
+configure(EXPECT "Fetched already -> dep::dep +\\(submodules: 3\\) +\\(patched\\)"
   PATCH "--- a/third/mid/leaf/leaf.hpp\n+++ b/third/mid/leaf/leaf.hpp\n@@ -1,2 +1,2 @@\n #pragma once\n-#define LEAF 7\n+#define LEAF 9\n")
 
 # A local edit in a submodule blocks the re-fetch; the recipe stages it.

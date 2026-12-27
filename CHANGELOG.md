@@ -20,10 +20,20 @@ Added:
 - `px clean --registry` deletes from there what no project has used in 90 days
   (`--days <n>`). It asks which, and `-y` doesn't.
 - `px tree` says which dependencies come from there, and why the rest don't.
+- Configure warns when an installed library needs an install option of a dependency
+  (`FMT_INSTALL=ON`) that only px turned on, and `px link` adds it to its `OPTIONS`.
+
+Changed:
+- `-j` and `PX_JOBS` also limit the dependencies that a configure builds.
+- The template's CI keeps the built dependencies between runs and deletes the unused ones.
+  To have it in your project, copy the two steps from the template's `ci.yml`.
+- Configure says `Fetched already ->`, not `From cache ->`, for a dependency in `.deps/`.
 
 Fixed:
 - With Xcode's generator (16 or newer), Debug builds with warnings as errors failed:
   `'_LIBCPP_HARDENING_MODE' macro redefined`.
+- After saving edits of a dependency as its `PATCH`, configure still stopped to protect them.
+- `px tree | head` ended with a Python error.
 
 ## 0.14.1
 

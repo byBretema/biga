@@ -111,9 +111,9 @@ px link util app                # one of your own libraries
 - `tests` is the `px_make_tests()` of `tests/`: its one-file tests share their `DEPS`.
 - They check that the project still configures. If it doesn't, the files stay as they were.
 - An installed library needs the install rules of what is in its `DEPS`, and many libraries
-  turn them off inside another project. `px link` finds the library's option for it
-  (`FMT_INSTALL=ON`) and asks before adding it to its `OPTIONS`. Without a terminal, it
-  adds it and says so.
+  turn them off inside another project. `px link` adds the library's option for it
+  (`FMT_INSTALL=ON`) to its `OPTIONS` and says so. If it has to try several to find it, it
+  asks before.
 - They don't edit a target made inside an `if()`, a loop or a function. They tell you
   which line to change.
 - When nobody uses the dependency any more, the menus offer to remove it from
@@ -326,7 +326,8 @@ their errors. `px build --deps-warnings` shows them.
 ## Where sources are
 
 Those [built once per machine](#build-dependencies-once) are in `~/.px/registry/src/`. The
-rest are fetched once into `.deps/`, and all your build directories use them. They are fetched again only when you change the URL, the `TAG` or a patch.
+rest are fetched once into `.deps/`, and all your build directories use them. They are
+fetched again only when you change the URL, the `TAG` or a patch.
 
 You can share a directory between projects with `PX_DEPS_DIR`. It holds one version of
 each library, so those projects must use the same `TAG` and patches. If they don't, each
@@ -349,11 +350,15 @@ twice: the second waits.
 They are in `~/.px/registry`, or in `PX_DEPS_CACHE_DIR`: the sources in `src/` and the
 built ones in `pkg/`. The sources and headers are read-only, as all your projects use them.
 
+Without network, configure works if the sources are already there or in `.deps/`. A `TAG`
+that isn't in `cmake/deps.lock` is then the commit it was last time.
+
 Nothing deletes old ones by itself. `px clean --registry` lists those that no project has
 used in 90 days, or in `--days <n>`, for you to unmark the ones to keep, and deletes the
 rest. `-y` deletes them all without asking. A configure counts as a use, and
 so does a build that links something of yours. If a project still needs one, its next
-build makes it again. You can also delete the whole directory at any time.
+build makes it again; until then, its programs that use a shared library from there
+don't start. You can also delete the whole directory at any time.
 
 To build them in your project instead:
 
@@ -363,20 +368,29 @@ export PX_DEPS_CACHE=OFF       # in every new one
 ```
 
 **What makes another build**: the version, patches, `OPTIONS`, build type, compiler and
-its flags, the toolchain file, and the dependencies it uses. Builds don't replace each
-other, so two projects can use two versions. With a multi-config generator (Visual
+its flags, the toolchain file with those it includes, the `CMAKE_*` variables you give,
+those of the environment that compilers and searches read (`CXXFLAGS`, `CMAKE_PREFIX_PATH`),
+and the dependencies it uses. Builds don't replace each
+other, so two projects can use two versions. If a system
+library that it found changes, that makes another too. An optional one that you install
+later doesn't, until you delete the dependency with `px clean --registry --days 0`. With a multi-config generator (Visual
 Studio, Xcode, Ninja Multi-Config), one for each of `CMAKE_CONFIGURATION_TYPES`, at
 configure: leave there only those you use.
 
 **Which dependencies**: those that install a CMake package. px turns their install
-options on by itself. The rest build in your project: those that install no package,
-download other libraries or use one that builds in your project, px projects, and those
-with `INSTALL_HEADERS`. Configure and `px tree` say which and why:
+options on by itself. The rest build in your project: those that install no package, or
+not the library you import, those that download other libraries or use one that builds in
+your project, px projects, and those with `INSTALL_HEADERS`. Configure and `px tree` say
+which and why:
 
 ```
 -- Cached -> spdlog::spdlog  (/home/me/.px/registry/pkg/spdlog-a159b70c1fdb697a)
 -- From fetch -> foo::foo  (built here, not in the cache: it installs no CMake package)
 ```
+
+If one of your installed libraries needs an install option that only px turned on,
+configure warns with it (`OPTIONS FMT_INSTALL=ON`). Add it, or the project won't configure
+where the cache is off. `px link` adds it by itself.
 
 What is different from a dependency that builds in your project:
 
@@ -384,6 +398,10 @@ What is different from a dependency that builds in your project:
   `cmake/deps.cmake` doesn't reach it: px warns, move it to `OPTIONS`.
 - **All that it installs is built**, not only what you link: a big library like abseil
   takes longer the first time.
+- **You get only what it installs**: a header that its CMake doesn't install isn't there.
+- **It knows only its place in the cache**: a library that compiles in its install
+  directory, to find its data files, looks for them there. For one that you install or
+  package, use `CACHE OFF`.
 - **Its own CMake can't be changed from yours**: `target_compile_options()` on its target fails,
   and its directories (`foo_BINARY_DIR`) don't exist. Use `CACHE OFF` for that.
 
@@ -394,7 +412,9 @@ px_import_dependency(fmt::fmt GITHUB fmtlib/fmt TAG 12.0.0 CACHE OFF)
 ```
 
 Its sources are then in `.deps/`, for you to change, and you save the changes as a
-[patch](#changing-a-dependency). The debugger steps into cached ones too, without that.
+[patch](#changing-a-dependency). When you remove `CACHE OFF`, configure warns about changes
+in `.deps/` that aren't in a patch, as they aren't used. The debugger steps into cached
+ones too, without `CACHE OFF`.
 A dependency that uses one with `CACHE OFF` builds in your project as well.
 
 ## Changing a dependency
@@ -403,6 +423,8 @@ You can edit a library's sources in `.deps/<name>-src` to debug it. If it's
 [built once per machine](#build-dependencies-once), first add `CACHE OFF` to its import. px doesn't
 overwrite your changes: if it needs to fetch the library again, configure stops and
 prints the commands to save them as a patch.
+
+Once the changes are in the dependency's `PATCH`, px stops protecting them there.
 
 To keep the changes, use `PATCH` with one or more files, applied in order after
 fetching:

@@ -103,8 +103,8 @@ jobs:
             tests/.deps
             .build/tests/*/.deps
             .build/tests/registry/src
-          key: deps-${{ hashFiles('tests/fixtures/*/cmake/**') }}
-          restore-keys: deps-
+          key: deps-${{ matrix.compiler }}-${{ hashFiles('tests/fixtures/*/cmake/**') }}
+          restore-keys: deps-${{ matrix.compiler }}-
 
       - name: Cache ccache
         uses: actions/cache@v6

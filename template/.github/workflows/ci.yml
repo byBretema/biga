@@ -40,15 +40,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build ccache mold libclang-rt-18-dev clang-tidy
 
-      # px, dep sources and built deps are reused while nothing they depend on
-      # changes: a stale cache only fetches and builds what did.
+      # px, dep sources and built deps: each run starts from the last one's, and
+      # saves its own ("Clean dependencies" below keeps it from growing).
       - name: Cache dependencies
         uses: actions/cache@v6
         with:
           path: |
             .deps
             ~/.px/registry
-          key: deps-${{ matrix.compiler }}-${{ hashFiles('cmake/**') }}
+          key: deps-${{ matrix.compiler }}-${{ github.sha }}
           restore-keys: deps-${{ matrix.compiler }}-
 
       - name: Cache ccache
@@ -84,3 +84,7 @@ jobs:
         run: |
           pipx install "clang-format==$(sed -n 's/^# clang-format-version: *\([0-9.]*\).*/\1/p' .clang-format).*"
           cmake -D CHECK=ON -P "$(sed -n 3p .build/active_preset)/utils/format.cmake"
+
+      # Built deps that no run has used in a week: old versions, old options.
+      - name: Clean dependencies
+        run: cmake -D DAYS=7 -P "$(sed -n 3p .build/active_preset)/utils/clean_registry.cmake"

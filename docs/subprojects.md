@@ -19,7 +19,8 @@ target_link_libraries(app PRIVATE myproj::util)
 
 The px project then leaves the top level to its parent:
 
-- Its dependencies are fetched into `.deps/` in the parent's root, shared by every
+- Its dependencies are [built once per machine](dependencies.md#build-dependencies-once).
+  Those that aren't are fetched into `.deps/` in the parent's root, shared by every
   px project in it. git ignores that directory without touching the parent's
   `.gitignore`: px puts one inside when it creates it. `PX_DEPS_DIR` moves it.
 - It registers no tests and writes no `compile_commands.json`.

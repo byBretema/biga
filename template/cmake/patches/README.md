@@ -28,10 +28,9 @@ px_import_dependency(fmt::fmt
 
 ## Lifecycle
 
-- A patch runs once, right after a fresh fetch of the dependency into
-  `.deps/<fetch_id>-src`, never on cached sources.
-- Each patch file's SHA1 is part of the dependency's stamp
-  (`.deps/<fetch_id>.stamp`), so editing one re-fetches and re-patches on the
+- A patch runs once, right after a fresh fetch of the dependency, never on sources
+  that are already there.
+- Each patch file's SHA1 is part of what identifies the dependency's sources, so editing one re-fetches and re-patches on the
   next configure. Files a `.cmake` script reads aren't, so embed their
   content in the script.
 - The fetched upstream commit is tagged `px-base`; the patch result is committed
@@ -40,7 +39,9 @@ px_import_dependency(fmt::fmt
 
 ## Turning local edits into a patch
 
-Edit the checkout in `.deps/<fetch_id>-src` directly, then capture the full
+If the dependency is built once per machine (configure says `Cached`), add `CACHE OFF` to
+its import first, and take it out when you finish. Edit the checkout in
+`.deps/<fetch_id>-src` directly, then capture the full
 diff from upstream (it includes the patches already applied, so it replaces them):
 
 ```sh
