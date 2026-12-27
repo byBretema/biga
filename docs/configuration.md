@@ -323,6 +323,19 @@ biga crash app --dumps on     # Windows, admin shell: keep full dumps (off: --du
 | Windows | Nothing for the basic report. For a stack, turn dumps on and install the Windows SDK's Debugging Tools. `--debug` opens the dump in WinDbg or Visual Studio. |
 | macOS | Nothing. There are no core dumps, so `--debug` doesn't work: run the program in `lldb`. |
 
+## What takes long to build
+
+```sh
+biga build --timings                # what is already built
+biga build --clean-first --timings  # building all of it now
+```
+
+It lists the files and links that take longest, and the time of each target's files added
+up, dependencies included. Times are those of the last build of each file: one that came
+from the compiler cache shows how long that took. Only Ninja, the default, records them.
+
+Without `biga`: `cmake -D BUILD_DIR=.build/debug -P <biga>/utils/timings.cmake`.
+
 ## Compiler cache
 
 A compiler cache reuses what it compiled before. With `BIGA_COMPILER_CACHE=auto`, biga
