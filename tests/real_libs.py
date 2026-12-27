@@ -64,7 +64,7 @@ LIBS = {
                     "flatbuffers::FlatBufferBuilder().GetSize() != 0", ""),
     "magic_enum": ("Neargye/magic_enum", "magic_enum::magic_enum", "magic_enum/magic_enum.hpp",
                    "[] { enum class E { a, b }; return magic_enum::enum_count<E>() != 2; }()", ""),
-    "stduuid": ("mariusbancila/stduuid", "stduuid::stduuid", "uuid.h", "!uuids::uuid().is_nil()", ""),
+    "stduuid": ("mariusbancila/stduuid --include-dir include", "stduuid::stduuid", "uuid.h", "!uuids::uuid().is_nil()", ""),
     "sqlitecpp": ("SRombauts/SQLiteCpp", "SQLiteCpp::SQLiteCpp", "SQLiteCpp/SQLiteCpp.h",
                   "SQLite::getLibVersionNumber() < 3000000", ""),
     "openssl-system": ("--system OpenSSL::SSL", "OpenSSL::SSL", "openssl/ssl.h",

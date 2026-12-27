@@ -275,8 +275,8 @@ warns if a later one asks for something else.
 
 If px can't find the include directory, configure stops and asks for `INCLUDE_DIR`.
 This happens when a library has no CMake target, or its target declares no directory or
-several, as zlib (`INCLUDE_DIR .`) and enet (`INCLUDE_DIR include`). `px add` finds it and
-writes it.
+several, as zlib (`INCLUDE_DIR .`) and enet (`INCLUDE_DIR include`). `px add` finds many of
+them and writes it; for the rest, `px add --include-dir <dir>`.
 
 ## Options
 
@@ -403,6 +403,7 @@ What is different from a dependency that builds in your project:
 
 - **All that it installs is built**, not only what you link: a big library like abseil
   takes longer the first time.
+- **It needs no `INCLUDE_DIR`**, so configure doesn't ask for one. Without the cache it may.
 - **You get only what it installs**: a header that its CMake doesn't install isn't there.
 - **`OPTIONS` build another one**: when `px link` adds an install option, the next
   configure builds that dependency again.
