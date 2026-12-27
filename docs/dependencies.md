@@ -368,7 +368,8 @@ export PX_DEPS_CACHE=OFF       # in every new one
 ```
 
 **What makes another build**: the version, patches, `OPTIONS`, build type, compiler and
-its flags, the toolchain file with those it includes, the `CMAKE_*` variables you give,
+its flags, the toolchain file with those it includes, the `CMAKE_*` variables you give or
+set in your `CMakeLists.txt` and `cmake/`,
 those of the environment that compilers and searches read (`CXXFLAGS`, `CMAKE_PREFIX_PATH`),
 and the dependencies it uses. Builds don't replace each
 other, so two projects can use two versions. If a system

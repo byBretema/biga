@@ -2,7 +2,8 @@
 # PX_DEPS_CACHE where it could give a wrong binary, or stop a project that builds
 # without it. A group of cases each run, each with a store of its own:
 # - key: what else makes a build: the environment, flags emptied, a language only the
-#   dep uses, a list in -D, what a toolchain file includes or reads, CXX with args;
+#   dep uses, a list in -D, what a toolchain file includes or reads, CXX with args,
+#   a plain set(CMAKE_...);
 # - uses: a chain of three, imports used by their plain name, a target that isn't
 #   installed, one that something else defined;
 # - broken: a package or sources half deleted, a dep that doesn't configure, edits
@@ -40,6 +41,34 @@ function(cases_key)
   flag_is(0 "${emptied}" -DCMAKE_CXX_FLAGS=)
   unset(ENV{CXXFLAGS})
   flag_is(0 "")
+
+  # A plain set() of the project, of any variable, CMake's own too.
+  repo(vars v1 "int vars() { return VARS; }" "set(count 0)
+if(CMAKE_UNUSUAL_THING STREQUAL yes)
+  math(EXPR count \"\${count} + 1\")
+endif()
+if(CMAKE_STATIC_LIBRARY_PREFIX STREQUAL odd_)
+  math(EXPR count \"\${count} + 2\")
+endif()
+target_compile_definitions(vars PRIVATE VARS=\${count})" INSTALL)
+  project(vars_project)
+  uses(vars_project "vars v1" "return vars();")
+  configure(vars_project BUILDS vars)
+  run(vars_project)
+  file(READ "${WORK}/vars_project/CMakeLists.txt" text)
+  string(REPLACE "px_post_project()" "set(CMAKE_UNUSUAL_THING yes)\nset(CMAKE_STATIC_LIBRARY_PREFIX odd_)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY \${CMAKE_BINARY_DIR}/bin)\npx_post_project()" text "${text}")
+  file(WRITE "${WORK}/vars_project/CMakeLists.txt" "${text}")
+  uses(vars_project "vars v1" "return vars() - 3;")
+  configure(vars_project BUILDS vars)
+  run(vars_project)
+  file(GLOB text "${store}/pkg/vars-*/cache.cmake")
+  foreach(file IN LISTS text)
+    file(STRINGS "${file}" found REGEX "CMAKE_RUNTIME_OUTPUT_DIRECTORY")
+    if(found)
+      message(FATAL_ERROR "a dep built apart got the project's output dir:\n${found}")
+    endif()
+  endforeach()
 
   # A toolchain file, the one it includes, and what it reads from -D.
   file(WRITE "${WORK}/tc/base.cmake" "set(CMAKE_CXX_FLAGS_INIT \"-DFROM_FLAGS=2\")\n")

@@ -6,6 +6,9 @@
 cmake_minimum_required(VERSION 3.28)
 
 project(px_dep LANGUAGES ${PX_DEP_LANGUAGES})
+foreach(var IN LISTS PX_DEP_VARIABLES)
+  set(${var} "$CACHE{${var}}")
+endforeach()
 
 set(__px_base_dir "${CMAKE_CURRENT_LIST_DIR}")
 cmake_path(GET __px_base_dir PARENT_PATH __px_base_dir)
