@@ -59,6 +59,18 @@ endif()
 configure(one)
 file(REMOVE_RECURSE "${WORK}/one/.build")
 configure(one EXPECT "Cached -> base::base" "Cached -> user::user")
+# Nor with the empty project measured again: it says the same each time.
+file(GLOB blank "${store}/blank/*.cmake")
+file(STRINGS "${blank}" before)
+file(REMOVE_RECURSE "${store}/blank")
+command_of(command one)
+execute_process(COMMAND ${command} OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
+file(STRINGS "${blank}" after)
+if(rc OR out MATCHES "px: built")
+  list(REMOVE_ITEM after ${before})
+  list(JOIN after "\n  " after)
+  message(FATAL_ERROR "an empty project measured twice differs:\n  ${after}\n${out}")
+endif()
 
 # What makes another build. v1 stays for the other project.
 uses(one "base v2;user v1" "return user() - 20;")
