@@ -220,6 +220,15 @@ With CPM, or if the dependency calls `FetchContent_Populate` and `add_subdirecto
 gets your library's targets but not its source files. If it needs those too, turn this off
 with `-D PX_DEPS_ONE_COPY=OFF`, and keep only one of the two.
 
+Two rare cases still fail when several dependencies download the library and the first of
+them does it only if its targets are missing. Move that one after the others in
+`cmake/deps.cmake`:
+
+- `Content <name> already populated`: a later one calls `FetchContent_Populate` without
+  checking `<name>_POPULATED`.
+- A missing header or file that the library's build generates: a later one reads it from
+  the library's build directory.
+
 ## Keywords of px_import_dependency
 
 | Keyword | |
@@ -513,7 +522,8 @@ Then run `px build --preset ana-vcpkg`, and `px_find_dependency()` finds their p
    ```
 
 3. In the preset, set `"toolchainFile": "${sourceDir}/.build/conan/conan_toolchain.cmake"`.
-   One based on `debug` and another on `release` can use the same file.
+   One based on `debug` and another on `release` can use the same file. Don't call the
+   preset `conan`: its build directory would be Conan's, `.build/conan`.
 4. With that preset active (`px build --preset ana-conan`), add and link them:
 
    ```sh

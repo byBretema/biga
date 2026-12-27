@@ -1,7 +1,8 @@
 name: Real libraries
 
 # By hand only (`gh workflow run real-libs.yml --ref <branch> -f names="fmt curl"`):
-# tests/real_libs.py, popular libraries added, installed and used from plain CMake.
+# tests/real_libs.py, popular libraries added, installed and used from plain CMake:
+# fetched, from the system (Qt from Homebrew on macOS) and from Conan Center.
 # Their latest releases, so it can fail with no change here: it never blocks CI or a release.
 on:
   workflow_dispatch:
@@ -29,8 +30,11 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Install Conan
+        run: python -m pip install --disable-pip-version-check "conan>=2,<3"
+
       # With the system libraries it tries too; those not found are skipped
-      # (Qt on macOS; on Windows, those its image doesn't have).
+      # (on Windows, those its image doesn't have: Conan's cover Boost and OpenSSL).
       - name: Install tools (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -39,7 +43,7 @@ jobs:
       - name: Install tools (macOS)
         if: runner.os == 'macOS'
         run: |
-          brew install ninja boost glfw openssl@3
+          brew install ninja boost glfw openssl@3 qtbase
           # Not linked into Homebrew's prefix: CMake doesn't find it there.
           echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
       # The compiler: px finds Visual Studio's by itself, but the plain CMake
@@ -65,8 +69,8 @@ jobs:
           NAMES: ${{ inputs.names }}
         run: |
           read -ra names <<< "$NAMES"
-          # All are installed on Linux: one not found is px's fault.
-          [ "$RUNNER_OS" = Linux ] && names+=(--no-skip)
+          # All are installed on Linux and macOS: one not found is px's fault.
+          [ "$RUNNER_OS" != Windows ] && names+=(--no-skip)
           python tests/real_libs.py "${names[@]}"
 
       - name: Logs
