@@ -4,6 +4,35 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.15.0
+
+Added:
+- Dependencies can build once per machine, into `~/.px/registry`, for every project, git
+  worktree and build directory that needs the same ones, instead of each building its own.
+  Off by default: `px build --deps-cache`, or `PX_DEPS_CACHE=ON` in the environment, turns
+  it on. `cmake/deps.cmake` stays as it is, unless it changes a dependency's own targets:
+  add `CACHE OFF` to that import. What can't be built apart from a project builds in it, as
+  before, and configure says why. See "Build dependencies once" in `docs/dependencies.md`.
+- `CACHE OFF` in a `px_import_dependency`, `PX_DEPS_CACHE` and `PX_DEPS_CACHE_DIR`.
+- `px clean --registry` deletes from there what no project has used in 90 days
+  (`--days <n>`). It asks which, and `-y` doesn't.
+- `px tree` says which dependencies come from there, and why the rest don't.
+- Configure warns when an installed library needs an install option of a dependency
+  (`FMT_INSTALL=ON`) that only px turned on, and `px link` adds it to its `OPTIONS`.
+
+Changed:
+- `-j` and `PX_JOBS` also limit the dependencies that a configure builds.
+- The template's CI keeps the built dependencies between runs and deletes the unused ones.
+  To have it in your project, copy the two steps from the template's `ci.yml`.
+- `px run` of a program that isn't there lists those there are.
+- Configure says `Fetched already ->`, not `From cache ->`, for a dependency in `.deps/`.
+
+Fixed:
+- With Xcode's generator (16 or newer), Debug builds with warnings as errors failed:
+  `'_LIBCPP_HARDENING_MODE' macro redefined`.
+- After saving edits of a dependency as its `PATCH`, configure still stopped to protect them.
+- `px tree | head` ended with a Python error.
+
 ## 0.14.2
 
 Fixed:

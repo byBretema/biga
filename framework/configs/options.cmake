@@ -135,6 +135,18 @@ __px_option(PX_DEPS_DIR        PATH   ""                "Where dependency source
 __px_option(PX_DEPS_BUILD_TYPE STRING ""                "Build type of dependencies, empty: the project's (single-config generators only)")
 __px_option(PX_DEPS_WARNINGS   BOOL   OFF               "Deps' own warnings and messages: compiler (hidden: -w, /w) and configure (errors only)")
 __px_option(PX_DEPS_ONE_COPY   BOOL   ON                "A dep that fetches a library the project imports gets that import")
+# $PX_DEPS_CACHE: a build dir's first value only, so a flag wins later, and it isn't
+# the project's default.
+if(NOT DEFINED CACHE{PX_DEPS_CACHE} AND NOT DEFINED PX_DEPS_CACHE AND NOT "$ENV{PX_DEPS_CACHE}" STREQUAL "")
+  if("$ENV{PX_DEPS_CACHE}")
+    set(PX_DEPS_CACHE ON CACHE BOOL "")
+  else()
+    set(PX_DEPS_CACHE OFF CACHE BOOL "")
+  endif()
+endif()
+__px_option(PX_DEPS_CACHE      BOOL   OFF               "Build deps once per machine, shared by its projects")
+# Empty: $PX_DEPS_CACHE_DIR, else ~/.px/registry.
+__px_option(PX_DEPS_CACHE_DIR  PATH   ""                "Where PX_DEPS_CACHE keeps them")
 # Empty: $PX_DEPS_MIRROR. Read at each fetch, so a mirror is no part of a
 # dep's identity (stamp, deps.lock).
 __px_option(PX_DEPS_MIRROR     STRING ""                "Fetch deps from mirrors: <url prefix>=<mirror prefix>;... (https://github.com/=https://git.corp/github/)")

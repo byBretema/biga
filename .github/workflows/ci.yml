@@ -71,6 +71,8 @@ jobs:
     env:
       CC: ${{ matrix.compiler == 'gcc' && 'gcc' || 'clang' }}
       CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
+      # One of the two with deps built once per machine.
+      PX_DEPS_CACHE: ${{ matrix.compiler == 'gcc' && 'ON' || 'OFF' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -100,8 +102,9 @@ jobs:
           path: |
             tests/.deps
             .build/tests/*/.deps
-          key: deps-${{ hashFiles('tests/fixtures/*/cmake/**') }}
-          restore-keys: deps-
+            .build/tests/registry/src
+          key: deps-${{ matrix.compiler }}-${{ hashFiles('tests/fixtures/*/cmake/**') }}
+          restore-keys: deps-${{ matrix.compiler }}-
 
       - name: Cache ccache
         uses: actions/cache@v6
@@ -133,6 +136,8 @@ jobs:
     env:
       CC: ${{ matrix.compiler }}
       CXX: ${{ matrix.compiler }}
+      # One of the two with deps built once per machine, as on Linux.
+      PX_DEPS_CACHE: ${{ matrix.compiler == 'cl' && 'ON' || 'OFF' }}
 
     steps:
       - uses: actions/checkout@v7

@@ -83,7 +83,20 @@ function(__px_setup_hardening project_name)
 
   target_compile_options(${project_name} PRIVATE ${__px_hardening_compile})
   target_link_options(${project_name} PRIVATE ${__px_hardening_link})
-  if(PX_ENABLE_STL_ASSERTIONS)
+  # Xcode 16+ defines libc++'s mode by itself in Debug, and two are an error
+  # with -Werror: options go after its own, and undefine it first.
+  if(CMAKE_GENERATOR STREQUAL "Xcode")
+    set(options -U_LIBCPP_HARDENING_MODE)
+    foreach(definition IN LISTS __px_stl_assertions)
+      list(APPEND options "-D${definition}")
+    endforeach()
+    set(only "$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>") # not Swift or assembly
+    if(NOT PX_ENABLE_STL_ASSERTIONS)
+      set(only "$<AND:${only},$<CONFIG:Debug>>")
+    endif()
+    set(options "$<${only}:${options}>")
+    target_compile_options(${project_name} PRIVATE "${options}")
+  elseif(PX_ENABLE_STL_ASSERTIONS)
     target_compile_definitions(${project_name} PRIVATE ${__px_stl_assertions})
   else()
     target_compile_definitions(${project_name} PRIVATE $<$<CONFIG:Debug>:${__px_stl_assertions}>)

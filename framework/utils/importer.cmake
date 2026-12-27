@@ -21,6 +21,9 @@
 #                    install rules; automatic for header-only targets linking
 #                    nothing but the system's libraries. With dirs or files in it, only those (Eigen,
 #                    whose INCLUDE_DIR is its whole repo)
+#   CACHE OFF        with PX_DEPS_CACHE: built in the project, as without it, its
+#                    sources in PX_DEPS_DIR (to edit or debug them, or when it
+#                    can't be built apart)
 #   DUPLICATE_OK     a copy in each shared lib linking it is fine (no state to
 #                    share): no end-of-configure warning about it
 #
@@ -43,6 +46,7 @@
 include(FetchContent)
 include("${CMAKE_CURRENT_LIST_DIR}/dep_cache.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/deps_graph.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/dep_store.cmake")
 find_package(Git REQUIRED)
 
 # Sources are shared across build dirs (PX_DEPS_DIR); build trees are not.
@@ -77,8 +81,11 @@ endif()
 
 
 function(px_import_dependency qualified)
+  if(PX_DEPS_CACHE)
+    __px_store_outer()
+  endif()
   cmake_parse_arguments(ARG "DUPLICATE_OK"
-    "REPOSITORY;GITHUB;GITLAB;BITBUCKET;CODEBERG;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE"
+    "REPOSITORY;GITHUB;GITLAB;BITBUCKET;CODEBERG;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE;CACHE"
     "OPTIONS;DEFINES;COMPILERS;PATCH;SUBMODULES;INSTALL_HEADERS" ${ARGN})
   set(install_headers OFF)
   if("INSTALL_HEADERS" IN_LIST ARGN)
@@ -145,6 +152,10 @@ function(px_import_dependency qualified)
     px_log_fatal("px_import_dependency(${qualified}): SUBMODULES takes OFF or paths, not both")
   endif()
 
+  if("CACHE" IN_LIST ARG_KEYWORDS_MISSING_VALUES OR (DEFINED ARG_CACHE AND NOT ARG_CACHE MATCHES "^(ON|OFF)$"))
+    px_log_fatal("px_import_dependency(${qualified}): CACHE takes ON or OFF, got '${ARG_CACHE}'")
+  endif()
+
   __px_repo_id(fetch_id "${url}")
   set(src "${PX_DEPS_DIR}/${fetch_id}-src")
 
@@ -175,9 +186,6 @@ function(px_import_dependency qualified)
     set_property(GLOBAL PROPERTY __px_build_type_${fetch_id} "${build_type}")
   endif()
 
-  # BUILD_SHARED_LIBS is each dep's own: its OPTIONS value or its default
-  # (an option() declaring it ON), never one an earlier dep left in the
-  # cache, so import order can't turn deps shared or static.
   set(shared_was "")
   set(shared_cached OFF)
   if(DEFINED CACHE{BUILD_SHARED_LIBS})
@@ -185,6 +193,18 @@ function(px_import_dependency qualified)
     set(shared_cached ON)
   endif()
   __px_warn_plain_shared("${shared_cached}" "${shared_was}")
+
+  # Built apart, once per machine (dep_store.cmake); what can't be goes on here.
+  if(PX_DEPS_CACHE AND NOT qualified STREQUAL "px_add::px_add")
+    __px_store_import(stored)
+    if(stored)
+      return()
+    endif()
+  endif()
+
+  # BUILD_SHARED_LIBS is each dep's own: its OPTIONS value or its default
+  # (an option() declaring it ON), never one an earlier dep left in the
+  # cache, so import order can't turn deps shared or static (restored below).
   # BUILD_TESTING too: a dep's include(CTest) turns it ON for every later dep.
   set(testing_cached OFF)
   set(testing_was "")
@@ -256,6 +276,10 @@ function(px_import_dependency qualified)
     __px_dep_wrapper(wrapper ${qualified})
     get_target_property(include_dir ${wrapper} __px_dep_include_dir)
     string(APPEND status "  (include dir ${include_dir})")
+  endif()
+  get_property(here GLOBAL PROPERTY __px_store_here_${fetch_id})
+  if(here AND NOT configured)
+    string(APPEND status "  (built here, not in the cache: ${here})")
   endif()
   px_log_status("${status}")
   # A copy in each shared lib is fine (stateless): no duplicate warning.
@@ -850,9 +874,8 @@ function(__px_set_options)
 endfunction()
 
 
-# Makes `src` hold `url`@`tag` + `patch`, fetching only when its stamp differs.
-# `submodules`: empty (all), OFF or paths.
-function(__px_sync_source out qualified ns url tag patch submodules fetch_id src)
+# What a dep's sources are: <url>@<tag> [submodules:...] [patch:<hashes>].
+function(__px_source_stamp out url tag submodules patch)
   # The URL, not just fetch_id: that drops the host (github vs gitlab org/repo).
   set(stamp "${url}@${tag}")
   # Only when set: stamps from before SUBMODULES stay valid (the default's
@@ -872,8 +895,14 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
     list(JOIN hashes "," hashes)
     string(APPEND stamp " patch:${hashes}")
   endif()
+  set(${out} "${stamp}" PARENT_SCOPE)
+endfunction()
 
+
+# Whether its repo is imported already; warned when that import is another version.
+function(__px_seen_before out qualified fetch_id stamp tag)
   # Nested px projects: a second TAG would swap sources under the first build.
+  set(${out} OFF PARENT_SCOPE)
   get_property(seen GLOBAL PROPERTY __px_fetched_${fetch_id})
   if(seen)
     if(NOT seen STREQUAL stamp)
@@ -890,6 +919,17 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
           "${PROJECT_SOURCE_DIR}|${PROJECT_NAME}|${qualified}|${fetch_id}|${tag}|${seen}|${stamp}")
       endif()
     endif()
+    set(${out} ON PARENT_SCOPE)
+  endif()
+endfunction()
+
+
+# Makes `src` hold `url`@`tag` + `patch`, fetching only when its stamp differs.
+# `submodules`: empty (all), OFF or paths.
+function(__px_sync_source out qualified ns url tag patch submodules fetch_id src)
+  __px_source_stamp(stamp "${url}" "${tag}" "${submodules}" "${patch}")
+  __px_seen_before(seen ${qualified} ${fetch_id} "${stamp}" "${tag}")
+  if(seen)
     set(${out} "Already imported -> ${qualified}" PARENT_SCOPE)
     return()
   endif()
@@ -918,7 +958,7 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
   if(old STREQUAL stamp AND commit AND (NOT locked OR commit STREQUAL locked))
     __px_warn_if_dirty("${src}" ${qualified} ${fetch_id})
     __px_lock_record(${qualified} "${url}@${tag}" ${commit})
-    set(status "From cache -> ${qualified}")
+    set(status "Fetched already -> ${qualified}")
     # A checkout from a px that fetched no submodules gets them now.
     if("${submodules}" STREQUAL "" AND EXISTS "${src}/.gitmodules")
       __px_submodules_missing(missing "${src}")
@@ -936,7 +976,7 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
   if(locked)
     set(ref ${locked})
   endif()
-  __px_check_clean("${src}" ${ns} ${fetch_id})
+  __px_check_clean("${src}" ${ns} ${fetch_id} "${patch}")
   __px_fetch_source(new_commit ${qualified} "${url}" "${ref}" "${tag}" "${patch}" "${submodules}"
     ${fetch_id} "${src}")
   file(WRITE "${stamp_file}" "${stamp}\n${new_commit}\n")
@@ -1094,6 +1134,17 @@ function(__px_check_options qualified fetch_id src tag)
         list(APPEND near "${option}")
       endif()
     endforeach()
+    # The fewest words of its own first: GLM_INSTALL is nearer than GLM_BUILD_INSTALL_DOCS.
+    set(ordered "")
+    foreach(option IN LISTS near)
+      string(REGEX MATCHALL "_" others "${option}")
+      list(LENGTH others length)
+      math(EXPR length "1000 + ${length}")
+      list(APPEND ordered "${length} ${option}")
+    endforeach()
+    list(SORT ordered)
+    list(TRANSFORM ordered REPLACE "^[0-9]+ " "")
+    set(near ${ordered})
     list(LENGTH near count)
     list(SUBLIST near 0 8 near)
     list(JOIN near ", " near)
@@ -2195,6 +2246,17 @@ endfunction()
 function(__px_fetch_source out qualified url ref tag patch submodules fetch_id dir)
   set(tmp "${dir}.tmp")
   file(REMOVE_RECURSE "${tmp}")
+  # In the cache already (PX_DEPS_CACHE), of this same import.
+  get_property(copy GLOBAL PROPERTY __px_store_copy_${fetch_id})
+  if(copy MATCHES "^.*\\|(.*)\\|([0-9a-f]+)$")
+    set(commit "${CMAKE_MATCH_2}")
+    file(COPY "${CMAKE_MATCH_1}/" DESTINATION "${tmp}")
+    __px_writable("${tmp}" ON)
+    file(REMOVE_RECURSE "${dir}")
+    file(RENAME "${tmp}" "${dir}")
+    set(${out} ${commit} PARENT_SCOPE)
+    return()
+  endif()
   file(MAKE_DIRECTORY "${tmp}")
   __px_git("${tmp}" init -q)
   __px_mirror_url(fetch_url "${url}")
@@ -2210,29 +2272,34 @@ function(__px_fetch_source out qualified url ref tag patch submodules fetch_id d
     OUTPUT_VARIABLE commit
     OUTPUT_STRIP_TRAILING_WHITESPACE)
 
+  __px_apply_patches("${tmp}" "${patch}" ${fetch_id})
+
+  file(REMOVE_RECURSE "${dir}")
+  file(RENAME "${tmp}" "${dir}")
+  set(${out} ${commit} PARENT_SCOPE)
+endfunction()
+
+
+# Committed, so the patched checkout counts as clean; a patch may edit submodule
+# files: committed there first (the superproject records it).
+function(__px_apply_patches dir patch fetch_id)
   set(names "")
   foreach(patch_file IN LISTS patch)
     if(patch_file MATCHES "\\.(patch|diff)$")
-      __px_git("${tmp}" apply --whitespace=nowarn "${patch_file}")
+      __px_git("${dir}" apply --whitespace=nowarn "${patch_file}")
     else()
-      __px_patch_script("${patch_file}" "${tmp}" ${fetch_id})
+      __px_patch_script("${patch_file}" "${dir}" ${fetch_id})
     endif()
     cmake_path(GET patch_file FILENAME name)
     list(APPEND names ${name})
   endforeach()
   if(patch)
-    # Committed, so the patched checkout counts as clean; a patch may edit
-    # submodule files: committed there first (the superproject records it).
     list(JOIN names ", " names)
-    __px_commit_submodules("${tmp}" "${tmp}" "px: ${names}")
-    __px_git("${tmp}" add -A)
-    __px_git("${tmp}" -c user.name=px -c user.email=px@localhost
+    __px_commit_submodules("${dir}" "${dir}" "px: ${names}")
+    __px_git("${dir}" add -A)
+    __px_git("${dir}" -c user.name=px -c user.email=px@localhost
       commit -q --allow-empty -m "px: ${names}")
   endif()
-
-  file(REMOVE_RECURSE "${dir}")
-  file(RENAME "${tmp}" "${dir}")
-  set(${out} ${commit} PARENT_SCOPE)
 endfunction()
 
 
@@ -2534,6 +2601,61 @@ function(__px_warn_if_dirty dir qualified fetch_id)
 endfunction()
 
 
+# The edits of a checkout are in one of the patches already: written from them
+# (cmake/patches/README.md).
+function(__px_saved_as_patch out dir patches)
+  set(${out} OFF PARENT_SCOPE)
+  if(NOT patches)
+    return()
+  endif()
+  # New files that no diff has, of its submodules too.
+  execute_process(COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=normal WORKING_DIRECTORY "${dir}" OUTPUT_VARIABLE changes)
+  if(EXISTS "${dir}/.gitmodules")
+    execute_process(COMMAND "${GIT_EXECUTABLE}" submodule foreach -q --recursive "git status --porcelain --untracked-files=normal"
+      WORKING_DIRECTORY "${dir}" OUTPUT_VARIABLE more ERROR_QUIET)
+    string(APPEND changes "\n${more}")
+  endif()
+  if("\n${changes}" MATCHES "\n\\?\\?")
+    return()
+  endif()
+  foreach(args "--binary" "--binary;--submodule=diff")
+    execute_process(COMMAND "${GIT_EXECUTABLE}" diff ${args} px-base WORKING_DIRECTORY "${dir}"
+      OUTPUT_VARIABLE edits ERROR_QUIET)
+    if(edits MATCHES "\n[+]Subproject commit [0-9a-f]+-dirty")
+      continue() # says that a submodule has edits, not which
+    endif()
+    foreach(patch IN LISTS patches)
+      file(READ "${patch}" text)
+      string(REPLACE "\r" "" text "${text}")
+      string(REPLACE "\r" "" edits "${edits}")
+      if(NOT edits STREQUAL "" AND text STREQUAL edits)
+        set(${out} ON PARENT_SCOPE)
+      endif()
+    endforeach()
+  endforeach()
+endfunction()
+
+
+# Edits in .deps/ of a dep that comes from the cache: not in what is built.
+function(__px_warn_unused_edits dir qualified fetch_id patches)
+  if(NOT IS_DIRECTORY "${dir}/.git")
+    return()
+  endif()
+  execute_process(COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=no WORKING_DIRECTORY "${dir}"
+    OUTPUT_VARIABLE changes OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  if(NOT changes)
+    return()
+  endif()
+  __px_only_own_changes(own "${dir}" ${fetch_id})
+  __px_saved_as_patch(saved "${dir}" "${patches}")
+  if(NOT own AND NOT saved)
+    string(REGEX REPLACE "([^\n]+)" "    \\1" changes "${changes}")
+    px_log_warning("px_import_dependency(${qualified}): the changes in ${dir} aren't used, as it's built once per "
+      "machine from other sources. Add CACHE OFF to its import to build these:\n${changes}")
+  endif()
+endfunction()
+
+
 # Commits in a checkout that px didn't make, a line each.
 function(__px_user_commits out dir)
   execute_process(COMMAND "${GIT_EXECUTABLE}" log --no-show-signature "--format=%ae commit %h: %s" px-base..HEAD
@@ -2547,7 +2669,7 @@ function(__px_user_commits out dir)
 endfunction()
 
 
-function(__px_check_clean dir ns fetch_id)
+function(__px_check_clean dir ns fetch_id patches)
   if(NOT IS_DIRECTORY "${dir}")
     return()
   endif()
@@ -2564,7 +2686,8 @@ function(__px_check_clean dir ns fetch_id)
     return()
   endif()
   __px_only_own_changes(own "${dir}" ${fetch_id})
-  if(own AND NOT commits)
+  __px_saved_as_patch(saved "${dir}" "${patches}")
+  if(saved OR (own AND NOT commits))
     return()
   endif()
   string(APPEND changes "${commits}")

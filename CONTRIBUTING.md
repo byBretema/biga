@@ -53,6 +53,7 @@ dependencies are fetched, linked or installed:
 just test_real                             # all, some minutes
 just test_real fmt curl                    # some
 just test_real fmt@11.0.2                  # a version, instead of the latest release
+just test_real --cache fmt                 # deps built once, from an empty cache
 python3 tests/real_libs.py --no-skip       # one that isn't installed fails, instead of skipped
 ```
 
@@ -155,6 +156,7 @@ project with Release dependencies.
 | `macos.yml` | The suite on macOS | `main` and release tags |
 | `release.yml` | `just publish_tag`, then CI on the new tag | By hand |
 | `real-libs.yml` | [Real libraries](#real-libraries) on Linux, Windows and macOS | By hand |
+| `generators.yml` | The multi-config tests with Visual Studio's and Xcode's generators | By hand |
 | `windows-user.yml` | A Windows user folder with accents | By hand |
 
 - Changes only to `.md` files or `.claude/` don't start CI.

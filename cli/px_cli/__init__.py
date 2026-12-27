@@ -15,6 +15,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 from typing import NoReturn
@@ -48,6 +49,7 @@ CHECKS = {
     "lto": ("PX_USE_LTO", "LTO in release and profile (on by default)"),
     "pch": ("PX_USE_PCH", "precompiled headers of targets with PCH (cold builds: CI)"),
     "deps_warnings": ("PX_DEPS_WARNINGS", "deps' own compiler warnings and configure messages"),
+    "deps_cache": ("PX_DEPS_CACHE", "deps built once per machine, in ~/.px/registry"),
 }
 
 # --<compiler>: C and C++ compiler. A versioned one (clang-19, g++-14) stands in
@@ -255,6 +257,17 @@ class Project:
                 return source[name]
         return ""
 
+    def configured(self, name):
+        """name in the build dir's cache, "" if it isn't there: what counts once
+        configured, given with -D or by an environment that has changed since."""
+        cache = Path(self.active[1] or self.root / ".build" / self.preset) / "CMakeCache.txt"
+        text = cache.read_text(encoding="utf-8", errors="replace") if cache.is_file() else ""
+        found = re.search(rf"^{name}:\w+=(.+)$", text, re.M)
+        return found[1].strip() if found else ""
+
+    def deps_dir(self):
+        return Path(self.root, self.setting("PX_DEPS_DIR") or ".deps")
+
     # The px release this project is on; another major (minor in 0.x) runs
     # that release's px, as its commands may differ: from the checkout of it
     # the project's first configure fetched (offline; stdlib only, so the
@@ -266,7 +279,7 @@ class Project:
             return
         if compat(version) == compat(VERSION) or compat(version) < (0, 5) or self.setting("PX_DIR"):
             return
-        checkout = Path(self.root, self.setting("PX_DEPS_DIR") or ".deps") / f"px-v{version}"
+        checkout = self.deps_dir() / f"px-v{version}"
         if checked_out(checkout, version):
             os.environ["PX_CLI_DELEGATED"] = "1"
             # px reads its version from its package's metadata: a dist-info
@@ -375,7 +388,14 @@ class Project:
             return
         seed(self.root, self.loader, self.setting)
         banner("CONFIG")
+        self.limit_jobs()
         call(["cmake", "-S", self.root, "--preset", self.preset, *self.checks(), *self.fresh()], cwd=self.root)
+
+    def limit_jobs(self):
+        """-j for the dependencies that a configure builds, one that
+        `cmake --build` runs too."""
+        if getattr(self.args, "jobs", None) or os.environ.get("PX_JOBS") or not os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL"):
+            os.environ["CMAKE_BUILD_PARALLEL_LEVEL"] = self.jobs()
 
     def px_dir(self):
         """px's framework dir: PX_DIR (the preset's or the environment's), else the one the last configure loaded
@@ -404,6 +424,7 @@ class Project:
     def build(self, targets=(), native=()):
         """native: args for the build tool (Ninja, make), after cmake's `--`."""
         self.configure()
+        self.limit_jobs()
         banner("BUILD")
         cmd = ["cmake", "--build", *self.target("build"), "-j", self.jobs()]
         if getattr(self.args, "clean_first", False):
@@ -651,6 +672,13 @@ def build_only_exe(p):
 
 def cmd_run(p, args, rest):
     if args.target:
+        p.configure()
+        if not (Path(p.active[1]) / "exe" / args.target).is_file():
+            p.configure(always=True)  # one made since the last configure
+        exes = Path(p.active[1]) / "exe"
+        if not (exes / args.target).is_file():
+            there = sorted(f.name for f in exes.glob("*"))
+            die(f"there's no program '{args.target}'" + (f", only: {', '.join(there)}" if there else ", nor any other"))
         p.build([args.target])
     else:
         args.target = build_only_exe(p)
@@ -701,6 +729,41 @@ def cmd_install(p, args, rest):
 
 def cmd_package(p, args, rest):
     p.build(["package"])
+
+
+def clean_registry(args):
+    """framework/utils/clean_registry.cmake; in a project, of the directory its
+    preset names. Asks which, all marked, unless --yes."""
+    store = os.environ.get("PX_DEPS_CACHE_DIR", "")
+    here = Path.cwd().resolve()
+    if any((d / "cmake/px/px.cmake").is_file() for d in (here, *here.parents)):
+        p = Project(args)
+        store = p.configured("PX_DEPS_CACHE_DIR") or p.setting("PX_DEPS_CACHE_DIR")
+    clean = ["cmake", "-D", f"PX_DEPS_CACHE_DIR={store}", "-D", f"DAYS={args.days}"]
+    script = ["-P", FRAMEWORK / "utils/clean_registry.cmake"]
+    if not args.yes:
+        with tempfile.TemporaryDirectory() as tmp:
+            listed = Path(tmp) / "list.txt"
+            call([*clean, "-D", f"LIST={listed.as_posix()}", *script])
+            found = [line.split("|") for line in listed.read_text(encoding="utf-8").splitlines()]
+        sources = sum(int(f[1]) for f in found if f[0] == "with")
+        found = [(f[0].removeprefix("pkg/"), *f) for f in found if f[0] != "with"]
+        if not found:
+            print(f"px: every dependency there was used in the last {args.days} days: nothing to delete" if args.days
+                  else "px: no dependencies there: nothing to delete")
+            return
+        width = max(len(f[0]) for f in found)
+        rows = [f"{name:{width}}  {date}  {-(-int(size) // 2**20):4} MB  {what}" for name, _, what, date, size in found]
+        total = -(-(sources + sum(int(f[4]) for f in found)) // 2**20)
+        said = f"{total} MB in all" + (f", {-(-sources // 2**20)} MB of them their sources" if sources else "")
+        if not terminal():
+            show_choices(f"unused for {args.days} days, {said}:", rows, f"px clean --registry --days {args.days} --yes   (all of them)")
+        chosen = select(f"Last used on these dates, {said}. Unmark those to keep", rows, range(len(rows)))
+        if not chosen:
+            print("px: nothing deleted")
+            return
+        clean += ["-D", "ONLY=" + ";".join(found[i][1] for i in sorted(chosen))]
+    call([*clean, *script])
 
 
 def edited_deps(deps):
@@ -1524,12 +1587,32 @@ def apply_edits(p, edits):
             die_configure(p, was, "the project doesn't configure as it is (above): nothing changed")
         print(error, flush=True)  # before die's, on stderr
         die("the project doesn't configure like that (above); its files are as they were")
+    write_install_options(p, run)
     return True
+
+
+def write_install_options(p, run):
+    """In deps.cmake, the options that turn on the install rules an installed
+    library needs, when only the deps cache did (utils/export.cmake warns): the
+    project is then the same without it."""
+    deps = p.root / "cmake/deps.cmake"
+    found = re.findall(r"px_import_dependency\((\S+)\): an installed library needs its install rules, which only "
+                       r"PX_DEPS_CACHE turned on:.*?OPTIONS ((?:\w+=\w+ ?)+)", " ".join(run.stdout.split()))
+    text = was = read_text(deps) if found else ""
+    added = []
+    for dep, options in dict(found).items():
+        if any(declares(c) == dep and c[0] == "px_import_dependency" and not c[4] for c in cmake_calls(text)):
+            for option in options.split():
+                text = with_option(text, dep, option)
+            added.append(f"OPTIONS {options.strip()} to {dep}")
+    if text != was and try_edits(p, {deps: text}).returncode == 0:
+        print(f"Added {', '.join(added)} in cmake/deps.cmake: an installed library needs its install rules")
 
 
 # What ends an OPTIONS list in px_import_dependency (framework/utils/importer.cmake).
 IMPORT_KEYWORDS = {"DUPLICATE_OK", "REPOSITORY", "GITHUB", "GITLAB", "BITBUCKET", "CODEBERG", "TAG", "INCLUDE_DIR",
-                   "BUILD_TYPE", "PACKAGE", "OPTIONS", "DEFINES", "COMPILERS", "PATCH", "SUBMODULES", "INSTALL_HEADERS"}
+                   "BUILD_TYPE", "PACKAGE", "OPTIONS", "DEFINES", "COMPILERS", "PATCH", "SUBMODULES", "INSTALL_HEADERS",
+                   "CACHE"}
 
 
 def with_option(text, name, option):
@@ -2136,6 +2219,7 @@ def cmd_add(p, args, rest):
               f"edit it, then `px config`; or `px remove {name}`")
 
     seed(p.root, p.loader, p.setting)
+    fetched_before = {*(p.root / ".deps").glob("*")}
     probe = p.root / ".build/px_add.txt"
     probe.parent.mkdir(exist_ok=True)
     probe.unlink(missing_ok=True)
@@ -2203,10 +2287,27 @@ def cmd_add(p, args, rest):
         probe.unlink(missing_ok=True)
         if not done:
             restore()
+    # Fetched there to look at it; its build has its own sources (PX_DEPS_CACHE).
+    # Not in a dir shared with other projects: what's new there may be theirs.
+    own = p.root / ".deps"
+    if (Path(p.configured("PX_DEPS_DIR") or "/") == own and not own.is_symlink()
+            and f"Cached -> {name} " in " ".join(run.stdout.split())):
+        new = {*own.glob("*")} - fetched_before
+        for stamp in [f for f in new if f.suffix == ".stamp"]:
+            # Its own only: a fresh clone's CACHE OFF imports were fetched now too.
+            if read_text(stamp).lower().startswith(url.removesuffix(".git").lower()):
+                for path in new & {own / f"{stamp.stem}{end}" for end in ("-src", "-build", "-subbuild")}:
+                    remove_tree(path)
+                stamp.unlink()
+                stamp.with_suffix(".own").unlink(missing_ok=True)
     others = [t for t in found if t != name]
     if others and not args.target and name.lower().replace("-", "_") == f"{repo}::{repo}".lower().replace("-", "_"):
         print(f"px: the repo has others too, --target takes one: {', '.join(others)}")
     headers = "" if found else f" (headers only, from {include_dir or 'the repo'})"
+    broken = re.search(r"^[^\n]*doesn't\s+build\s+apart\s+from\s+the\s+project.*", run.stdout, re.S | re.M)
+    if broken:
+        print("\n".join(broken[0].splitlines()[:30]), flush=True)
+        print(f"px: {name} doesn't build (above); it may need CMake options, its OPTIONS")
     print(f"Added {name} {tag} to cmake/deps.cmake{headers}" + (f", with OPTIONS {options}" if options else ""))
     offer_links(p, [name])
 
@@ -2800,6 +2901,7 @@ def parser():
 
     s = add("add", cmd_add, "add a dependency to cmake/deps.cmake: px add <org>/<repo>[@<version>] (GitHub; gl:, bb:, cb: "
             "before it for GitLab, Bitbucket, Codeberg), a git URL, or --system <package>", [preset])
+    s.usage = "px add [options] <repo>[@<version>]\n       px add [options] --system <package>[@<version>]..."
     s.add_argument("repo", nargs="+", metavar="<repo>[@<version>]", help="the latest release without a version")
     s.add_argument("--system", action="store_true",
                    help="installed CMake packages instead (the system's, vcpkg's, Conan's), not fetched: "
@@ -2846,6 +2948,10 @@ def parser():
     group = s.add_mutually_exclusive_group()
     group.add_argument("--deps", action="store_true", help="the fetched deps (.deps/) only")
     group.add_argument("--all", action="store_true", help="build outputs and deps")
+    group.add_argument("--registry", action="store_true",
+                       help="from ~/.px/registry, the deps no project has used in --days (works anywhere)")
+    s.add_argument("--days", type=int, metavar="N", help="with --registry: days without use (default 90; 0: all)")
+    s.add_argument("-y", "--yes", action="store_true", help="with --registry: delete them all, without asking which")
 
     add("migrate-check", cmd_migrate_check,
         "compare the sources this build compiles with an old build's compile_commands.json").add_argument(
@@ -2918,6 +3024,14 @@ def main():
         if args.command == "self":
             cmd_self_update(args)
             return
+        if args.command == "clean" and args.days is not None and (args.days < 0 or not args.registry):
+            die("--days: a number of days, 0 or more, with --registry")
+        if args.command == "clean" and args.yes and not args.registry:
+            die("--yes: with --registry only, the rest asks nothing")
+        if args.command == "clean" and args.registry:
+            args.days = 90 if args.days is None else args.days
+            clean_registry(args)
+            return
         p = Project(args)
         # upgrade moves the project to this px's release: never another px's;
         # set-remote and user don't depend on the release.
@@ -2929,5 +3043,9 @@ def main():
             preset, build_dir = p.active[:2]
             utf8_console(build_dir if build_dir and preset == p.preset else p.root / ".build" / p.preset)
         args.func(p, args, rest)
+        sys.stdout.flush()
     except KeyboardInterrupt:
         sys.exit(130)
+    except BrokenPipeError:  # px tree | head
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(141)

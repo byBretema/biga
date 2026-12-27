@@ -6,6 +6,7 @@ project(px_tests CXX)
 enable_testing()
 
 set(PX_TEST_PRESET debug CACHE STRING "Template preset template_example_project builds with")
+set(PX_TEST_MULTI_GENERATOR "Ninja Multi-Config" CACHE STRING "Multi-config generator of the multi_config and dep_store tests (generators.yml: Visual Studio's, Xcode)")
 set(PX_TEST_CHECKS -DPX_WARNINGS_AS_ERRORS=ON CACHE STRING "Configure args template_example_project also gets (checks)")
 
 cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH repo)
@@ -111,10 +112,10 @@ if(uv_exe)
     PASS_REGULAR_EXPRESSION "^  start +Quick start \\(the README\\)\n.* migrating +Migrating a project\n")
   set_tests_properties(px_cli_docs PROPERTIES FIXTURES_REQUIRED px_cli WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
     PASS_REGULAR_EXPRESSION "^# Migrating a project\n")
-  add_test(NAME px_cli_clean_readonly COMMAND ${CMAKE_COMMAND} -D "PX=${px_cli}" -D "TEMPLATE=${repo}/template"
+  add_test(NAME px_cli_clean_readonly COMMAND ${CMAKE_COMMAND} -D "PX=${px_cli}" -D "PYTHON=${px_python}" -D "TEMPLATE=${repo}/template"
     -D "DIR=${CMAKE_CURRENT_BINARY_DIR}/clean_readonly" -P "${CMAKE_CURRENT_SOURCE_DIR}/clean_readonly.cmake")
   set_tests_properties(px_cli_clean_readonly PROPERTIES FIXTURES_REQUIRED px_cli
-    PASS_REGULAR_EXPRESSION "removed read-only files")
+    PASS_REGULAR_EXPRESSION "removed read-only files.*--registry: checked")
   # Args of the program without `--`: px says where they go.
   add_test(NAME px_cli_run_args_hint COMMAND ${px_cli} run tool --foo)
   set_tests_properties(px_cli_run_args_hint PROPERTIES FIXTURES_REQUIRED "px_cli;prepared" WORKING_DIRECTORY "${libs}"
@@ -213,7 +214,7 @@ endfunction()
 # - release_lto_asan: Release (LTO, PCH) with ASan + UBSan, used from a plain
 #   Release build, which has neither: installed archives must hold no LTO
 #   objects, and libs must bring the sanitizer runtime;
-# - multi_config: Ninja Multi-Config, every config built, tested and
+# - multi_config: Ninja Multi-Config (PX_TEST_MULTI_GENERATOR), every config built, tested and
 #   installed, each into its own prefix (no debug postfix: configs share file
 #   names), the Release one consumed;
 # - debug_release_deps (Windows): Debug with Release deps, which must keep
@@ -238,8 +239,10 @@ foreach(variant IN LISTS variants)
   elseif(variant STREQUAL "multi_config")
     set(configs Debug Release)
     # The plain build (default target) builds every config.
-    set(args -G "Ninja Multi-Config" "-DCMAKE_CONFIGURATION_TYPES=Debug$<SEMICOLON>Release"
-      -D CMAKE_CROSS_CONFIGS=all -D CMAKE_DEFAULT_CONFIGS=all)
+    set(args -G "${PX_TEST_MULTI_GENERATOR}" "-DCMAKE_CONFIGURATION_TYPES=Debug$<SEMICOLON>Release")
+    if(PX_TEST_MULTI_GENERATOR MATCHES "Ninja")
+      list(APPEND args -D CMAKE_CROSS_CONFIGS=all -D CMAKE_DEFAULT_CONFIGS=all)
+    endif()
     set(consumer_args -D CMAKE_BUILD_TYPE=Release)
   elseif(variant STREQUAL "debug_release_deps")
     set(args -D PX_DEPS_BUILD_TYPE=Release)
@@ -247,6 +250,11 @@ foreach(variant IN LISTS variants)
   endif()
   set(prefix "${libs}/.install/${variant}")
   add_fixture(${lib} SOURCE "${libs}" BIN "${bin}" AFTER prepared ARGS -D "CMAKE_INSTALL_PREFIX=${prefix}" ${args})
+  if(configs AND NOT PX_TEST_MULTI_GENERATOR MATCHES "Ninja") # which builds one at a time
+    add_test(NAME ${lib}_build_Release COMMAND ${CMAKE_COMMAND} --build "${bin}" --config Release)
+    set_tests_properties(${lib}_build_Release PROPERTIES DEPENDS ${lib}_build
+      FIXTURES_SETUP ${lib} FIXTURES_REQUIRED ${lib}_configured)
+  endif()
   set_tests_properties(${lib}_configure PROPERTIES FAIL_REGULAR_EXPRESSION "CMAKE_DEBUG_POSTFIX;plain[ \n]+variable;a dep's configure warning")
   # Each public header on its own, but not hdr's detail/length.inl (not
   # self-contained), which consume_* use from the install.
@@ -536,6 +544,23 @@ add_test(NAME dep_cache_versions
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_cache_versions" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_cache.cmake")
 set_tests_properties(dep_cache_versions PROPERTIES PASS_REGULAR_EXPRESSION "gone with its version" FAIL_REGULAR_EXPRESSION "CMake Error")
 
+add_test(NAME dep_store
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_store" -D "MULTI=${PX_TEST_MULTI_GENERATOR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_store.cmake")
+set_tests_properties(dep_store PROPERTIES PASS_REGULAR_EXPRESSION "deps cache: all cases passed")
+set(groups key uses broken offline project reach real)
+if(px_cli)
+  list(APPEND groups cli)
+endif()
+foreach(group IN LISTS groups)
+  add_test(NAME dep_store_${group}
+    COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework" -D "CASES=${group}" -D "PX=${px_cli}"
+      -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_store_${group}" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_store_cases.cmake")
+  set_tests_properties(dep_store_${group} PROPERTIES PASS_REGULAR_EXPRESSION "deps cache, ${group}: all cases passed")
+endforeach()
+if(px_cli)
+  set_tests_properties(dep_store_cli PROPERTIES FIXTURES_REQUIRED px_cli)
+endif()
 add_test(NAME dep_quirks
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_quirks" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_quirks.cmake")
@@ -1418,7 +1443,17 @@ endif()
 
 # One ccache for all, outside the fixture sources.
 get_property(tests DIRECTORY PROPERTY TESTS)
-set_tests_properties(${tests} PROPERTIES ENVIRONMENT "CCACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/ccache")
+set_tests_properties(${tests} PROPERTIES ENVIRONMENT "CCACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/ccache;PX_DEPS_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/registry")
+# Built by the framework of before otherwise (its sources stay).
+file(REMOVE_RECURSE "${CMAKE_CURRENT_BINARY_DIR}/registry/pkg")
+# These read .deps/, a dep's own dirs or targets, or what an import built in the
+# project says.
+set(deps_here_tests px_cli_add px_cli_tree deps_build_type_option install_components dep_install_unused dep_scope)
+foreach(test IN LISTS deps_here_tests)
+  if(test IN_LIST tests)
+    set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT "PX_DEPS_CACHE=OFF")
+  endif()
+endforeach()
 # These check where ccache's cache goes without it.
 if(ccache_dir_tests)
   set_tests_properties(${ccache_dir_tests} PROPERTIES ENVIRONMENT_MODIFICATION "CCACHE_DIR=unset:")

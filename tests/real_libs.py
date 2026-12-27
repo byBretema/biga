@@ -4,6 +4,7 @@
 
     just test_real [<name>...]         # python3 tests/real_libs.py [<name>...]
     just test_real fmt curl@curl-8_11_0
+    just test_real --cache             # with PX_DEPS_CACHE, its dir .build/real/cache
 
 Each one: px init, px add (its latest release, or the version after @), a lib
 that has it in its headers, px install, then a plain CMake project that finds the
@@ -56,6 +57,16 @@ LIBS = {
             "SDL_X11=OFF SDL_WAYLAND=OFF SDL_UNIX_CONSOLE_BUILD=ON"),
     "cli11": ("CLIUtils/CLI11", "CLI11::CLI11", "CLI/CLI.hpp", 'CLI::App("a").get_description() != "a"', ""),
     "stb": ("nothings/stb@master", "stb::stb", "stb_easy_font.h", "stb_easy_font_height(const_cast<char*>(\"\")) != 0", ""),
+    "raylib": ("raysan5/raylib", "raylib::raylib", "raylib.h", "Vector2{1, 0}.x != 1 || GetRandomValue(1, 1) != 1",
+               # No window: its desktop needs X11's headers. That mode doesn't build with MSVC.
+               "PLATFORM=Memory" if sys.platform == "linux" else ""),
+    "flatbuffers": ("google/flatbuffers", "FlatBuffers::FlatBuffers", "flatbuffers/flatbuffers.h",
+                    "flatbuffers::FlatBufferBuilder().GetSize() != 0", ""),
+    "magic_enum": ("Neargye/magic_enum", "magic_enum::magic_enum", "magic_enum/magic_enum.hpp",
+                   "[] { enum class E { a, b }; return magic_enum::enum_count<E>() != 2; }()", ""),
+    "stduuid": ("mariusbancila/stduuid --include-dir include", "stduuid::stduuid", "uuid.h", "!uuids::uuid().is_nil()", ""),
+    "sqlitecpp": ("SRombauts/SQLiteCpp", "SQLiteCpp::SQLiteCpp", "SQLiteCpp/SQLiteCpp.h",
+                  "SQLite::getLibVersionNumber() < 3000000", ""),
     "openssl-system": ("--system OpenSSL::SSL", "OpenSSL::SSL", "openssl/ssl.h",
                        "OPENSSL_VERSION_MAJOR < 1", ""),
     "boost-system": ("--system Boost::filesystem", "Boost::filesystem", "boost/filesystem.hpp",
@@ -78,7 +89,7 @@ class Failed(Exception):
     pass
 
 
-def check(name, jobs):
+def check(name, jobs, cache=False):
     """'ok', or why it was skipped; raises Failed with the end of the log."""
     name, _, version = name.partition("@")
     source, target, include, wrong, options = LIBS[name]
@@ -94,8 +105,17 @@ def check(name, jobs):
     log = work / "log.txt"
     env = {**os.environ, "PX_DIR": (REPO / "framework").as_posix(), "PX_DEPS_DIR": (OUT / "deps").as_posix(),
            "CMAKE_BUILD_PARALLEL_LEVEL": str(jobs)}
+    if cache:
+        env.update(PX_DEPS_CACHE="ON", PX_DEPS_CACHE_DIR=(OUT / "cache").as_posix())
     if not system:
         env.pop("CMAKE_PREFIX_PATH", None)
+
+    def end():
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+        # Other jobs, or the rest of a configure, go on after the error: it can be far from the end.
+        errors = [i for i, line in enumerate(lines[:-25]) if re.search(r"\b(error|fatal)\b.*:|CMake Error", line, re.I)][-10:]
+        shown = sorted({j for i in errors for j in range(i, min(i + 6, len(lines) - 25))})
+        return "\n".join([*(lines[i] for i in shown), "...", *lines[-25:]])
 
     def run(*command, cwd, may_fail=False):
         with log.open("a", encoding="utf-8") as out:
@@ -104,10 +124,7 @@ def check(name, jobs):
             rc = subprocess.run([str(c) for c in command], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                 stdout=out, stderr=subprocess.STDOUT).returncode
         if rc and not may_fail:
-            lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
-            # Other jobs go on after the error: it can be far from the end.
-            errors = [line for line in lines[:-25] if re.search(r"\b(error|fatal)\b.*:", line, re.I)][-10:]
-            raise Failed("\n".join([f"exit {rc}: {' '.join(map(str, command))}", *errors, "...", *lines[-25:]]))
+            raise Failed(f"exit {rc}: {' '.join(map(str, command))}\n{end()}")
         return rc
 
     def px(*args, **kw):
@@ -143,7 +160,7 @@ def check(name, jobs):
             return "skipped, not installed"
         if needs:
             return f"skipped, it needs {needs[1]}"
-        raise Failed("\n".join(["px add failed", *text.splitlines()[-25:]]))
+        raise Failed(f"px add failed\n{end()}")
     if options:
         text = deps.read_text(encoding="utf-8")
         text, kept = re.subn(r"# OPTIONS( +)<NAME>=<value>", lambda m: f"OPTIONS{m[1]}{options}", text)
@@ -166,6 +183,14 @@ def check(name, jobs):
             f"#include <{include}>\nint main() {{ return ({wrong}) ? 1 : 0; }}\n", encoding="utf-8")
         px("run", "app", cwd=own)
     px("install", cwd=own)
+    if cache:
+        px("tree", cwd=own)
+        # What its package leaves in the CMake cache must not make another build.
+        repo = LIBS[name][0].rpartition("/")[2].partition("@")[0].removesuffix(".git")
+        before = set((OUT / "cache/pkg").glob(f"{repo}-*"))
+        px("config", cwd=own)
+        if set((OUT / "cache/pkg").glob(f"{repo}-*")) != before:
+            raise Failed("configuring again built it again")
 
     use = work / "use"
     use.mkdir()
@@ -188,12 +213,16 @@ target_link_libraries(use PRIVATE own::wrap)
         "-D", f"CMAKE_PREFIX_PATH={prefix.as_posix()}", *toolchain, cwd=use)
     leaked = [f for f in (prefix / "lib/cmake/own").glob("*.cmake")
               if (OUT / "deps").as_posix() in f.read_text(encoding="utf-8")]
+    leaked += [f for pattern in ("*.cmake", "*.pc") for f in prefix.rglob(pattern)
+               if (OUT / "cache").as_posix() in f.read_text(encoding="utf-8", errors="replace")]
     if leaked:
-        raise Failed(f"the package points at the sources: {leaked}")
+        raise Failed(f"the package points at the sources, or at the cache: {leaked}")
     run("cmake", "--build", use / "build", cwd=use)
     run(use / "build" / ("use.exe" if os.name == "nt" else "use"), cwd=use)
     text = log.read_text(encoding="utf-8", errors="replace")
-    return next((re.split(" (?:to|in) cmake", line)[0] for line in text.splitlines() if line.startswith(("Added ", "Left "))), "") + \
+    mode = re.search(r"^[|`├└].*  (cached|built here: .*)$", text, re.M) if cache else None
+    return (f"[{mode[1]}] " if mode else "") + \
+        next((re.split(" (?:to|in) cmake", line)[0] for line in text.splitlines() if line.startswith(("Added ", "Left "))), "") + \
         (" (with warnings: see the log)" if "CMake Warning" in text else "")
 
 
@@ -202,6 +231,7 @@ def main():
     parser = argparse.ArgumentParser(description="Real libraries through px: add, install, use from plain CMake.")
     parser.add_argument("names", nargs="*", metavar="<name>[@<version>]", help=f"default all: {', '.join(LIBS)}")
     parser.add_argument("-j", type=int, default=2, help="libraries at once (default 2)")
+    parser.add_argument("--cache", action="store_true", help="with PX_DEPS_CACHE, from an empty cache")
     parser.add_argument("--no-skip", action="store_true", help="one that isn't installed fails, where all should be")
     args = parser.parse_args()
     unknown = [n for n in args.names if n.partition("@")[0] not in LIBS]
@@ -214,11 +244,13 @@ def main():
                         "-e", str(REPO)], check=True)
     jobs = max(1, (os.cpu_count() or 2) // args.j)
     failed, skipped = [], []
+    if args.cache:
+        shutil.rmtree(OUT / "cache", ignore_errors=True)
 
     def one(name):
         start = time.monotonic()
         try:
-            result, ok = check(name, jobs), True
+            result, ok = check(name, jobs, args.cache), True
         except Failed as error:
             result, ok = str(error), False
         return name, ok, result, time.monotonic() - start
