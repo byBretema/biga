@@ -548,7 +548,7 @@ add_test(NAME dep_store
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_store" -D "MULTI=${PX_TEST_MULTI_GENERATOR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_store.cmake")
 set_tests_properties(dep_store PROPERTIES PASS_REGULAR_EXPRESSION "deps cache: all cases passed")
-set(groups key uses broken offline project)
+set(groups key uses broken offline project reach real)
 if(px_cli)
   list(APPEND groups cli)
 endif()

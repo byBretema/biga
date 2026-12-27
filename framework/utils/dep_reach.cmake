@@ -13,11 +13,12 @@
 
 include_guard(GLOBAL)
 
+# Properties: a second px project in the same build doesn't get this file's variables.
 # CMAKE_* of this build only: no dep built apart gets them.
-set(__px_store_only_here "^CMAKE_(INSTALL_PREFIX.*|BUILD_TYPE|CONFIGURATION_TYPES|CROSS_CONFIGS|DEFAULT_(CONFIGS|BUILD_TYPE)|GENERATOR.*|MAKE_PROGRAM|EXTRA_GENERATOR|EXPORT_.*|COLOR_.*|VERBOSE_MAKEFILE|PROJECT_(NAME|VERSION.*|DESCRIPTION|HOMEPAGE_URL|TOP_LEVEL_INCLUDES)|.*_LAUNCHER|.*OUTPUT_DIRECTORY.*|.*_(CLANG_TIDY|CPPCHECK|CPPLINT|INCLUDE_WHAT_YOU_USE)|LINK_WHAT_YOU_USE|(WARN|ERROR|SUPPRESS|MESSAGE)_.*|FIND_(PACKAGE_REDIRECTS_DIR|PACKAGE_NAME|DEBUG_MODE)|DISABLE_(SOURCE_CHANGES|IN_SOURCE_BUILD)|JOB_POOL.*|HOME_DIRECTORY|CACHEFILE_DIR|CACHE_.*|FILES_DIRECTORY|PLATFORM_INFO_.*|(CURRENT_)?(SOURCE|BINARY)_DIR|CURRENT_.*|PARENT_LIST_FILE|MINIMUM_REQUIRED_VERSION|MATCH_.*|TESTING_ENABLED|INSTALL_(RPATH.*|NAME_DIR|REMOVE_ENVIRONMENT_RPATH|DEFAULT_.*|MESSAGE|FULL_.*)|BUILD_(RPATH.*|WITH_INSTALL_.*)|SKIP_.*|STAGING_PREFIX|MACOSX_RPATH|DEPENDS_.*|.*_STANDARD_LATEST|.*_COMPILER_(INIT|LIST|NAMES|ID_.*|PRODUCED_.*)|INSTALL_DOCDIR|SYSTEM_PREFIX_PATH)$")
+set_property(GLOBAL PROPERTY __px_store_only_here "^CMAKE_(INSTALL_PREFIX.*|BUILD_TYPE|CONFIGURATION_TYPES|CROSS_CONFIGS|DEFAULT_(CONFIGS|BUILD_TYPE)|GENERATOR.*|MAKE_PROGRAM|EXTRA_GENERATOR|EXPORT_.*|COLOR_.*|VERBOSE_MAKEFILE|PROJECT_(NAME|VERSION.*|DESCRIPTION|HOMEPAGE_URL|TOP_LEVEL_INCLUDES)|.*_LAUNCHER|.*OUTPUT_DIRECTORY.*|.*_(CLANG_TIDY|CPPCHECK|CPPLINT|INCLUDE_WHAT_YOU_USE)|LINK_WHAT_YOU_USE|(WARN|ERROR|SUPPRESS|MESSAGE)_.*|FIND_(PACKAGE_REDIRECTS_DIR|PACKAGE_NAME|DEBUG_MODE)|DISABLE_(SOURCE_CHANGES|IN_SOURCE_BUILD)|JOB_POOL.*|HOME_DIRECTORY|CACHEFILE_DIR|CACHE_.*|FILES_DIRECTORY|PLATFORM_INFO_.*|(CURRENT_)?(SOURCE|BINARY)_DIR|CURRENT_.*|PARENT_LIST_FILE|MINIMUM_REQUIRED_VERSION|MATCH_.*|TESTING_ENABLED|INSTALL_(RPATH.*|NAME_DIR|REMOVE_ENVIRONMENT_RPATH|DEFAULT_.*|MESSAGE|FULL_.*)|BUILD_(RPATH.*|WITH_INSTALL_.*)|SKIP_.*|STAGING_PREFIX|MACOSX_RPATH|DEPENDS_.*|.*_STANDARD_LATEST|.*_COMPILER_(INIT|LIST|NAMES|ID_.*|PRODUCED_.*)|INSTALL_DOCDIR|SYSTEM_PREFIX_PATH)$")
 
 # <PACKAGE>_* that its own find_package() makes: not hints for it.
-set(__px_store_found "_(FOUND|VERSION.*|CONFIG|CONSIDERED_.*|INCLUDE_DIRS|LIBRARIES|TARGETS|DEFINITIONS|FIND_.*)$")
+set_property(GLOBAL PROPERTY __px_store_found "_(FOUND|VERSION.*|CONFIG|CONSIDERED_.*|INCLUDE_DIRS|LIBRARIES|TARGETS|DEFINITIONS|FIND_.*)$")
 
 
 #-------------------------------------------------------------------------------
@@ -167,8 +168,9 @@ function(__px_store_record_given)
   set_property(GLOBAL PROPERTY __px_store_given_done ON)
   set(given "$CACHE{__px_store_given}")
   get_cmake_property(cache CACHE_VARIABLES)
+  get_property(only_here GLOBAL PROPERTY __px_store_only_here)
   foreach(var IN LISTS cache)
-    if(NOT var MATCHES "${__px_store_only_here}")
+    if(NOT var MATCHES "${only_here}")
       __px_given_now(now "${var}")
       if(now)
         list(APPEND given "${var}")
@@ -206,9 +208,10 @@ function(__px_store_reaching out)
   string(REGEX REPLACE "([.+])" "[\\1]" packages "${packages}")
   list(JOIN packages "|" packages)
   set(reached "")
+  get_property(found GLOBAL PROPERTY __px_store_found)
   foreach(var IN LISTS ARGN)
     if(packages AND var MATCHES "^(${packages})_")
-      if(NOT var MATCHES "${__px_store_found}")
+      if(NOT var MATCHES "${found}")
         list(APPEND reached "${var}")
       endif()
     elseif(var IN_LIST dep_read OR (likes AND var MATCHES "^(${likes})$"))
@@ -558,7 +561,8 @@ function(__px_store_settings out)
   set(own "")
   get_cmake_property(all VARIABLES)
   list(FILTER all INCLUDE REGEX "^CMAKE_[A-Za-z0-9_]+$")
-  list(FILTER all EXCLUDE REGEX "${__px_store_only_here}")
+  get_property(only_here GLOBAL PROPERTY __px_store_only_here)
+  list(FILTER all EXCLUDE REGEX "${only_here}")
   foreach(var IN LISTS all)
     string(SHA1 hash "${${var}}")
     if(hash IN_LIST blank_${var})

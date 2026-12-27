@@ -627,7 +627,8 @@ function(__px_install_deps export_set runtime_only out_find out_names)
         __px_link_one_export(${wrapper} ${real})
       endif()
       get_target_property(turned ${wrapper} __px_dep_turned)
-      if(stored AND turned)
+      get_target_property(type ${real} TYPE)
+      if(stored AND turned AND NOT type STREQUAL "INTERFACE_LIBRARY") # those, px installs without its rules
         list(JOIN turned " " turned)
         px_log_warning("px_import_dependency(${name}): an installed library needs its install rules, which only "
           "PX_DEPS_CACHE turned on: without it, this project doesn't configure. Add to its import: OPTIONS ${turned}")

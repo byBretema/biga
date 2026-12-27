@@ -2280,12 +2280,16 @@ def cmd_add(p, args, rest):
     # Fetched there to look at it; its build has its own sources (PX_DEPS_CACHE).
     # Not in a dir shared with other projects: what's new there may be theirs.
     own = p.root / ".deps"
-    if Path(p.configured("PX_DEPS_DIR") or "/") == own and f"Cached -> {name} " in " ".join(run.stdout.split()):
-        for path in {*own.glob("*")} - fetched_before:
-            if re.search(r"-(src|build|subbuild)$", path.name) and path.is_dir():
-                remove_tree(path)
-            elif path.suffix in (".stamp", ".own"):
-                path.unlink(missing_ok=True)
+    if (Path(p.configured("PX_DEPS_DIR") or "/") == own and not own.is_symlink()
+            and f"Cached -> {name} " in " ".join(run.stdout.split())):
+        new = {*own.glob("*")} - fetched_before
+        for stamp in [f for f in new if f.suffix == ".stamp"]:
+            # Its own only: a fresh clone's CACHE OFF imports were fetched now too.
+            if read_text(stamp).lower().startswith(url.removesuffix(".git").lower()):
+                for path in new & {own / f"{stamp.stem}{end}" for end in ("-src", "-build", "-subbuild")}:
+                    remove_tree(path)
+                stamp.unlink()
+                stamp.with_suffix(".own").unlink(missing_ok=True)
     others = [t for t in found if t != name]
     if others and not args.target and name.lower().replace("-", "_") == f"{repo}::{repo}".lower().replace("-", "_"):
         print(f"px: the repo has others too, --target takes one: {', '.join(others)}")
