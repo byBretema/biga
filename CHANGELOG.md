@@ -13,6 +13,8 @@ Breaking:
   your `projects/`, `tests/` and `cmake/deps.cmake` into it, with the new names.
 
 Added:
+- `biga completions <shell>` prints what bash, zsh, fish or PowerShell needs to complete
+  biga's commands, flags, targets and dependencies with Tab.
 - `examples/`: each source file is a program, linking what `biga_make_examples(DEPS ...)`
   says, that isn't installed. `biga new <name> --example` makes one, `biga run <name>`
   runs it.

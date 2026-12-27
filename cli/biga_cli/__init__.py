@@ -3008,12 +3008,171 @@ def parser():
                        description="This biga's docs, offline: biga docs lists the topics, biga docs <topic> prints one.")
     s.add_argument("topic", nargs="?", help="a topic (migrating, targets, ...)")
 
+    s = sub.add_parser("completions", help="print the script that completes biga's commands, flags and targets with Tab: "
+                       "biga docs project says where it goes",
+                       description="Print the script that completes biga's commands, flags and targets with Tab.")
+    s.add_argument("shell", choices=["bash", "zsh", "fish", "powershell"])
+
     s = sub.add_parser("self", help="biga itself: self update", description="biga itself.")
     self_sub = s.add_subparsers(dest="self_command", required=True, metavar="<command>")
     s = self_sub.add_parser("update", help="install the latest biga release, or the given one",
                             description="Install the latest biga release, or the given one, with uv.")
     s.add_argument("version", nargs="?", help="0.5.0 or v0.5.0 (default: the latest release)")
     return top, sub.choices
+
+
+# --- biga completions ---
+
+# What a command's names are: kinds of row in biga_targets.txt, or dep (cmake/deps.cmake).
+COMPLETED = {"build": "exe lib test example", "run": "exe example test", "test": "test", "crash": "exe example test",
+             "tree": "exe lib test example dep", "link": "dep exe lib", "unlink": "dep exe lib", "remove": "dep",
+             "update": "dep"}
+
+# <TABLE>, a line each: "<command>|<kinds of names>|<its words>", "|<commands>" for
+# none yet, and "<command> <flag>||<values>" for a flag with fixed ones. The names
+# are read from the last configure's files: completing never runs biga or CMake.
+COMPLETIONS = {}
+COMPLETIONS["bash"] = r"""# biga's completion for bash and zsh, written by `biga completions`.
+_biga_table='<TABLE>'
+
+_biga() {
+    local cur="${COMP_WORDS[COMP_CWORD]}" prev="" cmd="" key kinds words has="" values="" dir="$PWD" build kind name rest i
+    if [ "$COMP_CWORD" -gt 1 ]; then
+        cmd="${COMP_WORDS[1]}" prev="${COMP_WORDS[COMP_CWORD-1]}"
+    fi
+    COMPREPLY=()
+    # After --: the program's, or the build tool's.
+    for ((i = 1; i < COMP_CWORD; i++)); do
+        [ "${COMP_WORDS[i]}" = "--" ] && return
+    done
+    while IFS='|' read -r key kinds words; do
+        [ "$key" = "$cmd $prev" ] && values="$words"
+        [ "$key" = "$cmd" ] && has="$kinds|$words"
+    done <<< "$_biga_table"
+    if [ -n "$values" ]; then
+        COMPREPLY=($(compgen -W "$values" -- "$cur"))
+        return
+    fi
+    kinds="${has%%|*}" words="${has#*|}"
+    if [ -n "$kinds" ] && [ "${cur#-}" = "$cur" ]; then
+        words=""
+        while [ -n "$dir" ] && [ ! -f "$dir/cmake/biga/biga.cmake" ]; do dir="${dir%/*}"; done
+        build="$(sed -n 2p "$dir/.build/active_preset" 2>/dev/null | tr -d '\r')"
+        if [ -f "$build/biga_targets.txt" ]; then
+            while read -r kind name rest; do
+                case " $kinds " in *" $kind "*) words="$words $name" ;; esac
+            done < <(tr -d '\r' < "$build/biga_targets.txt")
+        fi
+        case " $kinds " in *" dep "*)
+            for name in $(sed -n 's/^[[:space:]]*biga_[a-z]*_dependency([[:space:]]*\([^[:space:])]*\).*/\1/p' "$dir/cmake/deps.cmake" 2>/dev/null); do
+                words="$words ${name##*::}"
+            done ;;
+        esac
+    fi
+    COMPREPLY=($(compgen -W "$words" -- "$cur"))
+}
+complete -o default -F _biga biga
+"""
+COMPLETIONS["zsh"] = "autoload -Uz +X compinit bashcompinit\n(( $+functions[compdef] )) || compinit\nbashcompinit\n" + COMPLETIONS["bash"]
+COMPLETIONS["fish"] = r"""# biga's completion for fish, written by `biga completions`.
+set -g __biga_table '<TABLE>'
+
+function __biga_complete
+    set -l words (commandline -opc)
+    contains -- -- $words; and return
+    set -l cur (commandline -ct)
+    set -l cmd ""
+    test (count $words) -gt 1; and set cmd $words[2]
+    set -l kinds
+    set -l found
+    for line in (string split \n -- $__biga_table)
+        set -l row (string split "|" -- $line)
+        if test "$row[1]" = "$cmd $words[-1]"
+            string split " " -- $row[3]
+            return
+        else if test "$row[1]" = "$cmd"
+            set kinds (string split -n " " -- $row[2])
+            set found (string split -n " " -- $row[3])
+        end
+    end
+    if test (count $kinds) -eq 0; or string match -q -- "-*" "$cur"
+        printf "%s\n" $found
+        return
+    end
+    set -l dir $PWD
+    while test -n "$dir"; and not test -f "$dir/cmake/biga/biga.cmake"
+        set dir (string replace -r '/[^/]*$' '' -- $dir)
+    end
+    set -l build (sed -n 2p "$dir/.build/active_preset" 2>/dev/null)
+    if test -f "$build/biga_targets.txt"
+        while read -l kind name rest
+            contains -- $kind $kinds; and echo $name
+        end <"$build/biga_targets.txt"
+    end
+    if contains dep $kinds; and test -f "$dir/cmake/deps.cmake"
+        string match -rg '^\s*biga_[a-z]*_dependency\(\s*([^\s)]+)' <"$dir/cmake/deps.cmake" | string replace -r '.*::' ''
+    end
+end
+complete -c biga -f -a "(__biga_complete)"
+"""
+COMPLETIONS["powershell"] = r"""# biga's completion for PowerShell, written by `biga completions`.
+Register-ArgumentCompleter -Native -CommandName biga -ScriptBlock {
+    param($cur, $ast, $cursor)
+    $table = '<TABLE>'
+    $words = @($ast.CommandElements | Where-Object { $_.Extent.EndOffset -lt $cursor } | ForEach-Object { "$_" })
+    if ($words -contains '--') { return }
+    $cmd = if ($words.Count -gt 1) { $words[1] } else { '' }
+    $kinds = @(); $found = @(); $values = $null
+    foreach ($line in $table -split "`r?`n") {
+        $key, $k, $w = $line -split '\|'
+        if ($key -ceq "$cmd $($words[-1])") { $values = $w -split ' ' }
+        elseif ($key -ceq $cmd) { $kinds = @($k -split ' ' | Where-Object { $_ }); $found = @($w -split ' ') }
+    }
+    if ($values) { $found = $values }
+    elseif ($kinds -and -not $cur.StartsWith('-')) {
+        $found = @()
+        $dir = (Get-Location).ProviderPath
+        while ($dir -and -not (Test-Path -LiteralPath (Join-Path $dir 'cmake/biga/biga.cmake'))) { $dir = Split-Path $dir }
+        if (-not $dir) { return }
+        $active = Join-Path $dir '.build/active_preset'
+        $build = if (Test-Path -LiteralPath $active) { @(Get-Content -LiteralPath $active)[1] }
+        if ($build -and (Test-Path -LiteralPath "$build/biga_targets.txt")) {
+            $found = @(Get-Content -LiteralPath "$build/biga_targets.txt" | ForEach-Object {
+                $kind, $name, $null = $_ -split ' '
+                if ($kinds -ccontains $kind) { $name }
+            })
+        }
+        $deps = Join-Path $dir 'cmake/deps.cmake'
+        if ($kinds -ccontains 'dep' -and (Test-Path -LiteralPath $deps)) {
+            $found += @(Select-String -LiteralPath $deps -Pattern '^\s*biga_[a-z]*_dependency\(\s*([^\s)]+)' |
+                ForEach-Object { $_.Matches[0].Groups[1].Value -replace '.*::' })
+        }
+    }
+    $found | Where-Object { $_ -and $_.StartsWith($cur) } | ForEach-Object {
+        [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+    }
+}
+"""
+
+
+def cmd_completions(args):
+    commands = parser()[1]
+    rows = ["||" + " ".join([*commands, "--help", "--version"])]
+    for name, command in commands.items():
+        flags, words = [], []
+        for action in command._actions:
+            flags += action.option_strings
+            if isinstance(action, argparse._SubParsersAction):
+                words += action.choices
+            elif action.choices and action.option_strings:
+                rows += [f"{name} {flag}||" + " ".join(action.choices) for flag in action.option_strings]
+            elif action.choices:
+                words += action.choices
+            elif action.dest == "preset" and action.option_strings:
+                rows += [f"{name} {flag}||debug profile release" for flag in action.option_strings if flag == "--preset"]
+        rows.append(f"{name}|{COMPLETED.get(name, '')}|" + " ".join([*words, *flags]))
+    # Not print(): bash can't read the CRLF it writes on Windows.
+    sys.stdout.buffer.write(COMPLETIONS[args.shell].replace("<TABLE>", "\n".join(rows)).encode())
 
 
 def main():
@@ -3055,6 +3214,9 @@ def main():
             return
         if args.command == "docs":
             cmd_docs(args)
+            return
+        if args.command == "completions":
+            cmd_completions(args)
             return
         if args.command == "self":
             cmd_self_update(args)
