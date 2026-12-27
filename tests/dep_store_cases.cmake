@@ -89,6 +89,17 @@ endif()\n")
     unset(ENV{CXX})
   endif()
 
+  # What CMake sets with the project's build dir or prefix in it, as with MSVC, is no
+  # setting: another project uses the same one.
+  file(WRITE "${WORK}/tc/dirs.cmake" "set(CMAKE_ONE_DIR \"\${CMAKE_BINARY_DIR}/x\")
+set(CMAKE_TWO_DIRS \"\${CMAKE_INSTALL_PREFIX}/bin;/bin\")\n")
+  project(dirs_a)
+  project(dirs_b)
+  uses(dirs_a "vars v1" "return vars();")
+  uses(dirs_b "vars v1" "return vars();")
+  configure(dirs_a BUILDS vars ARGS "-DCMAKE_TOOLCHAIN_FILE=${WORK}/tc/dirs.cmake")
+  configure(dirs_b ARGS "-DCMAKE_TOOLCHAIN_FILE=${WORK}/tc/dirs.cmake")
+
   # A list in -D arrives whole; so does a C dep's compiler and flags in a C++ project.
   repo(lst v1 "int lst() { return LST_COUNT; }" "set(LST_PARTS \"\" CACHE STRING \"\")
 list(LENGTH LST_PARTS count)

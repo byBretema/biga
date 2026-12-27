@@ -292,8 +292,8 @@ function(__px_store_options out out_given)
     if(DEFINED CACHE{${var}} AND "$CACHE{${var}}" STREQUAL "${value}")
       continue()
     endif()
-    string(SHA1 hash "${value}")
-    if(hash IN_LIST blank_${var})
+    __px_store_is_blank(blank "${var}" "${value}")
+    if(blank)
       continue()
     endif()
     string(REPLACE ";" "," shown "${var}=${value}")
@@ -425,6 +425,37 @@ function(__px_store_toolchain out out_hash out_whole)
 endfunction()
 
 
+# Those of a value, and of what it says apart from this project's build dir and
+# install prefix, that CMake puts in some (MSVC: CMAKE_SYSTEM_LIBRARY_PATH,
+# CMAKE_CXX_STDLIB_MODULES_JSON): taken for settings, no other project would have its key.
+function(__px_store_hashes out value)
+  string(SHA1 hashes "${value}")
+  set(said "${value}")
+  foreach(dir CMAKE_BINARY_DIR CMAKE_INSTALL_PREFIX)
+    if(NOT "${${dir}}" STREQUAL "")
+      string(REPLACE "${${dir}}" "<${dir}>" said "${said}")
+    endif()
+  endforeach()
+  if(NOT "${said}" STREQUAL "${value}")
+    string(SHA1 hash "${said}")
+    list(APPEND hashes ${hash})
+  endif()
+  set(${out} "${hashes}" PARENT_SCOPE)
+endfunction()
+
+
+# Whether a variable's value is that of the empty project (blank_*).
+function(__px_store_is_blank out var value)
+  set(${out} OFF PARENT_SCOPE)
+  __px_store_hashes(hashes "${value}")
+  foreach(hash IN LISTS hashes)
+    if(hash IN_LIST blank_${var})
+      set(${out} ON PARENT_SCOPE)
+    endif()
+  endforeach()
+endfunction()
+
+
 # Sets blank_<variable>: the hashes of the values it has in a project with nothing of
 # its own, of the same compilers, generator and toolchain file; blank_hash: that of
 # all its CMAKE_*. Configured once a machine, in <store>/blank/. problem: it can't be.
@@ -457,7 +488,7 @@ function(__px_store_blank_file out out_problem)
       endif()
     endforeach()
   endif()
-  set(id "8 ${CMAKE_VERSION} ${CMAKE_GENERATOR} ${CMAKE_GENERATOR_PLATFORM} ${CMAKE_GENERATOR_TOOLSET} ${hash}")
+  set(id "9 ${CMAKE_VERSION} ${CMAKE_GENERATOR} ${CMAKE_GENERATOR_PLATFORM} ${CMAKE_GENERATOR_TOOLSET} ${hash}")
   set(cache "")
   foreach(lang IN LISTS languages)
     set(compiler "${CMAKE_${lang}_COMPILER}")
@@ -577,8 +608,8 @@ function(__px_store_settings out)
   get_property(only_here GLOBAL PROPERTY __px_store_only_here)
   list(FILTER all EXCLUDE REGEX "${only_here}")
   foreach(var IN LISTS all)
-    string(SHA1 hash "${${var}}")
-    if(hash IN_LIST blank_${var})
+    __px_store_is_blank(blank "${var}" "${${var}}")
+    if(blank)
       continue()
     endif()
     if(var MATCHES "^(.*_FLAGS.*)_INIT$")
