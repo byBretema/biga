@@ -6,6 +6,7 @@ import argparse
 import atexit
 import contextlib
 import difflib
+import hashlib
 import json
 import math
 import os
@@ -702,6 +703,41 @@ def cmd_package(p, args, rest):
     p.build(["package"])
 
 
+def edited_deps(deps):
+    """The checkouts in .deps/ with changes of the user's: files changed or added,
+    commits. Not what a dependency's own configure changes in its sources, which px
+    notes in <id>.own (importer.cmake, __px_changes_hash)."""
+    exe = shutil.which("git")
+    if not exe:
+        return []
+
+    def ask(checkout, *args):
+        # Its own repo: never the project's, above it, when it isn't a whole one.
+        env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(checkout.resolve().parent)}
+        return subprocess.run([exe, "-c", "core.quotePath=off", *args], cwd=checkout, env=env, capture_output=True).stdout
+
+    out = []
+    for checkout in sorted(deps.glob("*-src")):
+        if not (checkout / ".git").is_dir():
+            continue
+        changes = ask(checkout, "status", "--porcelain", "--untracked-files=all", "--no-renames", "--ignore-submodules=none")
+        commits = ask(checkout, "log", "--format=%ae", "px-base..HEAD").split()
+        own = checkout.with_name(checkout.name[:-4] + ".own")
+        if changes and own.is_file():
+            text = changes
+            for line in changes.split(b"\n"):
+                file = checkout / os.fsdecode(line[3:])
+                if line and file.is_dir():
+                    text += ask(file, "diff", "HEAD") + b"\n"
+                elif line and file.is_file():
+                    text += hashlib.sha1(file.read_bytes()).hexdigest().encode() + b"\n"
+            if hashlib.sha1(text).hexdigest() == own.read_text(encoding="utf-8").strip():
+                changes = b""
+        if changes or any(email != b"px@localhost" for email in commits):
+            out.append(checkout)
+    return out
+
+
 def cmd_clean(p, args, rest):
     paths = []
     if not args.deps or args.all:
@@ -710,7 +746,16 @@ def cmd_clean(p, args, rest):
         paths.append(".deps")
     for rel in paths:
         path = p.root / rel
-        if path.is_dir() and not path.is_symlink():
+        edited = edited_deps(path) if rel == ".deps" and path.is_dir() and not path.is_symlink() else []
+        if edited:
+            for each in path.iterdir():
+                if each not in edited and not any(each == d.with_name(d.name[:-4] + end) for d in edited
+                                                  for end in (".stamp", ".own")):
+                    remove_tree(each) if each.is_dir() and not each.is_symlink() else each.unlink()
+            print("px: left there, as they have changes that would be lost. Save them as a patch "
+                  "(cmake/patches/README.md), or delete them by hand:\n"
+                  + "\n".join(f"  {rel}/{d.name}" for d in edited), file=sys.stderr)
+        elif path.is_dir() and not path.is_symlink():
             remove_tree(path)
         elif path.exists() or path.is_symlink():
             path.unlink()
@@ -1101,8 +1146,35 @@ def read_text(file):
 
 def write_text(file, text):
     was = file.read_bytes()
-    data = (text.replace("\n", "\r\n") if b"\r\n" in was else text).encode("utf-8")
-    file.write_bytes((b"\xef\xbb\xbf" if was.startswith(b"\xef\xbb\xbf") else b"") + data)
+    lines = was.decode("utf-8-sig").splitlines(keepends=True) if b"\r\n" in was else []
+    if any(not line.endswith("\r\n") for line in lines[:-1]):
+        # Both line endings: each line keeps its own.
+        old = [line.rstrip("\r\n") for line in lines]
+        new = text.split("\n")
+        ends = ["\r\n"] * len(new)
+        for block in difflib.SequenceMatcher(None, old, new, autojunk=False).get_matching_blocks():
+            for i in range(block.size):
+                ends[block.b + i] = lines[block.a + i][len(old[block.a + i]):] or "\r\n"
+        ends[-1] = ""
+        text = "".join(line + end for line, end in zip(new, ends))
+    elif lines:
+        text = text.replace("\n", "\r\n")
+    file.write_bytes((b"\xef\xbb\xbf" if was.startswith(b"\xef\xbb\xbf") else b"") + text.encode("utf-8"))
+
+
+def put_back(before, written):
+    """Files as they were before px wrote them: {file: bytes}, None for one that
+    wasn't there. Not one changed since by someone else (written: what px left)."""
+    for f, was in before.items():
+        now = f.read_bytes() if f.is_file() else None
+        if now == was:
+            continue
+        if f in written and now != written[f]:
+            print(f"px: {f.name} was changed meanwhile: left as it is, with what px wrote in it", file=sys.stderr)
+        elif was is None:
+            f.unlink(missing_ok=True)
+        else:
+            f.write_bytes(was)
 
 
 def link_targets(root):
@@ -1418,18 +1490,18 @@ def try_edits(p, edits):
     lock = p.root / "cmake/deps.lock"
     if lock.is_file():  # configure rewrites it
         before[lock] = lock.read_bytes()
-    done = False
+    done, written = False, {}
     with undone_if_killed():
         try:
             for f, text in edits.items():
                 write_text(f, text)
+                written[f] = f.read_bytes()
             run = quiet_configure(p)
             done = run.returncode == 0
             return run
         finally:
             if not done:
-                for f, was in before.items():
-                    f.write_bytes(was)
+                put_back(before, written)
 
 
 def apply_edits(p, edits):
@@ -1477,9 +1549,9 @@ def with_option(text, name, option):
         return text[:args[last][2]] + " " + option + text[args[last][2]:]
     row = re.search(r"(\r?\n[ \t]*)TAG([ \t]+)", text[call[2]:call[3]])
     line = f"{row[1]}OPTIONS{' ' * max(1, len(row[2]) - 4)}" if row else " OPTIONS "
-    # After a comment on the last line.
+    # After a comment on the last line, #[[ ]] too.
     at = args[-1][2]
-    at = re.compile(r"(?:[ \t]*#[^\r\n]*)?").match(text, at).end() if row else at
+    at = re.compile(r"(?:[ \t]*#\[(=*)\[.*?\]\1\])*(?:[ \t]*#(?!\[=*\[)[^\r\n]*)?", re.S).match(text, at).end() if row else at
     return text[:at] + line + option + text[at:]
 
 
@@ -1500,6 +1572,7 @@ def with_install_rules(p, edits, run, tried):
                      and found[1] == "__px_dep_" + (declares(c) or "").replace("::", "_")), None)
 
     before = {f: f.read_bytes() for f in {*edits, deps, p.root / "cmake/deps.lock"} if f.is_file()}
+    written = {}
     added = {}
     accepted = False
     with undone_if_killed():
@@ -1514,6 +1587,8 @@ def with_install_rules(p, edits, run, tried):
                     tried.append(option)
                     new = with_option(text, dep, option)
                     trial = try_edits(p, {**edits, deps: new})
+                    if not trial.returncode:
+                        written = {f: f.read_bytes() for f in {*edits, deps}}
                     if not trial.returncode or off(trial) not in (None, dep):
                         added[dep], text, run = option, new, trial
                         break
@@ -1531,9 +1606,7 @@ def with_install_rules(p, edits, run, tried):
             return True
         finally:
             if not accepted:
-                for f, was in before.items():
-                    if f.read_bytes() != was:
-                        f.write_bytes(was)
+                put_back(before, written)
 
 
 def link_edits(dep, changes):
@@ -2022,17 +2095,33 @@ def cmd_add(p, args, rest):
             block = ("# TODO: it doesn't configure yet, `px config` says why"
                      + (f". {name} is a guess: the name of its CMake target" if guessed else "") + ".\n"
                      + block[:-2] + more)
-        out = text + ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "") + block
+        # As it is now: it may have been edited, or added to, since px began.
+        now = deps.read_bytes() if deps.is_file() else None
+        if before[deps] != now:
+            before[deps] = now
+        text = (now or b"").decode("utf-8")
+        added = ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "") + block
         if "\r\n" in text:
-            out = out.replace("\r\n", "\n").replace("\n", "\r\n")
-        deps.write_bytes(out.encode("utf-8"))
+            added = added.replace("\n", "\r\n")
+        written[deps] = (text + added).encode("utf-8")
+        block_of[deps] = added.encode("utf-8")
+        deps.write_bytes(written[deps])
+
+    written, block_of = {}, {}
 
     def restore():
-        for f, was in before.items():
-            if was is None:
-                f.unlink(missing_ok=True)
-            elif f.read_bytes() != was:
-                f.write_bytes(was)
+        """Without what px wrote; what others did meanwhile stays."""
+        now = deps.read_bytes() if deps.is_file() else None
+        if deps not in written:
+            if now == before[deps]:
+                put_back({lock: before[lock]}, {})
+            return
+        if now is not None and now != written[deps]:
+            deps.write_bytes(now.replace(block_of[deps], b"", 1))
+            written.clear()
+            return
+        put_back(before, written)
+        written.clear()
 
     def keep(name, include_dir, run, what):
         """After run failed: its block left there to finish by hand, if told so."""

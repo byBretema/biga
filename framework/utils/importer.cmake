@@ -179,6 +179,7 @@ function(px_import_dependency qualified)
   # (an option() declaring it ON), never one an earlier dep left in the
   # cache, so import order can't turn deps shared or static.
   set(shared_was "")
+  set(shared_cached OFF)
   if(DEFINED CACHE{BUILD_SHARED_LIBS})
     set(shared_was "$CACHE{BUILD_SHARED_LIBS}")
     set(shared_cached ON)
@@ -186,6 +187,7 @@ function(px_import_dependency qualified)
   __px_warn_plain_shared("${shared_cached}" "${shared_was}")
   # BUILD_TESTING too: a dep's include(CTest) turns it ON for every later dep.
   set(testing_cached OFF)
+  set(testing_was "")
   if(DEFINED CACHE{BUILD_TESTING})
     set(testing_was "$CACHE{BUILD_TESTING}")
     set(testing_cached ON)
@@ -202,6 +204,8 @@ function(px_import_dependency qualified)
     __px_dep_cache_stamp(cache_stamp ${fetch_id} ${ARG_OPTIONS})
     __px_restore_dep_cache(${fetch_id} ${cache_stamp})
     set(__px_dep_before_${fetch_id} "${cache_stamp};${cache_before}" CACHE INTERNAL "")
+    # Put back below, or by the next configure if this one stops in the dep.
+    set(__px_shared_before "${shared_cached};${shared_was};${testing_cached};${testing_was}" CACHE INTERNAL "")
   endif()
 
   if(ARG_OPTIONS AND NOT EXISTS "${src}/CMakeLists.txt")
@@ -235,6 +239,7 @@ function(px_import_dependency qualified)
   else()
     unset(BUILD_TESTING CACHE)
   endif()
+  unset(__px_shared_before CACHE)
 
   if(qualified STREQUAL "px_add::px_add")
     __px_probe_dep("${src}" "$ENV{__PX_PROBE_OUT}")
@@ -2529,6 +2534,19 @@ function(__px_warn_if_dirty dir qualified fetch_id)
 endfunction()
 
 
+# Commits in a checkout that px didn't make, a line each.
+function(__px_user_commits out dir)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" log --no-show-signature "--format=%ae commit %h: %s" px-base..HEAD
+    WORKING_DIRECTORY "${dir}"
+    OUTPUT_VARIABLE commits ERROR_QUIET)
+  string(REGEX REPLACE "(^|\n)px@localhost [^\n]*" "\\1" commits "${commits}")
+  string(REGEX REPLACE "\n\n+" "\n" commits "${commits}")
+  string(REGEX REPLACE "(^|\n)[^ \n]+ commit" "\\1commit" commits "${commits}")
+  string(REGEX REPLACE "^\n+" "" commits "${commits}")
+  set(${out} "${commits}" PARENT_SCOPE)
+endfunction()
+
+
 function(__px_check_clean dir ns fetch_id)
   if(NOT IS_DIRECTORY "${dir}")
     return()
@@ -2537,16 +2555,19 @@ function(__px_check_clean dir ns fetch_id)
   if(NOT IS_DIRECTORY "${dir}/.git")
     px_log_fatal("px_import_dependency: ${dir} is not a git checkout, delete it to re-fetch.")
   endif()
-  execute_process(COMMAND "${GIT_EXECUTABLE}" status --porcelain
+  # Whatever the user's git config hides from it.
+  execute_process(COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=normal --ignore-submodules=none
     WORKING_DIRECTORY "${dir}"
     OUTPUT_VARIABLE changes)
-  if(NOT changes)
+  __px_user_commits(commits "${dir}")
+  if(NOT changes AND NOT commits)
     return()
   endif()
   __px_only_own_changes(own "${dir}" ${fetch_id})
-  if(own)
+  if(own AND NOT commits)
     return()
   endif()
+  string(APPEND changes "${commits}")
 
   # Checkouts older than px-base: diff against HEAD.
   execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse -q --verify px-base
