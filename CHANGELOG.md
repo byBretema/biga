@@ -4,6 +4,11 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.14.1
+
+Fixed:
+- `SUBMODULES OFF` fetched every submodule from the second configure on.
+
 ## 0.14.0
 
 Added:

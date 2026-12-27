@@ -852,7 +852,7 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
   set(stamp "${url}@${tag}")
   # Only when set: stamps from before SUBMODULES stay valid (the default's
   # missing submodules are fetched into the checkout below).
-  if(submodules)
+  if(NOT "${submodules}" STREQUAL "") # OFF too
     list(JOIN submodules "," joined)
     string(APPEND stamp " submodules:${joined}")
   endif()
@@ -915,7 +915,7 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
     __px_lock_record(${qualified} "${url}@${tag}" ${commit})
     set(status "From cache -> ${qualified}")
     # A checkout from a px that fetched no submodules gets them now.
-    if(NOT submodules AND EXISTS "${src}/.gitmodules")
+    if("${submodules}" STREQUAL "" AND EXISTS "${src}/.gitmodules")
       __px_submodules_missing(missing "${src}")
       if(missing)
         __px_fetch_submodules(${qualified} "${url}" "" "${src}" OFF)
