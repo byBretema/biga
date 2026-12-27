@@ -529,6 +529,10 @@ add_test(NAME dep_cache_versions
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_cache_versions" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_cache.cmake")
 set_tests_properties(dep_cache_versions PROPERTIES PASS_REGULAR_EXPRESSION "gone with its version" FAIL_REGULAR_EXPRESSION "CMake Error")
 
+add_test(NAME dep_store
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_store" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_store.cmake")
+set_tests_properties(dep_store PROPERTIES PASS_REGULAR_EXPRESSION "deps cache: all cases passed")
 add_test(NAME dep_quirks
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "PX_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_quirks" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_quirks.cmake")

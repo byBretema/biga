@@ -21,6 +21,9 @@
 #                    install rules; automatic for header-only targets linking
 #                    nothing but the system's libraries. With dirs or files in it, only those (Eigen,
 #                    whose INCLUDE_DIR is its whole repo)
+#   CACHE OFF        with PX_DEPS_CACHE: built in the project, as without it, its
+#                    sources in PX_DEPS_DIR (to edit or debug them, or when it
+#                    can't be built apart)
 #   DUPLICATE_OK     a copy in each shared lib linking it is fine (no state to
 #                    share): no end-of-configure warning about it
 #
@@ -43,6 +46,7 @@
 include(FetchContent)
 include("${CMAKE_CURRENT_LIST_DIR}/dep_cache.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/deps_graph.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/dep_store.cmake")
 find_package(Git REQUIRED)
 
 # Sources are shared across build dirs (PX_DEPS_DIR); build trees are not.
@@ -78,7 +82,7 @@ endif()
 
 function(px_import_dependency qualified)
   cmake_parse_arguments(ARG "DUPLICATE_OK"
-    "REPOSITORY;GITHUB;GITLAB;BITBUCKET;CODEBERG;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE"
+    "REPOSITORY;GITHUB;GITLAB;BITBUCKET;CODEBERG;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE;CACHE"
     "OPTIONS;DEFINES;COMPILERS;PATCH;SUBMODULES;INSTALL_HEADERS" ${ARGN})
   set(install_headers OFF)
   if("INSTALL_HEADERS" IN_LIST ARGN)
@@ -145,6 +149,10 @@ function(px_import_dependency qualified)
     px_log_fatal("px_import_dependency(${qualified}): SUBMODULES takes OFF or paths, not both")
   endif()
 
+  if("CACHE" IN_LIST ARG_KEYWORDS_MISSING_VALUES OR (DEFINED ARG_CACHE AND NOT ARG_CACHE MATCHES "^(ON|OFF)$"))
+    px_log_fatal("px_import_dependency(${qualified}): CACHE takes ON or OFF, got '${ARG_CACHE}'")
+  endif()
+
   __px_repo_id(fetch_id "${url}")
   set(src "${PX_DEPS_DIR}/${fetch_id}-src")
 
@@ -175,15 +183,24 @@ function(px_import_dependency qualified)
     set_property(GLOBAL PROPERTY __px_build_type_${fetch_id} "${build_type}")
   endif()
 
-  # BUILD_SHARED_LIBS is each dep's own: its OPTIONS value or its default
-  # (an option() declaring it ON), never one an earlier dep left in the
-  # cache, so import order can't turn deps shared or static.
   set(shared_was "")
   if(DEFINED CACHE{BUILD_SHARED_LIBS})
     set(shared_was "$CACHE{BUILD_SHARED_LIBS}")
     set(shared_cached ON)
   endif()
   __px_warn_plain_shared("${shared_cached}" "${shared_was}")
+
+  # Built apart, once per machine (dep_store.cmake); what can't be goes on here.
+  if(PX_DEPS_CACHE AND NOT qualified STREQUAL "px_add::px_add")
+    __px_store_import(stored)
+    if(stored)
+      return()
+    endif()
+  endif()
+
+  # BUILD_SHARED_LIBS is each dep's own: its OPTIONS value or its default
+  # (an option() declaring it ON), never one an earlier dep left in the
+  # cache, so import order can't turn deps shared or static (restored below).
   # BUILD_TESTING too: a dep's include(CTest) turns it ON for every later dep.
   set(testing_cached OFF)
   if(DEFINED CACHE{BUILD_TESTING})
@@ -251,6 +268,10 @@ function(px_import_dependency qualified)
     __px_dep_wrapper(wrapper ${qualified})
     get_target_property(include_dir ${wrapper} __px_dep_include_dir)
     string(APPEND status "  (include dir ${include_dir})")
+  endif()
+  get_property(here GLOBAL PROPERTY __px_store_here_${fetch_id})
+  if(here AND NOT configured)
+    string(APPEND status "  (built here, not in the cache: ${here})")
   endif()
   px_log_status("${status}")
   # A copy in each shared lib is fine (stateless): no duplicate warning.
@@ -845,14 +866,13 @@ function(__px_set_options)
 endfunction()
 
 
-# Makes `src` hold `url`@`tag` + `patch`, fetching only when its stamp differs.
-# `submodules`: empty (all), OFF or paths.
-function(__px_sync_source out qualified ns url tag patch submodules fetch_id src)
+# What a dep's sources are: <url>@<tag> [submodules:...] [patch:<hashes>].
+function(__px_source_stamp out url tag submodules patch)
   # The URL, not just fetch_id: that drops the host (github vs gitlab org/repo).
   set(stamp "${url}@${tag}")
   # Only when set: stamps from before SUBMODULES stay valid (the default's
   # missing submodules are fetched into the checkout below).
-  if(submodules)
+  if(NOT "${submodules}" STREQUAL "") # OFF too
     list(JOIN submodules "," joined)
     string(APPEND stamp " submodules:${joined}")
   endif()
@@ -867,8 +887,14 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
     list(JOIN hashes "," hashes)
     string(APPEND stamp " patch:${hashes}")
   endif()
+  set(${out} "${stamp}" PARENT_SCOPE)
+endfunction()
 
+
+# Whether its repo is imported already; warned when that import is another version.
+function(__px_seen_before out qualified fetch_id stamp tag)
   # Nested px projects: a second TAG would swap sources under the first build.
+  set(${out} OFF PARENT_SCOPE)
   get_property(seen GLOBAL PROPERTY __px_fetched_${fetch_id})
   if(seen)
     if(NOT seen STREQUAL stamp)
@@ -885,6 +911,17 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
           "${PROJECT_SOURCE_DIR}|${PROJECT_NAME}|${qualified}|${fetch_id}|${tag}|${seen}|${stamp}")
       endif()
     endif()
+    set(${out} ON PARENT_SCOPE)
+  endif()
+endfunction()
+
+
+# Makes `src` hold `url`@`tag` + `patch`, fetching only when its stamp differs.
+# `submodules`: empty (all), OFF or paths.
+function(__px_sync_source out qualified ns url tag patch submodules fetch_id src)
+  __px_source_stamp(stamp "${url}" "${tag}" "${submodules}" "${patch}")
+  __px_seen_before(seen ${qualified} ${fetch_id} "${stamp}" "${tag}")
+  if(seen)
     set(${out} "Already imported -> ${qualified}" PARENT_SCOPE)
     return()
   endif()
@@ -915,7 +952,7 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
     __px_lock_record(${qualified} "${url}@${tag}" ${commit})
     set(status "From cache -> ${qualified}")
     # A checkout from a px that fetched no submodules gets them now.
-    if(NOT submodules AND EXISTS "${src}/.gitmodules")
+    if("${submodules}" STREQUAL "" AND EXISTS "${src}/.gitmodules")
       __px_submodules_missing(missing "${src}")
       if(missing)
         __px_fetch_submodules(${qualified} "${url}" "" "${src}" OFF)
@@ -2190,6 +2227,17 @@ endfunction()
 function(__px_fetch_source out qualified url ref tag patch submodules fetch_id dir)
   set(tmp "${dir}.tmp")
   file(REMOVE_RECURSE "${tmp}")
+  # In the cache already (PX_DEPS_CACHE), of this same import.
+  get_property(copy GLOBAL PROPERTY __px_store_copy_${fetch_id})
+  if(copy MATCHES "^.*\\|(.*)\\|([0-9a-f]+)$")
+    set(commit "${CMAKE_MATCH_2}")
+    file(COPY "${CMAKE_MATCH_1}/" DESTINATION "${tmp}")
+    __px_writable("${tmp}" ON)
+    file(REMOVE_RECURSE "${dir}")
+    file(RENAME "${tmp}" "${dir}")
+    set(${out} ${commit} PARENT_SCOPE)
+    return()
+  endif()
   file(MAKE_DIRECTORY "${tmp}")
   __px_git("${tmp}" init -q)
   __px_mirror_url(fetch_url "${url}")

@@ -1457,7 +1457,8 @@ def apply_edits(p, edits):
 
 # What ends an OPTIONS list in px_import_dependency (framework/utils/importer.cmake).
 IMPORT_KEYWORDS = {"DUPLICATE_OK", "REPOSITORY", "GITHUB", "GITLAB", "BITBUCKET", "CODEBERG", "TAG", "INCLUDE_DIR",
-                   "BUILD_TYPE", "PACKAGE", "OPTIONS", "DEFINES", "COMPILERS", "PATCH", "SUBMODULES", "INSTALL_HEADERS"}
+                   "BUILD_TYPE", "PACKAGE", "OPTIONS", "DEFINES", "COMPILERS", "PATCH", "SUBMODULES", "INSTALL_HEADERS",
+                   "CACHE"}
 
 
 def with_option(text, name, option):

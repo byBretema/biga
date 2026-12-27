@@ -4,6 +4,7 @@
 
     just test_real [<name>...]         # python3 tests/real_libs.py [<name>...]
     just test_real fmt curl@curl-8_11_0
+    just test_real --cache             # with PX_DEPS_CACHE, its dir .build/real/cache
 
 Each one: px init, px add (its latest release, or the version after @), a lib
 that has it in its headers, px install, then a plain CMake project that finds the
@@ -78,7 +79,7 @@ class Failed(Exception):
     pass
 
 
-def check(name, jobs):
+def check(name, jobs, cache=False):
     """'ok', or why it was skipped; raises Failed with the end of the log."""
     name, _, version = name.partition("@")
     source, target, include, wrong, options = LIBS[name]
@@ -94,6 +95,8 @@ def check(name, jobs):
     log = work / "log.txt"
     env = {**os.environ, "PX_DIR": (REPO / "framework").as_posix(), "PX_DEPS_DIR": (OUT / "deps").as_posix(),
            "CMAKE_BUILD_PARALLEL_LEVEL": str(jobs)}
+    if cache:
+        env.update(PX_DEPS_CACHE="ON", PX_DEPS_CACHE_DIR=(OUT / "cache").as_posix())
     if not system:
         env.pop("CMAKE_PREFIX_PATH", None)
 
@@ -166,6 +169,8 @@ def check(name, jobs):
             f"#include <{include}>\nint main() {{ return ({wrong}) ? 1 : 0; }}\n", encoding="utf-8")
         px("run", "app", cwd=own)
     px("install", cwd=own)
+    if cache:
+        px("tree", cwd=own)
 
     use = work / "use"
     use.mkdir()
@@ -188,12 +193,16 @@ target_link_libraries(use PRIVATE own::wrap)
         "-D", f"CMAKE_PREFIX_PATH={prefix.as_posix()}", *toolchain, cwd=use)
     leaked = [f for f in (prefix / "lib/cmake/own").glob("*.cmake")
               if (OUT / "deps").as_posix() in f.read_text(encoding="utf-8")]
+    leaked += [f for pattern in ("*.cmake", "*.pc") for f in prefix.rglob(pattern)
+               if (OUT / "cache").as_posix() in f.read_text(encoding="utf-8", errors="replace")]
     if leaked:
-        raise Failed(f"the package points at the sources: {leaked}")
+        raise Failed(f"the package points at the sources, or at the cache: {leaked}")
     run("cmake", "--build", use / "build", cwd=use)
     run(use / "build" / ("use.exe" if os.name == "nt" else "use"), cwd=use)
     text = log.read_text(encoding="utf-8", errors="replace")
-    return next((re.split(" (?:to|in) cmake", line)[0] for line in text.splitlines() if line.startswith(("Added ", "Left "))), "") + \
+    mode = re.search(r"^[|`├└].*  (cached|built here: .*)$", text, re.M) if cache else None
+    return (f"[{mode[1]}] " if mode else "") + \
+        next((re.split(" (?:to|in) cmake", line)[0] for line in text.splitlines() if line.startswith(("Added ", "Left "))), "") + \
         (" (with warnings: see the log)" if "CMake Warning" in text else "")
 
 
@@ -202,6 +211,7 @@ def main():
     parser = argparse.ArgumentParser(description="Real libraries through px: add, install, use from plain CMake.")
     parser.add_argument("names", nargs="*", metavar="<name>[@<version>]", help=f"default all: {', '.join(LIBS)}")
     parser.add_argument("-j", type=int, default=2, help="libraries at once (default 2)")
+    parser.add_argument("--cache", action="store_true", help="with PX_DEPS_CACHE, from an empty cache")
     parser.add_argument("--no-skip", action="store_true", help="one that isn't installed fails, where all should be")
     args = parser.parse_args()
     unknown = [n for n in args.names if n.partition("@")[0] not in LIBS]
@@ -214,11 +224,13 @@ def main():
                         "-e", str(REPO)], check=True)
     jobs = max(1, (os.cpu_count() or 2) // args.j)
     failed, skipped = [], []
+    if args.cache:
+        shutil.rmtree(OUT / "cache", ignore_errors=True)
 
     def one(name):
         start = time.monotonic()
         try:
-            result, ok = check(name, jobs), True
+            result, ok = check(name, jobs, args.cache), True
         except Failed as error:
             result, ok = str(error), False
         return name, ok, result, time.monotonic() - start

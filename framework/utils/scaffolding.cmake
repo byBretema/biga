@@ -1615,7 +1615,7 @@ function(__px_target_label out target)
 endfunction()
 
 
-# Targets reachable from ARGN through `props`, imported ones not walked.
+# Targets reachable from ARGN through `props`; imported ones, but cached deps', not walked.
 # Genexes: `$<skip:...>` (BUILD_ or INSTALL_INTERFACE) is dropped, then any
 # word naming a target counts ($<LINK_ONLY:x>, both $<CONFIG> branches).
 function(__px_link_closure out props skip)
@@ -1635,10 +1635,20 @@ function(__px_link_closure out props skip)
     endif()
     list(APPEND found ${item})
     get_target_property(imported ${item} IMPORTED)
-    if(imported)
+    get_target_property(stored ${item} __px_store_id) # a cached dep's
+    if(imported AND NOT stored)
       continue()
     endif()
-    foreach(prop IN LISTS props)
+    set(all_props ${props})
+    if(stored)
+      # What a shared one links and its users don't: its runtime files.
+      get_target_property(configs ${item} IMPORTED_CONFIGURATIONS)
+      if(configs AND "LINK_LIBRARIES" IN_LIST props)
+        list(TRANSFORM configs PREPEND IMPORTED_LINK_DEPENDENT_LIBRARIES_)
+        list(APPEND all_props ${configs})
+      endif()
+    endif()
+    foreach(prop IN LISTS all_props)
       get_target_property(value ${item} ${prop})
       if(value)
         string(REGEX REPLACE "\\$<${skip}:[^>]*>" "" value "${value}")

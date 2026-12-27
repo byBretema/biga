@@ -109,6 +109,7 @@ if(docs_files)
   message(FATAL_ERROR "SUBMODULES third/mid fetched docs/ too: ${docs_files}")
 endif()
 configure(ARGS SUBMODULES OFF EXPECT "-> dep::dep +\\(submodules: off\\)")
+configure(ARGS SUBMODULES OFF EXPECT "From cache -> dep::dep +\\(submodules: off\\)")
 configure(ARGS SUBMODULES OFF third/mid EXPECT "SUBMODULES takes OFF or paths, not both")
 configure(ARGS SUBMODULES nope EXPECT "fetching the submodules of.*pathspec .nope. did not match")
 

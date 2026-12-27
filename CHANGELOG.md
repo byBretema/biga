@@ -4,6 +4,17 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.14.1
+
+Added:
+- `PX_DEPS_CACHE` (off by default, experimental): dependencies build once per machine,
+  into `~/.cache/px`, and every project, git worktree and build directory that needs the
+  same ones uses them. `CACHE OFF` in a `px_import_dependency` leaves that one out.
+  See "Build dependencies once" in `docs/dependencies.md`.
+
+Fixed:
+- `SUBMODULES OFF` fetched every submodule from the second configure on.
+
 ## 0.14.0
 
 Added:
