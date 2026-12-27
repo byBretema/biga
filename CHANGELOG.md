@@ -4,6 +4,15 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.14.2
+
+Fixed:
+- A configure run by a git hook or `git rebase --exec` that had to fetch a dependency did
+  it in your own repository: it could move its HEAD, add a remote and tags, or leave
+  `core.bare = true`, after which git refuses to work there. If that is your case,
+  `git config core.bare false` fixes it.
+  A project gets the fix with `px upgrade`.
+
 ## 0.14.1
 
 Fixed:

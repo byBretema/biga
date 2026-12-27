@@ -2787,6 +2787,9 @@ def parser():
 
 
 def main():
+    # From a git hook or `git rebase --exec`: not the repo of the git calls below.
+    for name in "GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX GIT_NAMESPACE".split():
+        os.environ.pop(name, None)
     argv = sys.argv[1:]
     # After `--`: the program's (px run app -- <args>), the build tool's
     # (px build -- -d explain) or ctest's (px test -- --output-junit x.xml).

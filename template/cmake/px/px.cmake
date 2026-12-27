@@ -8,6 +8,12 @@
 #
 # PX_GIT_TAG must be a tag or commit: a fetched copy is never updated.
 
+# git gives its hooks and `rebase --exec` the repo they run for: every git call,
+# px's and the deps', would work on that one, not on the dir it's told.
+foreach(__px_var GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX GIT_NAMESPACE)
+  unset(ENV{${__px_var}})
+endforeach()
+
 # The px release this project is written for; also the minimum accepted.
 set(__px_version 0.14.1)
 if(NOT DEFINED PX_GIT_REPOSITORY)

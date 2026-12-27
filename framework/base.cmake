@@ -14,6 +14,11 @@ set(__px_base_dir ${CMAKE_CURRENT_LIST_DIR})
 # behaviour of that release where a later one changed it (__px_compat_before);
 # in 0.x changes apply directly.
 macro(px_pre_project)
+  # As in cmake/px/px.cmake, for a project whose copy is older: git gives its hooks
+  # and `rebase --exec` the repo they run for, which every git call would work on.
+  foreach(__px_var GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX GIT_NAMESPACE)
+    unset(ENV{${__px_var}})
+  endforeach()
 
   __px_log_level_to(NOTICE)
 
