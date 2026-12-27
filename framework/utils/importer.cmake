@@ -2350,7 +2350,8 @@ function(__biga_fetch_submodules qualified url paths dir fresh)
       list(APPEND config -c "url.${CMAKE_MATCH_2}.insteadOf=${CMAKE_MATCH_1}")
     endif()
   endforeach()
-  set(git ${CMAKE_COMMAND} -E env GIT_TERMINAL_PROMPT=0 "${GIT_EXECUTABLE}" ${config})
+  __biga_git_config(own)
+  set(git ${CMAKE_COMMAND} -E env GIT_TERMINAL_PROMPT=0 "${GIT_EXECUTABLE}" ${own} ${config})
   set(update submodule update --init --recursive --jobs 8)
   if(paths)
     list(PREPEND paths --)
@@ -2513,9 +2514,17 @@ function(__biga_fetch_ref out qualified url ref tag dir)
 endfunction()
 
 
+# The user's git config is for their commits, not for the ones in a dep's checkout:
+# no signing (it would need a key of biga's, or ask for a passphrase), no hooks.
+function(__biga_git_config out)
+  set(${out} -c commit.gpgsign=false -c tag.gpgsign=false -c core.hooksPath=/dev/null PARENT_SCOPE)
+endfunction()
+
+
 # On failure deletes `dir` (always a .tmp checkout).
 function(__biga_git dir)
-  execute_process(COMMAND "${GIT_EXECUTABLE}" ${ARGN}
+  __biga_git_config(config)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" ${config} ${ARGN}
     WORKING_DIRECTORY "${dir}"
     RESULT_VARIABLE rc
     ERROR_VARIABLE err)
