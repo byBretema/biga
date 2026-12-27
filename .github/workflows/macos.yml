@@ -26,8 +26,8 @@ jobs:
     # Not the main push of a release commit: its tag's run checks it (ci.yml).
     if: ${{ !(github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'v') && contains(github.event.head_commit.message, '.') && !contains(github.event.head_commit.message, ' ')) }}
     runs-on: macos-15
-    # Counts from the job's start, not the wait for a runner. It takes about 2.
-    timeout-minutes: 5
+    # Counts from the job's start, not the wait for a runner. It takes 3 to 5.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
