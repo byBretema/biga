@@ -568,7 +568,7 @@ endfunction()
 function(__px_copy_runtime_dlls target)
   set(dlls "$<TARGET_RUNTIME_DLLS:${target}>")
   add_custom_command(TARGET ${target} POST_BUILD
-    COMMAND "$<$<BOOL:${dlls}>:${CMAKE_COMMAND};-E;copy_if_different;${dlls};$<TARGET_FILE_DIR:${target}>>"
+    COMMAND "$<$<BOOL:${dlls}>:${CMAKE_COMMAND};-P;${CMAKE_CURRENT_FUNCTION_LIST_DIR}/copy_dlls.cmake;${CMAKE_BINARY_DIR}/CMakeFiles/px_dlls.lock;$<TARGET_FILE_DIR:${target}>;${dlls}>"
     COMMAND_EXPAND_LISTS VERBATIM)
 endfunction()
 
@@ -1195,6 +1195,7 @@ function(__px_targets_summary project)
   __px_stray_tests(${project})
   __px_check_lto(${project})
   __px_write_target_list(${project})
+  __px_write_tree(${project})
   get_property(targets GLOBAL PROPERTY __px_export_${project})
   set(lines "")
   set(shared 0)

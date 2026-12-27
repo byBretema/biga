@@ -498,6 +498,126 @@ def cmd_list(p, args, rest):
             [" ".join("--" + c.replace("_", "-") for c in CHECKS), "--warnings strict|baseline"])
 
 
+class Tree:
+    """<build>/px_tree.txt (framework/utils/deps_graph.cmake): who links what."""
+
+    def __init__(self, text):
+        self.nodes, self.uses, self.users, self.asks = {}, {}, {}, {}
+        for line in text.splitlines():
+            kind, *f = line.split("|")
+            if kind == "own":
+                self.nodes[f[0]] = (f[1], f[1] if f[2] == "exe" else f"{f[1]} ({f[2]})", f[2])
+            elif kind == "dep":
+                name, version, source, note, own = f
+                label = " ".join(filter(None, [name.lstrip("+"), version]))
+                if source == "fetched":
+                    label += f"  fetched by {note.lstrip('+')}, not in deps.lock"
+                elif source != "git" or note:
+                    label += f"  {note or source}"
+                self.nodes[name] = (name.lstrip("+"), label, "fetched" if source == "fetched" else "dep" if own == "1" else "theirs")
+            elif kind == "link":
+                self.uses.setdefault(f[0], []).append((f[1], f[2]))
+                self.users.setdefault(f[1], []).append((f[0], f[2]))
+            elif kind == "asks":
+                self.asks[f[0], f[1]] = (f[2], "maybe: " if f[3] else "")
+
+    def own(self, node):
+        return self.nodes[node][2] not in ("dep", "theirs", "fetched")
+
+    def find(self, name):
+        """The nodes of that name, as given on the command line: util, fmt::fmt, fmt."""
+        exact = [n for n, (short, _, _) in self.nodes.items() if name in (n, short)]
+        # project::util, as in DEPS.
+        exact = exact or [n for n, (short, _, _) in self.nodes.items() if self.own(n) and name.endswith(f"::{short}")]
+        return exact or [n for n, (short, _, _) in self.nodes.items() if name.lower() in short.lower().split("::")]
+
+    def draw(self, node, users=False, seen=None, line="", bars=""):
+        """The node and what it uses, or who uses it. What was drawn above isn't again."""
+        seen = set() if seen is None else seen
+        links = sorted((self.users if users else self.uses).get(node, []), key=lambda x: self.nodes[x[0]][0].lower())
+        above = node in seen and links
+        print(line + self.nodes[node][1] + self.wanted + ("  (above)" if above else ""))
+        if above:
+            return
+        seen.add(node)
+        tee, end, bar = ("├─ ", "└─ ", "│  ") if self.unicode() else ("|- ", "`- ", "|  ")
+        for i, (other, scope) in enumerate(links, 1):
+            user, used = (other, node) if users else (node, other)
+            asked = self.asks.get((user, used))
+            self.wanted = "" if not asked else "  " + asked[1] + (f"asks for {asked[0]}" if users else f"{asked[0]} is asked for")
+            if self.own(user) and self.nodes[user][2] not in ("exe", "test", "module") and (users or scope == "private"):
+                self.wanted = f"  {'PRIVATE_DEPS' if scope == 'private' else 'DEPS'}" + self.wanted
+            last = i == len(links)
+            self.draw(other, users, seen, bars + (end if last else tee), bars + ("   " if last else bar))
+            self.wanted = ""
+
+    wanted = ""
+
+    @staticmethod
+    def unicode():
+        try:
+            "├─└│".encode(sys.stdout.encoding or "ascii")
+        except (UnicodeEncodeError, LookupError):
+            return False
+        return True
+
+
+def read_tree(p):
+    """The tree of the last configure, or of a new one if the project's CMake changed."""
+    preset, build_dir = p.active[:2]
+    file = Path(build_dir) / "px_tree.txt"
+    current = preset == p.preset and build_dir and generated(Path(build_dir)) and file.is_file()
+    sources = [p.root / "CMakeLists.txt", *(p.root / "cmake").glob("*.cmake"), *(p.root / "tests").glob("**/CMakeLists.txt"),
+               *(p.root / "projects").glob("**/CMakeLists.txt")]
+    if not current or max((f.stat().st_mtime for f in sources if f.is_file()), default=0) > file.stat().st_mtime:
+        seed(p.root, p.loader, p.setting)
+        run = quiet_configure(p)
+        if run.returncode:
+            die_configure(p, run, "the project doesn't configure (above)")
+        file = Path(p.active[1]) / "px_tree.txt"
+    if not file.is_file():
+        die("this project's px is older and writes no tree: px upgrade")
+    return Tree(file.read_text(encoding="utf-8"))
+
+
+def cmd_tree(p, args, rest):
+    tree = read_tree(p)
+    name = args.who or args.target
+    if name:
+        found = tree.find(name)
+        if not found:
+            names = sorted({short for short, _, _ in tree.nodes.values()}, key=str.lower)
+            die(f"no target or dependency {name}. There are: {', '.join(names) or 'none'}")
+        for node in found:
+            tree.draw(node, users=bool(args.who))
+            if args.who and not tree.users.get(node):
+                print("   no target uses it" + (f": px remove {node}" if tree.nodes[node][2] == "dep" else ""))
+        return
+    own = [n for n in tree.nodes if tree.own(n)]
+    if not own and not tree.nodes:
+        print("No targets or dependencies yet: px new, px add")
+        return
+    # Tests are left out, they use what's drawn; a library that only tests use isn't.
+    kept = [n for n in own if tree.nodes[n][2] != "test"]
+    roots = [n for n in kept if not any(u in kept for u, _ in tree.users.get(n, []))]
+    seen = set()
+    for node in sorted(roots, key=lambda n: (tree.nodes[n][2] != "exe", tree.nodes[n][0].lower())):
+        tree.draw(node, seen=seen)
+    # Static libraries that link each other have no top.
+    for node in kept:
+        if node not in seen:
+            tree.draw(node, seen=seen)
+    only_tests = {t for n in own if n not in kept for t, _ in tree.uses.get(n, [])} - seen
+    left = [n for n in tree.nodes if not tree.own(n) and n not in seen]
+    for title, nodes in (("Used by tests only", [n for n in left if n in only_tests]),
+                         ("Used by no target (px remove <dependency>)",
+                          [n for n in left if tree.nodes[n][2] == "dep" and not tree.users.get(n)]),
+                         ("Fetched by a dependency, used by no target",
+                          [n for n in left if tree.nodes[n][2] == "fetched" and not tree.users.get(n)])):
+        if nodes:
+            print(f"\n{title}:\n" + "\n".join(f"  {tree.nodes[n][1]}" for n in sorted(nodes, key=str.lower)))
+
+
 def cmd_config(p, args, rest):
     p.configure(always=True)
 
@@ -754,8 +874,9 @@ def tag_version(tag, repo):
     """The release a tag names, as numbers: v1.2.3, 1.2, release-1.2.3,
     <repo>-1_2_3, 2025-08-12. None for others: a pre-release (-rc1, beta), a
     variant (-docking), nightly, one number alone (v3: some repos move it)."""
-    prefix = "|".join(["v", "release", "version", "ver", "rel", "r", re.escape(repo.lower())])
-    m = re.fullmatch(rf"(?:(?:{prefix})[-_./]?)??v?(\d+(?:[._-]\d+)+)", tag.lower())
+    prefix = "|".join(["v", "release", "version", "ver", "rel", "r"])
+    # foo2-1.2 isn't foo's 2.1.2.
+    m = re.fullmatch(rf"(?:(?:{prefix})[-_./]?|{re.escape(repo.lower())}(?:[-_./]|(?!\d+-)))??v?(\d+(?:[._-]\d+)+)", tag.lower())
     if not m:
         return None
     return tuple(int(n) for n in re.findall(r"\d+", m[1]))
@@ -1157,8 +1278,10 @@ def export_hint(p, run, tried=None):
         source = read_text(deps) if deps.is_file() else ""
         line = next((source.count("\n", 0, c[2]) + 1 for c in cmake_calls(source)
                      if (declares(c) or "").split("::")[0] == clash[1].split("::")[0]), None)
+        # px's own warning, before the error, says it better.
+        fetched = re.search(r"\S+, imported before, already fetched its own.*?both use it", text)
         return (f"\npx: two dependencies bring {clash[1]}" + (f", one declared in cmake/deps.cmake:{line}" if line else "")
-                + ". Keep one: px remove <dependency>")
+                + (f": {fetched[0]}" if fetched else ". Keep one: px remove <dependency>"))
     missing = missing_packages(run)
     if missing:
         return f"\npx: packages it needs aren't installed: {', '.join(missing)}. Install them, with their development files"
@@ -1175,6 +1298,16 @@ def export_hint(p, run, tried=None):
             "  in a SHARED library, PRIVATE_DEPS: px link <dependency> <library> --private\n"
             "  in an app that shares no library: px_setup_export(NO_PACKAGE)\n"
             "(px docs install)")
+
+
+def wanted_standard(run):
+    """The OPTIONS for a dependency that stopped at its C++ standard, "" if it
+    didn't: they get the compiler's default (C++14 in Visual Studio), not the project's."""
+    error = " ".join(configure_error(run).split())
+    if not re.search(r"\bc\+\+ ?(?:>=?|<=?|(?:standard )?version|standard)? ?\d[\dxyz]\b|cxx_std(?:_\d\d|andard)", error, re.I):
+        return ""
+    m = re.search(r"C\+\+ standard +-> (\d+)", run.stdout)
+    return f"CMAKE_CXX_STANDARD={m[1]}" if m else ""
 
 
 def missing_packages(run):
@@ -1573,40 +1706,49 @@ def cmd_remove(p, args, rest):
         print(f"Removed {dep} from cmake/deps.cmake" + (f" and from {names}: their code may still include it" if users else ""))
 
 
-def choose_target(found, aliases, repo, asked, how="--target with one of"):
+def choose_target(found, aliases, repo, asked, how="--target with one of", by_name=True):
     """The dep's target to import: the one asked for (--target), the one named
     as the repo, the only one, else a question. A misspelt --target: what
     differs only in case or -/_ is taken, a close one is asked about, as a
     wrong library would build and fail later. aliases: other names of the same
-    targets, taken when asked for, left out of the question."""
+    targets, taken when asked for, left out of the question. by_name: whether
+    one named as the repo needs no question."""
     def key(name):
         return name.lower().replace("-", "_")
 
     if asked:
-        for same in (lambda t: asked in (t, t.split("::")[-1]), lambda t: key(asked) in (key(t), key(t.split("::")[-1]))):
-            matches = [t for t in [*found, *aliases] if same(t)]
-            if matches:
+        for same in (lambda t: asked == t, lambda t: asked == t.split("::")[-1], lambda t: key(asked) == key(t),
+                     lambda t: key(asked) == key(t.split("::")[-1])):
+            matches = [t for t in found if same(t)] or [t for t in aliases if same(t)]
+            if len(matches) == 1:
                 return matches[0]
-        by_name = {n: t for t in reversed([*found, *aliases]) for n in (key(t.split("::")[-1]), key(t))}
-        near = difflib.get_close_matches(key(asked), by_name, n=1, cutoff=0.75)
-        if near and terminal() and yes(f"{repo} has no {asked}. Did you mean {by_name[near[0]]}?"):
-            return by_name[near[0]]
+            if matches:
+                if not terminal():
+                    die(f"{repo} has several libraries named {asked}: name one, with its ::\n" + "\n".join(f"  {t}" for t in matches))
+                return matches[select(f"{repo} has several libraries named {asked}. Which one?", matches)]
+        names = {n: t for t in reversed([*found, *aliases]) for n in (key(t.split("::")[-1]), key(t))}
+        near = difflib.get_close_matches(key(asked), names, n=1, cutoff=0.75)
+        if near and terminal() and yes(f"{repo} has no {asked}. Did you mean {names[near[0]]}?"):
+            return names[near[0]]
         question = f"{repo} has no {asked}"
         if near and not terminal():
-            question += f" (did you mean {by_name[near[0]]}?)"
+            question += f" (did you mean {names[near[0]]}?)"
     else:
         plain = key(repo)
-        if f"{plain}::{plain}" in map(key, found):
+        if by_name and f"{plain}::{plain}" in map(key, found):
             return next(t for t in found if key(t) == f"{plain}::{plain}")
         if len(found) == 1:
             return found[0]
         question = f"{repo} has several libraries"
+    if not found:
+        die(f"{question}: px add --system {repo} --all lists what it has")
     if not terminal():
         die(f"{question}: {how}\n" + "\n".join(f"  {t}" for t in found))
-    return found[select(f"{question}. Which one?", found)]
+    more = " (--all lists the rest)" if "--all" in how else ""
+    return found[select(f"{question}. Which one?{more}", found)]
 
 
-def probe_packages(p, specs, every):
+def probe_packages(p, specs, every, target=None):
     """What find_package gets for each spec, in the project's preset
     (importer.cmake, __px_probe_system): [{key: [values]}], and the names of
     the packages it knows."""
@@ -1616,6 +1758,7 @@ def probe_packages(p, specs, every):
     seed(p.root, p.loader, p.setting)
     try:
         run = quiet_configure(p, __PX_PROBE_SYSTEM=";".join(specs), __PX_PROBE_ALL="1" if every else "",
+                              __PX_PROBE_TARGET=target or "",
                               __PX_PROBE_OUT=out.as_posix())
         if not out.is_file():
             die_configure(p, run, "the project doesn't configure as it is (above): nothing changed")
@@ -1642,8 +1785,13 @@ def probe_packages(p, specs, every):
     return packages, sorted(set(known))
 
 
+# Conan's, behind each library: CONAN_LIB::fmt_fmt_RELEASE, fmt_DEPS_TARGET.
+GENERATED = re.compile(r"CONAN_LIB::|.*_DEPS_TARGET$")
+
+
 def system_block(spec, info, known, asked, every):
-    """(name, its component if named otherwise, the px_find_dependency call)
+    """(name, its component if named otherwise, the px_find_dependency call, the
+    package's other libraries if none was asked for)
     for a package asked for. every: choose among all it defines."""
     package, _, version = spec.partition("@")
     package, _, target = package.partition("::")
@@ -1661,44 +1809,71 @@ def system_block(spec, info, known, asked, every):
         die(f"CMake finds no package {package}{part}" + (f": did you mean {near}?" if near else
             ": is it installed, with its development files? From vcpkg or Conan, the preset needs their toolchain file "
             '(px docs dependencies, "vcpkg and Conan")'))
-    # Not those of the packages it uses, if it has its own; <ns>::<name> first,
-    # and those with nothing in them here only by name.
+    # What to ask about: every library of its own, those named as it first. Only with
+    # --all, or by name: a package generator's own pieces and, if it has others, what
+    # the packages it uses define. Shown last, and no reason to ask: those with nothing
+    # in them here, and ssh beside ssh::ssh, mostly another name of it.
     targets = info.get("target", [])
-    own = [t for t in targets if package.lower() in t.lower().split("::")]
-    if not own:
-        inner = info.get("inner", [])
-        others = {t.rpartition("::")[0] for t in inner} - {""}  # with what those link in turn
-        targets = [t for t in targets if t not in inner and t.rpartition("::")[0] not in others] or targets
-    named_ = [t for t in own or targets if "::" in t] or own or targets
-    # Conan's openssl::openssl, all of OpenSSL, isn't in others' OpenSSL: by name.
-    named_ = [t for t in named_ if t.split("::")[0] == package] or named_
-    named_ = [t for t in named_ if t not in info.get("empty", [])] or named_
+    pieces = {t for t in targets if GENERATED.match(t)}
+    aside = pieces | set(info.get("empty", []))
+    # Boost's Boost::thread, of its package boost_thread, is its own.
+    used = {t for t in info.get("used", []) if t.split("::")[0] != package}
+    mine = [t for t in targets if t not in used | pieces]
+    likely = [t for t in mine if t not in aside] or mine or [t for t in targets if t not in aside] or targets
+    own = [t for t in likely if package.lower() in t.lower().split("::")]
+    named_ = own + [t for t in likely if t not in own]
+    same = {t.lower().split("::")[-1] for t in named_ if "::" in t}
+    last = [t for t in named_ if "::" not in t and t.lower() in same]
+    named_ = [t for t in named_ if t not in last]
+    last += [t for t in targets if t not in named_ + last and t not in pieces | used]
+    # openssl::openssl beside OpenSSL::SSL, in the package OpenSSL: Conan's name
+    # for all of it, which others' don't have. Its own first, and asked.
+    exact = [t for t in named_ if t.split("::")[0] == package]
+    by_name = not exact or any(t.lower() == f"{package}::{package}".lower() for t in exact)
+    named_ = exact + [t for t in named_ if t not in exact]
+    # Components it has (Qt6::Widgets), not what the bare package defines, unless
+    # that is a library named as it (Boost::boost). Not if it gives them all without
+    # being asked for: another package beside it, named alike.
+    if "part" in info and all(t in info.get("plain", []) for t in info["part"]):
+        del info["part"]
+    if "part" in info and (target or not any(t.lower() == f"{package}::{package}".lower() for t in named_)):
+        named_ = info["part"] + [t for t in named_ if target and t not in info["part"]]
     if not named_:
         if target:
             die(f"{package} is there, without {package}::{target}. If a component of another name brings it, by hand: "
                 f"px_find_dependency({package}::{target} COMPONENTS <component>) in cmake/deps.cmake")
         die(f"{package} is there, but CMake lists no library of it without its name: px add --system {package}::<library>, "
             "as Qt6::Widgets")
-    # Components it has (Qt6::Widgets), not what the bare package defines, unless
-    # that is a library named as it (Boost::boost).
-    if "part" in info and (target or not any(t.lower() == f"{package}::{package}".lower() for t in named_)):
-        named_ = info["part"] + [t for t in named_ if target and t not in info["part"]]
     # The rest it defines, and the component each is in: Qt6::GuiPrivate, in Gui.
     within = dict(line.split(" ") for line in info.get("in", []))
-    rest = [t for t in dict.fromkeys([*within, *(own or targets)]) if t not in named_]
-    how = "name one, px add --system <library>" + (", or see them all with --all" if rest and not every else "")
+    if "part" in info:
+        last = []
+    rest = [t for t in dict.fromkeys([*within, *targets]) if t not in named_ + last]
+    offered = named_ + last + (rest if every else [])
+    how = "name one, px add --system " + ("<library>" if all(t.split("::")[0] == package for t in offered) else
+                                          f"{package} --target <library>") + (", or see them all with --all" if rest and not every else "")
     if every:
-        named_, rest = named_ + sorted(rest), []
+        named_, last, rest = named_ + last + sorted(rest, key=lambda t: (t in used, t in aside, t)), [], []
     if target:
         name = f"{package}::{target}"
-        if name not in named_:
-            name = choose_target(named_, rest, package, target, how)
+        if name not in named_ + last + rest:
+            # Not one of a package it uses, of that name: asked for as this one's.
+            # Nor a flat one, if others with :: have it.
+            mine_ = [t for t in named_ + last if t not in used], [t for t in rest if t not in used]
+            spelt = [t for t in mine_[0] + mine_[1] if "::" in t and t.split("::")[-1].lower() == target.lower()]
+            name = choose_target(spelt, [], package, target, how) if spelt else choose_target(*mine_, package, target, how)
     elif every and not asked:
         if not terminal():
             die(f"{package} defines these: {how}\n" + "\n".join(f"  {t}" for t in named_))
         name = named_[select(f"All that {package} defines. Which one?", named_)]
+    elif not mine and not asked and "part" not in info:
+        why = f"{package} has no library of its own" + (", these are of the packages it uses" if used else "")
+        named_ += last
+        if not terminal():
+            die(f"{why}: {how}\n" + "\n".join(f"  {t}" for t in named_))
+        name = named_[select(f"{why}. Which one?", named_)]
     else:
-        name = choose_target(named_, rest, package, asked, how)
+        name = choose_target(named_ + last if asked or len(named_) > 1 else named_, rest, package, asked, how, by_name)
     words = [name]
     if name.split("::")[0] != package:
         words += ["PACKAGE", package]
@@ -1708,7 +1883,15 @@ def system_block(spec, info, known, asked, every):
     if name not in info.get("plain", []) and "::" in name and name.split("::")[0] == package:
         component = name.split("::")[1] if name in info.get("part", []) else within.get(name, name.split("::")[1])
         words += ["COMPONENTS", component]
-    return name, component, f"px_find_dependency({' '.join(words)})\n"
+    # Taken without a question: what else there was.
+    others = []
+    if mine and not (target or asked or every or "part" in info) and (
+            len(named_) == 1 or by_name and name.lower().replace("-", "_") == f"{package}::{package}".lower().replace("-", "_")):
+        others = [t for t in mine if t != name]
+        if not others:
+            others = [f"{t} (of a package it uses)" for t in targets if t in used]
+            others = others[:6] + (["..."] if len(others) > 6 else [])
+    return name, component, f"px_find_dependency({' '.join(words)})\n", others
 
 
 def add_system(p, args):
@@ -1717,7 +1900,7 @@ def add_system(p, args):
     if args.target and len(args.repo) > 1:
         die("--target takes one package")
     for spec in args.repo:
-        if not re.fullmatch(r"[\w.+-]+(::[\w.+-]+)?(@\d+(\.\d+){0,3})?", spec):
+        if not re.fullmatch(r"[\w.+-]+(::[\w.+-]+)*(@\d+(\.\d+){0,3})?", spec):
             die(f"--system takes a CMake package, <package>[::<library>][@<minimum version>]: OpenSSL::SSL, Qt6::Widgets@6.5; got '{spec}'")
     deps = p.root / "cmake/deps.cmake"
     text = read_text(deps) if deps.is_file() else ""
@@ -1737,7 +1920,7 @@ def add_system(p, args):
     for spec in args.repo:
         new(spec.partition("@")[0])
     print(f"px: looking for {', '.join(args.repo)}", flush=True)
-    packages, known = probe_packages(p, args.repo, args.all)
+    packages, known = probe_packages(p, args.repo, args.all, args.target)
     added, more = {}, {}
     out = text + ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "")
     for spec, info in zip(args.repo, packages):
@@ -1746,14 +1929,16 @@ def add_system(p, args):
             left = [t for t in info.get("part", info.get("target", [])) if t.startswith(f"{package}::") and t.lower() not in declared]
             die(f"{package} is already in cmake/deps.cmake:{used[package]}"
                 + (f"; another of its libraries, by name: {', '.join(left)}" if left else ""))
-        name, component, block = system_block(spec, info, known, args.target, args.all)
+        name, component, block, others = system_block(spec, info, known, args.target, args.all)
         new(name)
         if name not in added:
             inside = f", in component {component}" if component not in ("", name.split("::")[-1]) else ""
             added[name] = (info["found"][0], inside)
             out += block
-        if "part" in info and "::" not in package and not args.target:
+        if "part" in info and "::" not in package and not args.target and name not in info["part"]:
             more[name] = info["part"]
+        elif others:
+            more[name] = others
     names = list(added)
     there = deps.is_file()
     if not there:
@@ -1809,7 +1994,7 @@ def cmd_add(p, args, rest):
         return
     if args.all:
         die("--all is for --system")
-    guessed = False
+    guessed, options = False, ""
     if len(args.repo) > 1:
         die("px add takes one repository at a time")
     keyword, value, url, version = dep_source(args.repo[0])
@@ -1828,13 +2013,15 @@ def cmd_add(p, args, rest):
     print(f"px: {value} {tag}: fetching and configuring", flush=True)
 
     def write(name, include_dir=None, unfinished=False):
-        rows = [(keyword, value), ("TAG", tag)] + ([("INCLUDE_DIR", include_dir)] if include_dir else [])
+        rows = [(keyword, value), ("TAG", tag)] + ([("INCLUDE_DIR", include_dir)] if include_dir else []) \
+            + ([("OPTIONS", options)] if options else [])
         width = max(len(k) for k, _ in rows)
         block = f"px_import_dependency({name}\n" + "".join(f"  {k:{width}}  {v}\n" for k, v in rows) + ")\n"
         if unfinished:
+            more = f"  # {'OPTIONS':{width}}  <NAME>=<value>\n)\n" if not options else ")\n"
             block = ("# TODO: it doesn't configure yet, `px config` says why"
                      + (f". {name} is a guess: the name of its CMake target" if guessed else "") + ".\n"
-                     + block[:-2] + f"  # {'OPTIONS':{width}}  <NAME>=<value>\n)\n")
+                     + block[:-2] + more)
         out = text + ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "") + block
         if "\r\n" in text:
             out = out.replace("\r\n", "\n").replace("\n", "\r\n")
@@ -1868,11 +2055,26 @@ def cmd_add(p, args, rest):
         # First, what the dep defines (importer.cmake, __px_probe_dep), with
         # deps.cmake untouched: an import takes a name that is only near one
         # of the dep's targets, so a misspelt one would pass.
-        run = quiet_configure(p, __PX_PROBE_DEP=f"{keyword};{value};{tag}", __PX_PROBE_OUT=probe.as_posix())
-        if not probe.is_file():
+        def look(options):
+            probe.unlink(missing_ok=True)
+            run = quiet_configure(p, __PX_PROBE_DEP=f"{keyword};{value};{tag}", __PX_PROBE_OPTIONS=options,
+                                  __PX_PROBE_OUT=probe.as_posix())
+            return run, probe.is_file() and probe.read_text(encoding="utf-8").splitlines()
+
+        run, lines = look("")
+        options = wanted_standard(run) if lines and "fetched" in lines else ""
+        if options:
+            print(f"px: it stops at its C++ standard, the compiler's default: trying OPTIONS {options}", flush=True)
+            again = look(options)
+            # Or past that, at something else.
+            if again[1] and ("fetched" not in again[1] or not wanted_standard(again[0])):
+                run, lines = again
+            else:
+                options = ""
+        if lines is False:
             die_configure(p, run, f"can't fetch {value}, or the project doesn't configure as it is (above); "
                           "cmake/deps.cmake is as it was")
-        rows = [line.partition(" ")[::2] for line in probe.read_text(encoding="utf-8").splitlines()]
+        rows = [line.partition(" ")[::2] for line in lines]
         if ("fetched", "") in rows:
             guesses = [v for k, v in rows if k == "guess"]
             named_ = args.target if args.target and "::" in args.target else ""
@@ -1916,7 +2118,7 @@ def cmd_add(p, args, rest):
     if others and not args.target and name.lower().replace("-", "_") == f"{repo}::{repo}".lower().replace("-", "_"):
         print(f"px: the repo has others too, --target takes one: {', '.join(others)}")
     headers = "" if found else f" (headers only, from {include_dir or 'the repo'})"
-    print(f"Added {name} {tag} to cmake/deps.cmake{headers}")
+    print(f"Added {name} {tag} to cmake/deps.cmake{headers}" + (f", with OPTIONS {options}" if options else ""))
     offer_links(p, [name])
 
 
@@ -2535,6 +2737,11 @@ def parser():
     s.add_argument("deps", nargs="*", metavar="<dependency>[@<version>]",
                    help="to the latest release, or to that version; asked without any")
     add("list", cmd_list, "executables, libraries, tests, presets and checks", [preset])
+    s = add("tree", cmd_tree, "which targets use which dependencies, and their versions: px tree [<target>], "
+            "px tree --who <dependency>", [preset])
+    group = s.add_mutually_exclusive_group()
+    group.add_argument("target", nargs="?", help="only what this target, or dependency, uses")
+    group.add_argument("--who", metavar="<dependency>", help="the tree the other way: who uses it (a dependency, or a library of the project)")
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, compiler, checks])
     add("build", cmd_build, "build the given targets, or all: px build [<targets>] [-- <build tool args>]",
         [build]).add_argument("targets", nargs="*")

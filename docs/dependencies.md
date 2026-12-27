@@ -165,6 +165,61 @@ px update fmt glm
 - Without a terminal, as in CI, `px update` changes nothing: it lists the updates and
   fails if there are any.
 
+## px tree
+
+`px tree` shows which targets use which dependencies, and in what version:
+
+```
+$ px tree
+viewer
+├─ images (shared)
+│  └─ libpng::png v1.6.59  PRIVATE_DEPS
+│     └─ ZLIB::ZLIB 1.3  system
+└─ spdlog::spdlog v1.17.0
+   └─ fmt::fmt 12.2.1
+```
+
+`--who` turns it around, to see where a dependency comes from or whether you can remove
+it:
+
+```
+$ px tree --who fmt
+fmt::fmt 12.2.1
+└─ spdlog::spdlog v1.17.0
+   └─ viewer
+```
+
+- `px tree images` shows only what that target uses. `--who` also takes your own libraries.
+- `system` comes from your system, vcpkg or Conan. `prebuilt` is a
+  [prebuilt library](#prebuilt-libraries).
+- `fetched by <dependency>, not in deps.lock` is a library that a dependency downloads by
+  itself. Its version isn't locked. To lock it, import it before that dependency.
+  If an installed library uses that dependency, add the import to the library's `DEPS` too:
+  otherwise it isn't installed.
+- What was already drawn says `(above)`. Tests appear only with `--who`, or when you name
+  one.
+
+## Two versions of one dependency
+
+A project uses one version of each dependency: the one imported first. When another
+dependency wants a different one, configure says so:
+
+```
+px warning: maybe: spdlog::spdlog asks for fmt::fmt 12.0.0, but 11.1.4 is used, imported by app.
+To use that one: px update fmt::fmt@12.0.0. Who uses it: px tree --who fmt::fmt
+```
+
+It is only a warning, for a newer version or another major one. `maybe` means that px read
+it in the dependency's CMake files and can't tell if that part runs.
+
+**One copy.** If a dependency downloads a library that you import too, it gets yours
+instead of failing with `cannot create target`. This works for `FetchContent` and CPM. Your
+import must come first in `cmake/deps.cmake`: configure tells you if it doesn't.
+
+With CPM, or if the dependency calls `FetchContent_Populate` and `add_subdirectory`, it
+gets your library's targets but not its source files. If it needs those too, turn this off
+with `-D PX_DEPS_ONE_COPY=OFF`, and keep only one of the two.
+
 ## Keywords of px_import_dependency
 
 | Keyword | |
@@ -172,7 +227,7 @@ px update fmt glm
 | `GITHUB`, `GITLAB`, `BITBUCKET`, `CODEBERG` | `<org>/<repo>`. |
 | `REPOSITORY` | Any git URL, instead of the above. |
 | `TAG` | A tag, a branch or a commit. |
-| `OPTIONS` | The library's CMake options, as `NAME=value`. px warns about one the library never reads. |
+| `OPTIONS` | The library's CMake options, as `NAME=value`. px warns about one the library never reads. Dependencies use the compiler's default C++ standard, C++14 in Visual Studio: for one that needs a newer one, `CMAKE_CXX_STANDARD=23`. `px add` tries it by itself. |
 | `DEFINES` | Preprocessor definitions for the targets that use it, such as `ASIO_STANDALONE`. |
 | `INCLUDE_DIR` | Its include directory, relative to its root (`include`, or `.`). Usually px finds it. |
 | `PATCH` | Changes to apply after fetching: [Changing a dependency](#changing-a-dependency). |
@@ -368,12 +423,15 @@ it with your preset, so it also sees vcpkg's and Conan's. It must be installed a
 Some packages name their library without `::`, and it works the same: `px add --system
 glfw3` writes `px_find_dependency(glfw PACKAGE glfw3)`, and the target lists `glfw`.
 
-A package with components lists only those. To also see what else it defines, such as
-Qt's private libraries, use `--all`. By its name you can add it directly:
+When px isn't sure which library you want, it asks, with all the package's own libraries.
+Those that add nothing on your system, such as `OpenSSL::applink` outside Windows, come last.
+Those of the packages it uses are listed with `--all`, as are the internal ones of a package
+with components, such as Qt's. You can add any of them by its name:
 
 ```sh
 px add --system Qt6 --all
 px add --system Qt6::GuiPrivate              # in component Gui, which px writes
+px add --system VulkanHeaders --target Vulkan::Headers   # named unlike its package
 ```
 
 It writes a line like these, which you can also write by hand:
@@ -475,8 +533,8 @@ Then run `px build --preset ana-vcpkg`, and `px_find_dependency()` finds their p
 - `user_presets=` keeps Conan from adding its own presets to `CMakeUserPresets.json`. They
   point at `.build/conan`, so without that directory no preset would load.
 - `px clean` deletes `.build/conan` too: run `conan install` again after it.
-- A project that uses your installed library needs the packages in its headers too, from
-  its own `conan install`.
+- A project that uses your installed library needs, from its own `conan install`, the
+  packages in its headers too. If the library is STATIC, it needs all of them.
 
 Get each library from one place: with `px_import_dependency`, or from the package
 manager.

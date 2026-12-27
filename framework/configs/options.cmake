@@ -134,6 +134,7 @@ __px_option(PX_DEPS_DIR        PATH   ""                "Where dependency source
 # Empty: the project's own build type.
 __px_option(PX_DEPS_BUILD_TYPE STRING ""                "Build type of dependencies, empty: the project's (single-config generators only)")
 __px_option(PX_DEPS_WARNINGS   BOOL   OFF               "Deps' own warnings and messages: compiler (hidden: -w, /w) and configure (errors only)")
+__px_option(PX_DEPS_ONE_COPY   BOOL   ON                "A dep that fetches a library the project imports gets that import")
 # Empty: $PX_DEPS_MIRROR. Read at each fetch, so a mirror is no part of a
 # dep's identity (stamp, deps.lock).
 __px_option(PX_DEPS_MIRROR     STRING ""                "Fetch deps from mirrors: <url prefix>=<mirror prefix>;... (https://github.com/=https://git.corp/github/)")

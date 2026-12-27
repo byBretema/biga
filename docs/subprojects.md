@@ -34,7 +34,8 @@ dependency:
 
 - **px**: the child uses the parent's. Configure stops if the child doesn't
   accept that version.
-- **Dependencies**: the first import of a dependency wins.
+- **Dependencies**: the first import of a dependency wins. If the child asks for another
+  version, configure [says so](dependencies.md#two-versions-of-one-dependency).
 - **Installing**: if the `DEPS` of an installed library have one of the child's, the
   child's package goes along, with the libraries needed and their headers. Who uses
   yours needs nothing else.

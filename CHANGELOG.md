@@ -4,23 +4,56 @@ px follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a px accepts requests
 for its own minor and, from 0.10, the one before it.
 
-## 0.13.8
+## 0.14.0
 
 Added:
+- `px tree`: which targets use which dependencies, in what version, and what the
+  dependencies download by themselves, which `cmake/deps.lock` doesn't hold.
+  `px tree <target>` shows a part of it, and `px tree --who <dependency>` who uses it.
+- Configure warns when a dependency asks for another version of one that the
+  project imports: a newer one, or of another major.
 - Configure and `px add --system` say when an installed package is there for
   other build types only (Conan's, installed for Release and used in Debug),
   which until now was just a missing header or symbol in the build.
 
 Changed:
-- `px add --system OpenSSL` with Conan's packages asks for one of `OpenSSL::SSL`
-  and `OpenSSL::Crypto`, as with the system's, instead of adding
-  `openssl::openssl`, which only Conan has. By name, `OpenSSL::openssl`, it is still added.
+- A dependency that downloads, with `FetchContent` or CPM, a library the project
+  imports before it gets that import, instead of failing with `cannot create target`.
+  `-D PX_DEPS_ONE_COPY=OFF` turns it off. Imported after it, configure says to
+  move the import up.
+- `px add --system OpenSSL` with Conan's packages asks which one, `OpenSSL::SSL`
+  and `OpenSSL::Crypto` first, instead of adding `openssl::openssl`, which only
+  Conan has.
+- `px add --system --all` and `--target` reach every library the package
+  defines, also those of the packages it uses. When px takes one without
+  asking, it names the others.
 - The Conan 2 steps in `docs/dependencies.md` are complete: the `conanfile.txt`,
   one install per build type, the generator (it failed with Visual Studio's
   compiler), and Conan's own presets, which stopped every
   preset from loading once `.build` was deleted.
 
 Fixed:
+- `px add` of a library that stops because it needs a newer C++ standard than the
+  compiler's default (abseil with Visual Studio) tries with the project's, and
+  adds `OPTIONS CMAKE_CXX_STANDARD=<n>` if it works.
+- `OPTIONS` named `CMAKE_*` reached the dependencies after that one and the
+  project's own targets, and stayed when removed. A build directory made before
+  keeps them: `px config --fresh`, once.
+- A header-only dependency that links the system's libraries by name (CLI11 on
+  Windows: `shell32`) couldn't be in an installed library.
+- `px add <repo> --keep` could name a program of the dependency instead of its
+  library (curl's). Importing a program now warns.
+- `px add --system` leaves out of its question the libraries of the packages a
+  package uses: `Qt6Widgets` lists its own, not Qt's internal ones.
+- `px add --system` asks with every library of the package's own, not only those
+  named as it (`Foo::a` and `extra::c`): `--all` is for what others
+  define. Those empty on this system come last.
+- `px add --system` and `px_find_dependency` take names with more than one `::`
+  (`unofficial::sqlite3::sqlite3`), aliases, and packages that only have components.
+- Windows: programs linked at the same time could fail with `Permission denied`
+  while copying the same DLL (ASan's, a prebuilt library's) into `bin/`.
+- A nested px project importing another version of a dependency was ignored
+  without a word: its warning was hidden with the rest of its messages.
 - `px add` and `px update` missed the releases tagged `<repo>-<version>` when
   the repository's name has a hyphen (yaml-cpp: 0.8.0 instead of 0.9.0).
 - `px add --target` didn't know an alias written with variables

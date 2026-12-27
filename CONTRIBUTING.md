@@ -53,6 +53,7 @@ dependencies are fetched, linked or installed:
 just test_real                             # all, some minutes
 just test_real fmt curl                    # some
 just test_real fmt@11.0.2                  # a version, instead of the latest release
+python3 tests/real_libs.py --no-skip       # one that isn't installed fails, instead of skipped
 ```
 
 Without `just`: `python3 tests/real_libs.py`. It needs the network, and CI doesn't run it.
