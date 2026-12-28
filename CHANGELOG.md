@@ -30,9 +30,12 @@ Added:
 - `biga vendor` copies the sources of the dependencies into `cmake/vendor/`: once committed,
   the project builds without network, or if a repository is gone. `biga add`, `biga update`
   and `biga remove` then keep it up to date.
-- The template's `.clang-tidy` also finds members left uninitialized, and base classes whose
-  destructor should be virtual. Projects have their own copy: add the two
-  `cppcoreguidelines-*` lines and `CheckOptions` to it.
+- The template's `.clang-tidy` finds more bugs: members left uninitialized, a base class
+  without a virtual destructor, a derived object copied into its base, arguments that look
+  swapped, a missing `std::move` or `std::forward`, coroutines that use what is already gone,
+  one-argument constructors without `explicit` and `atoi`. It leaves out the pedantic checks
+  that newer versions of clang-tidy add. Projects have their own copy: take the new
+  `Checks` and `CheckOptions` from the template's.
 
 Fixed:
 - With git set to sign commits or tags (`commit.gpgsign`, `tag.gpgsign`), or with hooks for
