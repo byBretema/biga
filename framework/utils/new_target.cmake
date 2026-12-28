@@ -122,9 +122,10 @@ else()
   elseif(TYPE STREQUAL "HEADER_ONLY")
     file(WRITE "${dir}/${NAME}.hpp" "#pragma once\n\nnamespace ${NAME} {}\n")
   else()
-    # ${id}_API marks what the lib exports (biga_make_lib generates the header).
-    file(WRITE "${dir}/${NAME}.hpp" "#pragma once\n\n#include \"${prefix}/export.hpp\"\n\nnamespace ${NAME} {}\n")
-    file(WRITE "${dir}/${NAME}.cpp" "#include \"${NAME}.hpp\"\n")
+    # ${id}_API marks what the lib exports (biga_make_lib generates the header). One from
+    # the start: MSVC makes no .lib for a DLL without any, and what links it fails (LNK1104).
+    file(WRITE "${dir}/${NAME}.hpp" "#pragma once\n\n#include \"${prefix}/export.hpp\"\n\nnamespace ${NAME} {\n\n// ${id}_API: other targets can call it.\n${id}_API const char* name();\n\n} // namespace ${NAME}\n")
+    file(WRITE "${dir}/${NAME}.cpp" "#include \"${NAME}.hpp\"\n\nnamespace ${NAME} {\n\nconst char* name() {\n    return \"${NAME}\";\n}\n\n} // namespace ${NAME}\n")
   endif()
 endif()
 

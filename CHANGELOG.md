@@ -39,7 +39,8 @@ Fixed:
 
 Changed:
 - The README has what the command line does, and a comparison with other languages' tools.
-- The program that `biga new` makes says hello.
+- The program that `biga new` makes says hello, and the library has a function: with MSVC, one
+  that exported nothing couldn't be linked (`LNK1104`).
 - `biga build util --release app`: names can go after a flag. A flag with a typo gets a suggestion.
 
 ## 0.17.1

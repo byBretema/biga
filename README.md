@@ -52,8 +52,8 @@ biga_make_exe(hello DEPS hello::utils)
 ```
 
 `biga link utils hello` writes that for you. The library's own `CMakeLists.txt` is one line
-too: `biga_make_lib(utils SHARED)`. What it exports has `HELLO_UTILS_API` before its name:
-`HELLO_UTILS_API int sum(int a, int b);`.
+too: `biga_make_lib(utils SHARED)`. What other targets call needs `HELLO_UTILS_API` before it,
+as the function in the new `utils.hpp` has.
 
 **4. Test it.** Create `tests/test_utils.cpp`, let the tests use the library, and run them
 with the address sanitizer on:
