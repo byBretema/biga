@@ -94,10 +94,10 @@ def call(cmd, cwd=None):
 def foreground(cmd, cwd=None):
     """Its exit code. Ctrl+C is the program's, which may ignore it or take its
     time to end: subprocess.run would kill it."""
-    proc = subprocess.Popen(cmd, cwd=cwd)
-    before = signal.signal(signal.SIGINT, signal.SIG_IGN)  # after: the program would inherit it
+    # Not SIG_IGN: the program would inherit it.
+    before = signal.signal(signal.SIGINT, lambda *_: None)
     try:
-        return proc.wait()
+        return subprocess.Popen(cmd, cwd=cwd).wait()
     finally:
         signal.signal(signal.SIGINT, before)
 

@@ -1381,11 +1381,11 @@ endfunction()
 
 # Its add_subdirectory() would see the variables of the functions around it: libpng
 # 1.6.44 has DEPENDS "${source}", which it never sets. They go, or back to the value
-# the import's caller has (__biga_outer).
+# the import's caller has (__biga_outer). Not CPM_<name>_SOURCE: biga's, for the dep.
 function(__biga_make_available)
   set(__biga_fetch_id "${ARGV0}")
   get_cmake_property(__biga_vars VARIABLES)
-  list(FILTER __biga_vars EXCLUDE REGEX "^(CMAKE_|BIGA_|biga_|_|PROJECT_|CPACK_|CTEST_|FETCHCONTENT_|GIT_|Git_|BUILD_TESTING$|BUILD_SHARED_LIBS$|ARG[CNV][0-9]*$)|_(SOURCE_DIR|BINARY_DIR|IS_TOP_LEVEL|ORIG_HEAD)$|[^A-Za-z0-9_]")
+  list(FILTER __biga_vars EXCLUDE REGEX "^(CMAKE_|BIGA_|biga_|_|PROJECT_|CPACK_|CTEST_|CPM_|FETCHCONTENT_|GIT_|Git_|BUILD_TESTING$|BUILD_SHARED_LIBS$|ARG[CNV][0-9]*$)|_(SOURCE_DIR|BINARY_DIR|IS_TOP_LEVEL|ORIG_HEAD)$|[^A-Za-z0-9_]")
   foreach(__biga_var IN LISTS __biga_vars)
     if(DEFINED CACHE{${__biga_var}} AND "${${__biga_var}}" STREQUAL "$CACHE{${__biga_var}}")
       continue() # the entry, maybe just set by its OPTIONS
