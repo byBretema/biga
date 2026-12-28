@@ -62,6 +62,7 @@ COMPILERS = {
     "gcc": ("gcc", "g++"),
     "msvc": ("cl", "cl"),
 }
+COMPILER_NAMES = {"clang": "Clang (clang-cl on Windows)", "gcc": "GCC", "msvc": "MSVC"}
 
 
 def die(msg) -> NoReturn:
@@ -84,9 +85,9 @@ def remove_tree(path):
         shutil.rmtree(path, onerror=writable)
 
 
-def call(cmd, cwd=None):
+def call(cmd, cwd=None, env=None):
     """Runs cmd on this terminal; exits with its code if it fails."""
-    rc = subprocess.run([str(c) for c in cmd], cwd=cwd).returncode
+    rc = subprocess.run([str(c) for c in cmd], cwd=cwd, env=env).returncode
     if rc:
         sys.exit(rc)
 
@@ -856,10 +857,14 @@ def cmd_test(p, args, rest):
 def cmd_coverage(p, args, rest):
     # Its own Debug build dir (checks apply), the active preset's left as it
     # is, the root compile_commands.json too; report in
-    # .build/coverage/coverage/html/.
-    build_dir = p.root / ".build/coverage"
+    # .build/coverage/coverage/html/. With --clang..., in a dir of that compiler's.
+    build_dir, env = p.root / ".build/coverage", None
+    if args.compiler:
+        build_dir = p.root / f".build/coverage-{args.compiler}"
+        cc, cxx = find_compiler(args.compiler)
+        env = {**os.environ, "CC": cc, "CXX": cxx}
     call(["cmake", "-S", p.root, "--preset", "debug", "-B", build_dir, "-D", "BIGA_ACTIVE_PRESET=",
-          "-D", "BIGA_USE_COMPILE_COMMANDS=OFF", "-D", "BIGA_ENABLE_COVERAGE=ON", *p.checks(), *p.fresh()], cwd=p.root)
+          "-D", "BIGA_USE_COMPILE_COMMANDS=OFF", "-D", "BIGA_ENABLE_COVERAGE=ON", *p.checks(), *p.fresh()], cwd=p.root, env=env)
     call(["cmake", "--build", build_dir, "-j", p.jobs(), "--target", "coverage"], cwd=p.root)
 
 
@@ -3066,7 +3071,7 @@ def parser():
 
     compiler = argparse.ArgumentParser(add_help=False)
     group = compiler.add_mutually_exclusive_group()
-    for kind, what in (("clang", "Clang (clang-cl on Windows)"), ("gcc", "GCC"), ("msvc", "MSVC")):
+    for kind, what in COMPILER_NAMES.items():
         group.add_argument(f"--{kind}", dest="compiler", action="store_const", const=kind,
                            help=f"build with {what}: preset <preset>-{kind}, in its own build dir")
 
@@ -3077,6 +3082,12 @@ def parser():
                         help="own targets' warnings: biga's strict set (default), or baseline (-Wall -Wextra -Wpedantic)")
     checks.add_argument("--fresh", action="store_true", help="reconfigure from scratch")
     checks.add_argument("-j", "--jobs", help="parallel jobs: a count or a percent of the cores (default 80%%, or BIGA_JOBS)")
+
+    coverage = argparse.ArgumentParser(add_help=False, parents=[checks])
+    group = coverage.add_mutually_exclusive_group()
+    for kind, what in COMPILER_NAMES.items():
+        group.add_argument(f"--{kind}", dest="compiler", action="store_const", const=kind,
+                           help=f"with {what}, in .build/coverage-{kind}")
 
     build = argparse.ArgumentParser(add_help=False, parents=[preset, compiler, checks])
     build.add_argument("--clean-first", action="store_true", help="clean the targets before building them")
@@ -3156,7 +3167,7 @@ def parser():
         "target", nargs="?", help="may be left out when the project has only one")
     add("test", cmd_test, "build and run the given tests, or all: biga test [<tests>] [-- <ctest args>]",
         [build]).add_argument("tests", nargs="*")
-    add("coverage", cmd_coverage, "coverage of projects/ by the tests: summary and HTML report", [checks])
+    add("coverage", cmd_coverage, "coverage of projects/ by the tests: summary and HTML report", [coverage])
     add("install", cmd_install, "install tree into the preset's installDir (.install/<preset>/)", [build])
     add("package", cmd_package, "CPack archive of the install tree (<build>/packages/)", [build])
 
@@ -3432,7 +3443,7 @@ def main():
         # set-remote and user don't depend on the release.
         if args.command not in ("upgrade", "set-remote", "user"):
             p.delegate(sys.argv[1:])
-        if getattr(args, "compiler", None):
+        if getattr(args, "compiler", None) and args.command != "coverage":
             p.use_compiler(args.compiler)
         if sys.platform == "win32" and not (str(p.root) + os.environ.get("BIGA_DEPS_DIR", "")).isascii():
             preset, build_dir = p.active[:2]

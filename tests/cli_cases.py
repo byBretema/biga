@@ -57,8 +57,11 @@ run("new", "later", "--test", cwd=demo)
 run("build", "util", "--strict", "later", cwd=demo)
 has(run("run", "app", "--port", "80", cwd=demo, rc=1), "(biga run app -- --port 80)")
 has(run("build", "--assan", cwd=demo, rc=1), "did you mean `--asan`?")
-has(run("build", "--asan", "--tsan", cwd=demo, rc=None), "--no-tsan")
-run("build", "--no-tsan", "--no-asan", cwd=demo)
+if sys.platform.startswith("linux"):
+    run("build", "--ubsan", cwd=demo)
+    has(run("build", "--asan", "--tsan", cwd=demo, rc=None), "the ones it had (ubsan)")
+    has(run("config", cwd=demo), "-> ubsan")
+    run("build", "--no-ubsan", cwd=demo)
 has(run("run", "--port", "80", cwd=demo, rc=1), "-- --port 80)")
 
 # A copy; the original's build dir isn't its own.
@@ -138,6 +141,13 @@ run("new", "other", "--lib", cwd=demo)
 assert '"demo/other/export.hpp"' in (demo / "projects/other/other.hpp").read_text()
 run("link", "demo::other", "app", cwd=demo)
 has(run("build", "show", "app", cwd=demo), "show")
+listed = demo / "projects/app/CMakeLists.txt"
+was = listed.read_text()
+listed.write_text(was.replace("demo::other", "demo::othr"))
+has(run("build", "app", cwd=demo, rc=None), "DEPS demo::othr: there's no such target. Did you mean demo::other?")
+listed.write_text("biga_make_exe(app EXCLUDE third_party DEPS CLI11::CLI11)\n")
+has(run("build", "app", cwd=demo, rc=None), "`biga add <org>/<repo>` puts it there")
+listed.write_text(was)
 has(run("new", "install", cwd=demo, rc=1), "another name")
 
 # biga remove: a use in a generator expression; the comments that aren't the block's.

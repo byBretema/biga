@@ -7,6 +7,7 @@ Checks: >
   -*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
   -bugprone-signed-bitwise,
   -bugprone-throwing-static-initialization,
   cert-err34-c,

@@ -1150,7 +1150,8 @@ function(__biga_write_lock file)
   if(NOT lines AND NOT EXISTS "${file}")
     return()
   endif()
-  # Those of another system (if(WIN32)): not imported here, and deps.cmake still has them.
+  # Those of another system (if(WIN32)): not imported here, and deps.cmake still has them
+  # (with that TAG, or one in a variable, unknown here).
   set(text "")
   if(EXISTS "${CMAKE_SOURCE_DIR}/cmake/deps.cmake")
     file(READ "${CMAKE_SOURCE_DIR}/cmake/deps.cmake" text)
@@ -1167,7 +1168,7 @@ function(__biga_write_lock file)
     string(REGEX REPLACE "([.+*?^$()|\\])" "\\\\\\1" tag "${tag}")
     set(imported ${lines})
     list(FILTER imported INCLUDE REGEX "^${name} ")
-    if(NOT imported AND text MATCHES "biga_import_dependency[ \t]*\\([ \t\r\n]*\"?${name}\"?[ \t\r\n][^()]*TAG[ \t\r\n]+\"?${tag}\"?[ \t\r\n)]")
+    if(NOT imported AND text MATCHES "biga_import_dependency[ \t]*\\([ \t\r\n]*\"?${name}\"?[ \t\r\n][^()]*TAG[ \t\r\n]+\"?(${tag}|[^ \t\r\n\"]*[$]{[^ \t\r\n]*)\"?[ \t\r\n)]")
       list(APPEND lines "${line}")
     endif()
   endforeach()

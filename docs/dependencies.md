@@ -767,6 +767,8 @@ file. Everyone then builds the same code, even if a tag moves or `TAG` is a bran
 - **To follow a moved tag**, delete its line and run `biga clean --deps`. The next
   configure fetches it again.
 - **If you change a URL or a `TAG`**, its line is updated for you.
+- **A dependency inside `if(WIN32)`** keeps its line when you configure on another system.
+  That works for imports written in the project's own `cmake/deps.cmake`.
 - **If configure says the lock is stale**, the tag was moved and the server doesn't give
   the old commit any more. Delete the line.
 

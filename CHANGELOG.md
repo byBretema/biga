@@ -20,6 +20,8 @@ Fixed:
   library that uses one didn't configure if it was added with `add_subdirectory()`.
 - An example of several files took the libraries it uses out of the package.
 - Two targets with the same `biga_runtime_files()` stopped every build with Ninja.
+- After `biga build --asan --tsan`, which can't be, every later build failed too: the build dir
+  goes back to the sanitizers it had.
 - `cmake/deps.lock` lost the lines of dependencies imported only on another system.
 - A dependency saw biga's own variables: libpng up to 1.6.44 didn't build.
 - With `--deps-cache`: a moved tag wasn't followed after deleting its lock line; simdjson 3, which
@@ -41,6 +43,11 @@ Changed:
 - The README has what the command line does, and a comparison with other languages' tools.
 - The program that `biga new` makes says hello, and the library has a function: with MSVC, one
   that exported nothing couldn't be linked (`LNK1104`).
+- `biga coverage` takes `--clang`, `--gcc` and `--msvc`, and says it at configure if Clang's
+  coverage runtime isn't installed.
+- A name in `DEPS` that no target has gets a suggestion.
+- The template's `.clang-tidy` leaves out `bugprone-exception-escape`: it warned of most `main()`.
+  GCC and Clang themselves warn of a `throw` in a destructor or a `noexcept` function.
 - `biga build util --release app`: names can go after a flag. A flag with a typo gets a suggestion.
 
 ## 0.17.1
