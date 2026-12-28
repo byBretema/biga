@@ -312,6 +312,50 @@ With plain CMake, configure with `-D BIGA_ENABLE_COVERAGE=ON`, then
 `cmake --build <dir> --target coverage`. The project needs `biga_setup_testing()`, as
 the template has.
 
+## Documentation
+
+```sh
+biga doc                  # a web of your libraries, in <build>/doc/html/
+biga doc --open           # and open it in the browser
+biga doc --undocumented   # and list what has no comment
+```
+
+It needs [Doxygen](https://www.doxygen.nl/download.html): `apt install doxygen`,
+`brew install doxygen` or `winget install DimitriVanHeesch.Doxygen`. Nothing else in biga
+uses it.
+
+The web has the public headers of your libraries, with or without comments, and the
+project's `README.md` as its first page. The page of each header says how to include it.
+Programs, plugins, tests, dependencies, [`EXCLUDE`d files](targets.md#which-files-are-compiled)
+and [legacy directories](migrating.md) aren't in it. A project without libraries has
+nothing to document.
+
+```cpp
+/// Adds two numbers.
+/// @param a the first one
+int sum(int a, int b);
+```
+
+`--undocumented` writes the list to `<build>/doc/undocumented.txt`, a line each with its
+file and line.
+
+All of Doxygen's options are in `cmake/doxygen.cmake`, commented out, each with its value
+and what it does. To change one, take off its `#`:
+
+```cmake
+# Diagrams of classes and calls: needs Graphviz installed. The options below need this one
+set(DOXYGEN_HAVE_DOT YES)
+```
+
+`set(DOXYGEN_INPUT docs)` adds the Markdown pages in `docs/`, which the links in your
+`README.md` may need.
+
+A project made with an earlier biga doesn't have the file, and works without it. To add
+it, run `biga init --force` in the project: it keeps your files.
+
+Without `biga`: `cmake --build --preset debug --target <project>_doc`, or
+`<project>_doc_undocumented`. If you have a library named `doc`, they start with `biga_`.
+
 ## Crashes
 
 ```sh

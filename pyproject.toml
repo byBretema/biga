@@ -1,11 +1,11 @@
 # biga, the command line (cli/biga_cli). Here, not in cli/, so the package can
-# ship template/, docs/, framework/, CHANGELOG.md and README.md (biga init, biga docs,
+# ship template/, docs/, framework/, CHANGELOG.md and README.md (biga init, biga self docs,
 # biga upgrade, and biga's CMake code for a project's first configure):
 #   uv tool install "git+https://github.com/byBretema/biga@v<version>"
 [project]
 name = "biga-cli"
 # = framework/version.cmake's BIGA_VERSION (`just publish_tag` sets both).
-version = "0.17.1"
+version = "0.18.0"
 description = "biga's command line: makes biga projects and drives their CMake builds"
 requires-python = ">=3.10"
 dependencies = []

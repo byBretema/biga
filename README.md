@@ -60,7 +60,7 @@ biga new utils --test
 biga test --asan
 ```
 
-From here, `biga -h` lists every command and `biga docs` prints the docs.
+From here, `biga -h` lists every command and `biga self docs` prints the docs.
 
 ## Docs
 

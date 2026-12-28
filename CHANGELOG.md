@@ -4,6 +4,19 @@ biga follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a biga accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.18.0
+
+Breaking:
+- `biga docs` is `biga self docs`: next to `biga doc`, which is about your project.
+
+Added:
+- `biga doc` makes a web of your libraries with Doxygen, from the comments in their
+  headers: `--open` opens it, and `--undocumented` lists what has no comment. Each header's
+  page says how to include it. Without `biga`, it's the `<project>_doc` target.
+- `cmake/doxygen.cmake`, in the template: every option of Doxygen, with its value and what
+  it does, to change there. Projects made before don't have it, nor need it: `biga init
+  --force` in the project adds it.
+
 ## 0.17.1
 
 Added:

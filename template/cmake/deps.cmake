@@ -1,5 +1,5 @@
 # Third-party dependencies: one biga_import_dependency() block each, then list them
-# in a target's DEPS. `biga add <org>/<repo>` writes one. All keywords: `biga docs dependencies`.
+# in a target's DEPS. `biga add <org>/<repo>` writes one. All keywords: `biga self docs dependencies`.
 #
 # biga_import_dependency(fmt::fmt
 #   GITHUB      fmtlib/fmt
