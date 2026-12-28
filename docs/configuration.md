@@ -297,7 +297,8 @@ biga coverage
 
 It builds in `.build/coverage/`, runs the tests, and prints which lines of your
 executables and libraries they ran. The HTML report is
-`.build/coverage/coverage/html/index.html`.
+`.build/coverage/coverage/html/index.html`. It uses the `debug` preset, whichever you use
+for the rest.
 
 | Compiler | Tool to install |
 |---|---|

@@ -237,6 +237,15 @@ them does it only if its targets are missing. Move that one after the others in
 - A missing header or file that the library's build generates: a later one reads it from
   the library's build directory.
 
+**A copy inside another library.** Some carry one in their own sources, which biga can't
+see: spdlog has its own fmt. With another version of fmt in your project, it may not link
+(`undefined symbol: ... fmt::v11`) or fail at run time. Look for the library's option to use
+yours, and import yours first:
+
+```cmake
+biga_import_dependency(spdlog::spdlog ... OPTIONS SPDLOG_FMT_EXTERNAL=ON)
+```
+
 ## Keywords of biga_import_dependency
 
 | Keyword | |

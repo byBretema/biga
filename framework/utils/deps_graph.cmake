@@ -7,7 +7,7 @@ include_guard(GLOBAL)
 function(__biga_repo_id out url)
   string(REGEX REPLACE "^https?://[^/]+/|\\.git$" "" id "${url}")
   # Also ':' and '\' (D:/repo, git@host:org/repo): not allowed in Windows names.
-  string(REGEX REPLACE "[/:\\\\]" "_" id "${id}")
+  string(REGEX REPLACE "[/:\\\\ ]" "_" id "${id}")
   string(TOLOWER "${id}" id)
   set(${out} "${id}" PARENT_SCOPE)
 endfunction()

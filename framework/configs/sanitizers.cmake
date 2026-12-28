@@ -15,10 +15,12 @@ endforeach()
 list(JOIN __biga_san_flags "," __biga_san_flags)
 
 if(BIGA_ENABLE_TSAN AND (BIGA_ENABLE_ASAN OR BIGA_ENABLE_MSAN OR BIGA_ENABLE_LSAN))
-  biga_log_fatal("BIGA_ENABLE_TSAN: TSan can't be combined with ASan, MSan or LSan")
+  biga_log_fatal("BIGA_ENABLE_TSAN: TSan can't be combined with ASan, MSan or LSan. "
+    "This build dir keeps them on until one is turned off (biga build --no-tsan)")
 endif()
 if(BIGA_ENABLE_MSAN AND (BIGA_ENABLE_ASAN OR BIGA_ENABLE_LSAN))
-  biga_log_fatal("BIGA_ENABLE_MSAN: MSan can't be combined with ASan or LSan")
+  biga_log_fatal("BIGA_ENABLE_MSAN: MSan can't be combined with ASan or LSan. "
+    "This build dir keeps them on until one is turned off (biga build --no-msan)")
 endif()
 
 # CMake links clang-cl with the linker, not the driver, so the runtime the

@@ -35,13 +35,17 @@ endfunction()
 # `exts` (a list). A target dir is globbed once, then filtered here:
 # CONFIGURE_DEPENDS re-checks one pattern a target, not one an extension.
 # Case-insensitive where file(GLOB) is (Windows and macOS hosts), as the
-# globs of each extension were.
+# globs of each extension were. Not hidden files: Emacs' locks (.#main.cpp, a
+# broken link), macOS' ._main.cpp.
 function(__biga_filter_exts out mode exts)
   list(JOIN exts "|" regex)
   set(regex "\\.(${regex})$")
   if(NOT (CMAKE_HOST_WIN32 OR CMAKE_HOST_APPLE))
     set(kept ${ARGN})
     list(FILTER kept ${mode} REGEX "${regex}")
+    if(mode STREQUAL "INCLUDE")
+      list(FILTER kept EXCLUDE REGEX "(^|/)\\.[^/]*$")
+    endif()
     set(${out} ${kept} PARENT_SCOPE)
     return()
   endif()
@@ -49,7 +53,7 @@ function(__biga_filter_exts out mode exts)
   foreach(file IN LISTS ARGN)
     string(TOLOWER "${file}" name)
     if(name MATCHES "${regex}")
-      if(mode STREQUAL "INCLUDE")
+      if(mode STREQUAL "INCLUDE" AND NOT name MATCHES "(^|/)\\.[^/]*$")
         list(APPEND kept "${file}")
       endif()
     elseif(mode STREQUAL "EXCLUDE")

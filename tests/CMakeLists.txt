@@ -141,6 +141,8 @@ if(uv_exe)
   set_tests_properties(biga_cli_add PROPERTIES FIXTURES_REQUIRED biga_cli PASS_REGULAR_EXPRESSION "biga add, link, unlink, remove: checked")
   add_test(NAME biga_cli_keeps COMMAND ${biga_python} "${CMAKE_CURRENT_SOURCE_DIR}/keeps.py" "${biga_cli}" "${CMAKE_CURRENT_BINARY_DIR}/keeps")
   set_tests_properties(biga_cli_keeps PROPERTIES FIXTURES_REQUIRED biga_cli PASS_REGULAR_EXPRESSION "keeps: nothing lost")
+  add_test(NAME biga_cli_cases COMMAND ${biga_python} "${CMAKE_CURRENT_SOURCE_DIR}/cli_cases.py" "${biga_cli}" "${CMAKE_CURRENT_BINARY_DIR}/cli_cases")
+  set_tests_properties(biga_cli_cases PROPERTIES FIXTURES_REQUIRED biga_cli PASS_REGULAR_EXPRESSION "cli cases: checked")
   add_test(NAME biga_cli_update COMMAND ${CMAKE_COMMAND} -D "BIGA=${biga_cli}" -D "PYTHON=${biga_python}"
     -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/update"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/update.cmake")
@@ -607,6 +609,15 @@ add_test(NAME nested_install
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/nested_install" -P "${CMAKE_CURRENT_SOURCE_DIR}/nested_install.cmake")
 set_tests_properties(nested_install PROPERTIES PASS_REGULAR_EXPRESSION "nested biga project: packaged")
+
+add_test(NAME dep_cases
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework" -D "CXX=${CMAKE_CXX_COMPILER}"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_cases" -P "${CMAKE_CURRENT_SOURCE_DIR}/dep_cases.cmake")
+set_tests_properties(dep_cases PROPERTIES PASS_REGULAR_EXPRESSION "dep cases: checked")
+add_test(NAME target_cases
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/target_cases" -P "${CMAKE_CURRENT_SOURCE_DIR}/target_cases.cmake")
+set_tests_properties(target_cases PROPERTIES PASS_REGULAR_EXPRESSION "target cases: checked")
 
 # A dep installing more than the project uses.
 add_test(NAME dep_install_unused

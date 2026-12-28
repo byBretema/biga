@@ -149,8 +149,11 @@ CMake as it is, next to biga targets:
 ```cmake
 # projects/CMakeLists.txt
 biga_add_legacy(old)        # projects/old/CMakeLists.txt, unchanged
-add_subdirectory(app)       # biga_make_exe(app DEPS myproj::oldcore)
+add_subdirectory(app)       # biga_make_exe(app NO_INSTALL DEPS myproj::oldcore)
 ```
+
+`NO_INSTALL` is there because the old directory's libraries aren't installed, so neither can
+be what needs them. `INSTALL`, below, changes that.
 
 - Its targets use the same compiler, cache, linker and output directories. They can link
   biga libraries and dependencies.

@@ -1,4 +1,4 @@
-set(BIGA_VERSION 0.17.1)
+set(BIGA_VERSION 0.17.2)
 # The oldest biga a project may be written for (biga_pre_project(BIGA_VERSION),
 # find_package(biga <version>)): in 0.x the minor before this one at most, its
 # behaviour kept where this one changed it (__biga_compat gates). From 1.0 on,
