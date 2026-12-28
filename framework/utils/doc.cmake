@@ -1,8 +1,9 @@
 # The web of the public headers of the project's libs, with Doxygen (`biga doc`):
 #   <project>_doc               <build>/doc/html/
 #   <project>_doc_undocumented  <build>/doc/undocumented.txt, what has no comment
-# Neither is in `all`. Top-level project with libs only; without Doxygen, both
-# exist and say how to get it. Options: the project's cmake/doxygen.cmake
+# Neither is in `all`. Top-level project with libs only. Configure only writes what
+# they need, <build>/biga_doc/settings.cmake: Doxygen is looked for, and asked for
+# its options, when one runs (doc_run/). Options: the project's cmake/doxygen.cmake
 # (DOXYGEN_<option>, CMake's FindDoxygen), then its own variables, then biga's.
 
 include_guard(DIRECTORY)
@@ -57,93 +58,52 @@ function(__biga_doc_targets project)
     set(doc biga_${doc})
   endif()
 
-  find_package(Doxygen QUIET)
-  if(NOT DOXYGEN_FOUND)
-    foreach(target ${doc} ${doc}_undocumented)
-      add_custom_target(${target}
-        COMMAND "${CMAKE_COMMAND}" -E echo "Doxygen isn't installed (https://www.doxygen.nl/download.html): install it and configure again"
-        COMMAND "${CMAKE_COMMAND}" -E false VERBATIM)
-    endforeach()
-    file(CONFIGURE OUTPUT "${record}" CONTENT "${doc}\n\n\n")
-    return()
-  endif()
-
+  # Those of the file: a name Doxygen doesn't have is said.
+  get_cmake_property(before VARIABLES)
   include("${PROJECT_SOURCE_DIR}/cmake/doxygen.cmake" OPTIONAL)
+  get_cmake_property(after VARIABLES)
+  list(FILTER after INCLUDE REGEX "^DOXYGEN_")
+  set(from_file ${after})
+  list(REMOVE_ITEM from_file ${before})
 
-  # CMake would turn it on wherever dot is installed: the same web on every machine.
-  __biga_doc_default(HAVE_DOT NO)
-  if(DOXYGEN_HAVE_DOT AND NOT DOXYGEN_DOT_FOUND)
-    biga_log_warning("DOXYGEN_HAVE_DOT is on, but Graphviz (dot) isn't installed: no diagrams in the documentation")
-    set(DOXYGEN_HAVE_DOT NO)
-  endif()
+  __biga_doc_default(PROJECT_NAME "${PROJECT_NAME}")
+  __biga_doc_default(PROJECT_NUMBER "${PROJECT_VERSION}")
+  __biga_doc_default(PROJECT_BRIEF "${PROJECT_DESCRIPTION}")
   __biga_doc_default(OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/doc")
   __biga_doc_default(HTML_OUTPUT html)
   __biga_doc_default(HTML_FILE_EXTENSION .html)
-  __biga_doc_default(EXTRACT_ALL YES)
-  __biga_doc_default(WARN_IF_UNDOCUMENTED NO)
-  __biga_doc_default(QUIET YES)
-  __biga_doc_default(BUILTIN_STL_SUPPORT YES)
-  __biga_doc_default(SHOW_HEADERFILE NO)
-  __biga_doc_default(SHOW_INCLUDE_FILES NO)
-  __biga_doc_default(MACRO_EXPANSION YES)
-  __biga_doc_default(EXPAND_ONLY_PREDEF YES)
   __biga_doc_default(STRIP_FROM_PATH "${PROJECT_SOURCE_DIR}/projects;${PROJECT_SOURCE_DIR}")
-  # First: Doxygen takes the first that matches. biga_doc_files.dox: no .build/ among the files.
-  list(PREPEND DOXYGEN_STRIP_FROM_PATH "${CMAKE_BINARY_DIR}")
-  list(APPEND DOXYGEN_PREDEFINED ${macros})
   if(NOT DEFINED DOXYGEN_USE_MDFILE_AS_MAINPAGE AND EXISTS "${PROJECT_SOURCE_DIR}/README.md")
     set(DOXYGEN_USE_MDFILE_AS_MAINPAGE "${PROJECT_SOURCE_DIR}/README.md")
   endif()
+  list(APPEND DOXYGEN_PREDEFINED ${macros})
 
-  if("${DOXYGEN_WARN_LOGFILE}" STREQUAL "")
-    unset(DOXYGEN_WARN_LOGFILE) # empty, CMake makes it the build dir
-  endif()
-
-  # doxygen_add_docs writes INPUT from its arguments: the project's are more of them.
-  set(inputs ${DOXYGEN_INPUT})
-  if(DOXYGEN_USE_MDFILE_AS_MAINPAGE)
-    list(APPEND inputs "${DOXYGEN_USE_MDFILE_AS_MAINPAGE}")
-  endif()
-  unset(DOXYGEN_INPUT)
-  set(pages_file "${CMAKE_BINARY_DIR}/biga_doc_files.dox")
-  file(CONFIGURE OUTPUT "${pages_file}" CONTENT "${pages}" @ONLY)
-  list(APPEND inputs ${headers} "${pages_file}")
-  list(REMOVE_DUPLICATES inputs)
-
+  # The variables as they are; not what a find_package(Doxygen) of the project's found.
+  set(work "${CMAKE_BINARY_DIR}/biga_doc")
   cmake_path(ABSOLUTE_PATH DOXYGEN_OUTPUT_DIRECTORY BASE_DIRECTORY "${PROJECT_SOURCE_DIR}" NORMALIZE OUTPUT_VARIABLE out)
-  set(html "${out}/${DOXYGEN_HTML_OUTPUT}")
-  doxygen_add_docs(${doc} ${inputs}
-    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" COMMENT "Documentation of ${project}")
-  # Doxygen leaves the pages of what is gone. In the build dir only: elsewhere it may not be all its.
-  cmake_path(IS_PREFIX CMAKE_BINARY_DIR "${html}" NORMALIZE inside)
-  if(inside)
-    add_custom_target(${doc}_clean COMMAND "${CMAKE_COMMAND}" -E rm -rf "${html}" COMMENT "Removing the last documentation" VERBATIM)
-    add_dependencies(${doc} ${doc}_clean)
-  endif()
-
-  # EXTRACT_ALL turns the warnings off: a run of their own, that writes nothing else.
-  set(log "${CMAKE_BINARY_DIR}/biga_doc_undocumented/warnings.log")
-  set(DOXYGEN_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/biga_doc_undocumented")
-  set(DOXYGEN_EXTRACT_ALL NO)
-  set(DOXYGEN_WARNINGS YES)
-  set(DOXYGEN_WARN_IF_UNDOCUMENTED YES)
-  set(DOXYGEN_WARN_AS_ERROR NO)
-  set(DOXYGEN_WARN_FORMAT "$file:$line: $text")
-  set(DOXYGEN_WARN_LOGFILE "${log}")
-  set(DOXYGEN_GENERATE_TAGFILE "")
-  # AUTOGEN_DEF: one small file; Doxygen complains without any format.
-  foreach(format HTML LATEX RTF MAN XML DOCBOOK SQLITE3 PERLMOD)
-    set(DOXYGEN_GENERATE_${format} NO)
+  set(BIGA_DOC_HTML "${out}/${DOXYGEN_HTML_OUTPUT}")
+  set(BIGA_DOC_HEADERS "${headers}")
+  set(BIGA_DOC_FROM_FILE "${from_file}")
+  set(BIGA_DOC_ROOT "${PROJECT_SOURCE_DIR}")
+  set(BIGA_DOC_BUILD "${CMAKE_BINARY_DIR}")
+  get_cmake_property(vars VARIABLES)
+  list(FILTER vars INCLUDE REGEX "^(DOXYGEN|BIGA_DOC)_|^CMAKE_DISABLE_FIND_PACKAGE_Doxygen$")
+  list(FILTER vars EXCLUDE REGEX "^DOXYGEN_(FOUND|VERSION|DOT_FOUND|DOT_EXECUTABLE|SKIP_DOT)$")
+  set(settings "")
+  foreach(var IN LISTS vars)
+    string(APPEND settings "set(${var} [==[${${var}}]==])\n")
   endforeach()
-  set(DOXYGEN_GENERATE_AUTOGEN_DEF YES)
-  doxygen_add_docs(${doc}_undocumented ${inputs}
-    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" COMMENT "What has no documentation in ${project}")
-  add_custom_command(TARGET ${doc}_undocumented POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -D "LOG=${log}" -D "OUT=${CMAKE_BINARY_DIR}/doc/undocumented.txt"
-      -D "ROOT=${PROJECT_SOURCE_DIR}" -P "${__biga_base_dir}/utils/doc_undocumented.cmake" VERBATIM)
+  file(CONFIGURE OUTPUT "${work}/settings.cmake" CONTENT "@settings@" @ONLY)
+  file(CONFIGURE OUTPUT "${work}/files.dox" CONTENT "@pages@" @ONLY)
+
+  set(run "${CMAKE_COMMAND}" -D "WORK=${work}" -D "GENERATOR=${CMAKE_GENERATOR}" -D "MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}")
+  add_custom_target(${doc} COMMAND ${run} -P "${__biga_base_dir}/utils/doc_run/run.cmake"
+    COMMENT "Documentation of ${project}" VERBATIM)
+  add_custom_target(${doc}_undocumented COMMAND ${run} -D UNDOCUMENTED=ON -P "${__biga_base_dir}/utils/doc_run/run.cmake"
+    COMMENT "What has no documentation in ${project}" VERBATIM)
 
   # For `biga doc`: the target, the page to open.
-  file(CONFIGURE OUTPUT "${record}" CONTENT "${doc}\n${html}/index${DOXYGEN_HTML_FILE_EXTENSION}\n" @ONLY)
+  file(CONFIGURE OUTPUT "${record}" CONTENT "${doc}\n${BIGA_DOC_HTML}/index${DOXYGEN_HTML_FILE_EXTENSION}\n" @ONLY)
 endfunction()
 
 

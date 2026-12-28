@@ -1,0 +1,77 @@
+# Writes Doxyfile.doc, for run.cmake: the project's options and biga's, those
+# the installed Doxygen has. doxygen.txt: its path, empty without one.
+cmake_minimum_required(VERSION 3.28)
+project(doc LANGUAGES NONE)
+include("${WORK}/settings.cmake")
+
+find_package(Doxygen QUIET)
+if(NOT DOXYGEN_FOUND)
+  file(WRITE "${CMAKE_BINARY_DIR}/doxygen.txt" "")
+  return()
+endif()
+file(WRITE "${CMAKE_BINARY_DIR}/doxygen.txt" "${DOXYGEN_EXECUTABLE}")
+
+# An option of another Doxygen, or a typo: CMake leaves it out without a word.
+if(NOT UNDOCUMENTED AND EXISTS "${CMAKE_BINARY_DIR}/CMakeDoxyfile.in")
+  file(READ "${CMAKE_BINARY_DIR}/CMakeDoxyfile.in" known)
+  foreach(name IN LISTS BIGA_DOC_FROM_FILE)
+    if(NOT known MATCHES "@${name}@" AND NOT name MATCHES "^DOXYGEN_(EXECUTABLE|VERBATIM_VARS)$")
+      message(NOTICE "biga: cmake/doxygen.cmake: Doxygen ${DOXYGEN_VERSION} has no ${name}, ignored")
+    endif()
+  endforeach()
+endif()
+
+macro(default name value)
+  if(NOT DEFINED DOXYGEN_${name})
+    set(DOXYGEN_${name} "${value}")
+  endif()
+endmacro()
+
+# CMake would turn it on wherever dot is installed: the same web on every machine.
+default(HAVE_DOT NO)
+if(DOXYGEN_HAVE_DOT AND NOT DOXYGEN_DOT_FOUND)
+  if(NOT UNDOCUMENTED)
+    message(NOTICE "biga: DOXYGEN_HAVE_DOT is on, but Graphviz (dot) isn't installed: no diagrams")
+  endif()
+  set(DOXYGEN_HAVE_DOT NO)
+endif()
+default(EXTRACT_ALL YES)
+default(WARN_IF_UNDOCUMENTED NO)
+default(QUIET YES)
+default(BUILTIN_STL_SUPPORT YES)
+default(SHOW_HEADERFILE NO)
+default(SHOW_INCLUDE_FILES NO)
+default(MACRO_EXPANSION YES)
+default(EXPAND_ONLY_PREDEF YES)
+# First: Doxygen takes the first that matches. files.dox: no .build/ among the files.
+list(PREPEND DOXYGEN_STRIP_FROM_PATH "${WORK}")
+if("${DOXYGEN_WARN_LOGFILE}" STREQUAL "")
+  unset(DOXYGEN_WARN_LOGFILE) # empty, CMake makes it the build dir
+endif()
+
+# doxygen_add_docs writes INPUT from its arguments: the project's are more of them.
+set(inputs ${DOXYGEN_INPUT})
+unset(DOXYGEN_INPUT)
+if(DOXYGEN_USE_MDFILE_AS_MAINPAGE)
+  list(APPEND inputs "${DOXYGEN_USE_MDFILE_AS_MAINPAGE}")
+endif()
+list(APPEND inputs ${BIGA_DOC_HEADERS} "${WORK}/files.dox")
+list(REMOVE_DUPLICATES inputs)
+
+if(UNDOCUMENTED)
+  # EXTRACT_ALL turns these warnings off: a run of their own, that writes nothing else.
+  set(DOXYGEN_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/out")
+  set(DOXYGEN_EXTRACT_ALL NO)
+  set(DOXYGEN_WARNINGS YES)
+  set(DOXYGEN_WARN_IF_UNDOCUMENTED YES)
+  set(DOXYGEN_WARN_AS_ERROR NO)
+  set(DOXYGEN_WARN_FORMAT "$file:$line: $text")
+  set(DOXYGEN_WARN_LOGFILE "${CMAKE_BINARY_DIR}/warnings.log")
+  set(DOXYGEN_GENERATE_TAGFILE "")
+  foreach(format HTML LATEX RTF MAN XML DOCBOOK SQLITE3 PERLMOD)
+    set(DOXYGEN_GENERATE_${format} NO)
+  endforeach()
+  set(DOXYGEN_GENERATE_AUTOGEN_DEF YES) # one small file: Doxygen complains without any format
+endif()
+
+doxygen_add_docs(doc ${inputs} WORKING_DIRECTORY "${BIGA_DOC_ROOT}")

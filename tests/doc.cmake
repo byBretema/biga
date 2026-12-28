@@ -156,12 +156,16 @@ if(doxygen)
   expect("${list}" "^projects/core/shape.hpp:10: sides\\(int max\\[4\\]\\) const [^\n]*Shape\nprojects/core/shape.hpp:12: count\\(int n\\)[^\n]*\nprojects/core/shape.hpp:14: loose\\(\\)[^\n]*\n$")
 
   # The project's options, more pages; a header gone, and its page.
-  file(WRITE "${src}/cmake/doxygen.cmake" "set(DOXYGEN_PROJECT_BRIEF \"All about shapes\")\nset(DOXYGEN_INPUT docs)\nset(DOXYGEN_PREDEFINED OTHER=1)\n")
+  file(WRITE "${src}/cmake/doxygen.cmake" "set(DOXYGEN_PROJECT_BRIEF \"All about shapes\")\nset(DOXYGEN_INPUT docs)\nset(DOXYGEN_PREDEFINED OTHER=1)\nset(DOXYGEN_NOT_ONE YES)\n")
   file(REMOVE_RECURSE "${src}/projects/hdr")
   file(READ "${src}/projects/CMakeLists.txt" text)
   string(REPLACE "add_subdirectory(hdr)\n" "" text "${text}")
   file(WRITE "${src}/projects/CMakeLists.txt" "${text}")
   run(OK "${CMAKE_COMMAND}" --build --preset debug --target myproj_doc)
+  expect("${out}" "cmake/doxygen.cmake: Doxygen [0-9.]+ has no DOXYGEN_NOT_ONE, ignored")
+  if(out MATCHES "has no DOXYGEN_(INPUT|PREDEFINED|PROJECT_BRIEF)")
+    message(FATAL_ERROR "options Doxygen has:\n${out}")
+  endif()
   if(out MATCHES "warning: unable to resolve")
     message(FATAL_ERROR "docs/guide.md isn't read:\n${out}")
   endif()
@@ -176,11 +180,11 @@ if(doxygen)
 
   # All of the template's options on: what there is without them.
   file(REMOVE "${src}/cmake/doxygen.cmake")
-  run(OK "${CMAKE_COMMAND}" --preset debug)
-  file(READ "${build}/Doxyfile.myproj_doc" without)
+  run(OK "${CMAKE_COMMAND}" --build --preset debug --target myproj_doc)
+  file(READ "${build}/biga_doc/web/Doxyfile.doc" without)
   file(WRITE "${src}/cmake/doxygen.cmake" "${options}")
-  run(OK "${CMAKE_COMMAND}" --preset debug)
-  file(READ "${build}/Doxyfile.myproj_doc" with)
+  run(OK "${CMAKE_COMMAND}" --build --preset debug --target myproj_doc)
+  file(READ "${build}/biga_doc/web/Doxyfile.doc" with)
   foreach(name EXTRACT_ALL SHOW_HEADERFILE SHOW_INCLUDE_FILES QUIET WARN_IF_UNDOCUMENTED RECURSIVE GENERATE_LATEX MACRO_EXPANSION
       EXPAND_ONLY_PREDEF BUILTIN_STL_SUPPORT HAVE_DOT PREDEFINED STRIP_FROM_PATH OUTPUT_DIRECTORY PROJECT_NAME PROJECT_NUMBER
       WARN_LOGFILE WARN_FORMAT INPUT USE_MDFILE_AS_MAINPAGE)

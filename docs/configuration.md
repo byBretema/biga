@@ -321,8 +321,8 @@ biga doc --undocumented   # and list what has no comment
 ```
 
 It needs [Doxygen](https://www.doxygen.nl/download.html): `apt install doxygen`,
-`brew install doxygen` or `winget install DimitriVanHeesch.Doxygen`. Nothing else in biga
-uses it.
+`brew install doxygen` or `winget install DimitriVanHeesch.Doxygen`. Only `biga doc` looks
+for it, so the rest takes the same time with it or without it.
 
 The web has the public headers of your libraries, with or without comments, and the
 project's `README.md` as its first page. The page of each header says how to include it.
@@ -346,6 +346,10 @@ and what it does. To change one, take off its `#`:
 # Diagrams of classes and calls: needs Graphviz installed. The options below need this one
 set(DOXYGEN_HAVE_DOT YES)
 ```
+
+The file has the options of Doxygen 1.18, and works with any version. If yours doesn't have
+one that you turned on, `biga doc` says so and leaves it out. A newer option can be added by
+hand, as `DOXYGEN_<option>`.
 
 `set(DOXYGEN_INPUT docs)` adds the Markdown pages in `docs/`, which the links in your
 `README.md` may need.

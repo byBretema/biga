@@ -810,15 +810,12 @@ def cmd_coverage(p, args, rest):
 
 
 def cmd_doc(p, args, rest):
-    # framework/utils/doc.cmake: the target and its first page, none without Doxygen.
-    p.configure(always=True)  # what the last one found: libraries, Doxygen
+    # framework/utils/doc.cmake: the target and its first page.
+    p.configure(always=True)  # a library made or removed since the last one
     record = Path(p.active[1]) / "biga_doc.txt"
     found = record.read_text(encoding="utf-8").splitlines() if record.is_file() else []
     if not found:
         die("no libraries to document: `biga doc` documents what the headers of the project's libraries have")
-    if not found[1]:
-        die("Doxygen isn't installed: `sudo apt install doxygen`, `brew install doxygen`, "
-            "`winget install DimitriVanHeesch.Doxygen`, or https://www.doxygen.nl/download.html")
     p.build([found[0], *([f"{found[0]}_undocumented"] if args.undocumented else [])])
     page = Path(found[1])
     if not page.is_file():
