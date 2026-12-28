@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build times</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface: #ffffff; --line: #e4e4e4; --text: #191919; --soft: #666666;
+  --compile: #257de0; --link: #f47230; --other: #00b894;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface: #191919; --line: #383838; --text: #efefef; --soft: #9c9c9c;
+    --compile: #338ced; --link: #e76624; --other: #00a888;
+  }
+}
+body { margin: 0 auto; padding: 24px 16px; max-width: 1200px; background: var(--surface); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+h1 { margin: 0; font-size: 20px; }
+h2 { margin: 32px 0 4px; font-size: 16px; }
+p { margin: 4px 0; color: var(--soft); }
+.numbers { display: flex; flex-wrap: wrap; gap: 12px 40px; margin: 20px 0 0; }
+.numbers b { display: block; font-size: 24px; font-weight: 600; }
+.numbers span, th { color: var(--soft); }
+.key { display: flex; gap: 16px; margin: 8px 0; }
+.key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
+svg { display: block; width: 100%; }
+svg text { font-size: 11px; }
+.tick { fill: var(--soft); }
+.grid { stroke: var(--line); }
+.name { fill: #191919; pointer-events: none; }
+.bar.on { stroke: var(--text); stroke-width: 2; }
+#tip { position: fixed; z-index: 1; max-width: 420px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow-wrap: anywhere; pointer-events: none; }
+#tip[hidden] { display: none; }
+input, button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+input { width: min(320px, 100%); box-sizing: border-box; margin: 8px 0; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 5px 12px 5px 0; border-bottom: 1px solid var(--line); text-align: left; }
+th { font-weight: 500; }
+th button { padding: 0; border: 0; color: inherit; text-decoration: underline; cursor: pointer; }
+th[aria-sort] button { color: var(--text); font-weight: 600; }
+td:first-child { overflow-wrap: anywhere; min-width: 220px; }
+.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#more { margin: 12px 0; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Build times</h1>
+<p id="what"></p>
+<div class="numbers" id="numbers"></div>
+
+<h2>What ran when</h2>
+<p>Each row is one more step at the same time. Gaps are steps waiting for others to finish.</p>
+<div class="key"><span><i style="background:var(--compile)"></i>compile</span><span><i style="background:var(--link)"></i>link</span><span><i style="background:var(--other)"></i>other</span></div>
+<svg id="chart" role="img" aria-label="Timeline of the build; the table below has the same data"></svg>
+
+<h2>Steps</h2>
+<p>Alone: how long nothing else was running. Making those shorter, or not needed by the rest, shortens the build the most.</p>
+<input id="filter" type="search" placeholder="Filter by file or target" aria-label="Filter by file or target">
+<div class="scroll"><table>
+<thead><tr><th>Step</th><th>Target</th><th>Kind</th>
+<th class="n" data-by="start"><button>Started</button></th><th class="n" data-by="took"><button>Took</button></th><th class="n" data-by="alone"><button>Alone</button></th></tr></thead>
+<tbody id="rows"></tbody>
+</table></div>
+<button id="more" hidden></button>
+<div id="tip" hidden></div>
+
+<script type="application/json" id="data">@DATA@</script>
+<script>
+const data = JSON.parse(document.getElementById("data").textContent);
+const KINDS = ["compile", "link", "other"];
+const $ = id => document.getElementById(id);
+const first = data.steps.reduce((m, s) => Math.min(m, s[0]), Infinity);
+const steps = data.steps.map(([start, end, kind, name, target]) =>
+  ({ start: start - first, end: end - first, took: end - start, kind: KINDS[kind], name, target, alone: 0 }))
+  .sort((a, b) => a.start - b.start || b.end - a.end);
+const wall = Math.max(1, steps.reduce((m, s) => Math.max(m, s.end), 0));
+const work = steps.reduce((sum, s) => sum + s.took, 0);
+const time = ms => ms < 60000 ? (ms / 1000).toFixed(2) + " s" : Math.floor(ms / 60000) + " min " + Math.floor(ms % 60000 / 1000) + " s";
+const make = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text ?? ""; if (cls) e.className = cls; return e; };
+
+// Rows: the first one free.
+const free = [];
+for (const s of steps) {
+  let row = free.findIndex(end => end <= s.start);
+  if (row < 0) row = free.length;
+  free[row] = s.end;
+  s.row = row;
+}
+// Alone: between two events with one step running.
+const events = steps.filter(s => s.took).flatMap(s => [[s.start, 1, s], [s.end, 0, s]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+const running = new Set();
+let last = 0;
+for (const [at, starts, s] of events) {
+  if (running.size === 1) for (const one of running) one.alone += at - last;
+  last = at;
+  starts ? running.add(s) : running.delete(s);
+}
+
+$("what").textContent = `${data.dir}, ${data.date}`;
+for (const [value, label] of [[time(wall), "from the first step to the last"], [time(work), "all steps, one after another"],
+    [(work / wall).toFixed(1), "steps at once, on average"], [steps.length, steps.length === 1 ? "step" : "steps"]]) {
+  const box = make("div");
+  box.append(make("b", value), make("span", label));
+  $("numbers").append(box);
+}
+
+const HEIGHT = 20;
+function draw() {
+  const svg = $("chart"), width = svg.clientWidth, height = free.length * HEIGHT;
+  const x = ms => ms / wall * width;
+  const put = (tag, attrs, text) => {
+    const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    svg.append(e);
+    return e;
+  };
+  svg.replaceChildren();
+  svg.setAttribute("height", height + 22);
+  const rough = wall / Math.max(2, width / 110), power = 10 ** Math.floor(Math.log10(rough));
+  const every = [1, 2, 5, 10].map(n => n * power).find(n => n >= rough);
+  for (let t = 0; t <= wall; t += every) {
+    put("line", { class: "grid", x1: x(t) + .5, x2: x(t) + .5, y1: 0, y2: height + 4 });
+    if (x(t) < width - 40) put("text", { class: "tick", x: x(t) + 3, y: height + 16 }, +(t / 1000).toPrecision(6) + " s");
+  }
+  for (const s of steps) {
+    const w = Math.max(1, x(s.took) - 2), y = s.row * HEIGHT + 2;
+    const bar = put("rect", { class: "bar", x: x(s.start), y, width: w, height: HEIGHT - 4, rx: Math.min(3, w / 2) });
+    bar.style.fill = `var(--${s.kind})`;
+    bar.onpointerenter = bar.onpointermove = e => { bar.classList.add("on"); tip(e, s); };
+    bar.onpointerleave = () => { bar.classList.remove("on"); $("tip").hidden = true; };
+    const short = s.name.split("/").pop(), room = Math.floor((w - 8) / 6.5);
+    if (room >= 6) put("text", { class: "name", x: x(s.start) + 4, y: y + 12 }, short.length > room ? short.slice(0, room - 1) + "\u2026" : short);
+  }
+}
+function tip(e, s) {
+  const box = $("tip");
+  box.replaceChildren(make("b", s.name), make("div", `${s.kind}${s.target ? " of " + s.target : ""}: ${time(s.took)}, from ${time(s.start)}`));
+  if (s.alone) box.append(make("div", `alone for ${time(s.alone)}`));
+  box.hidden = false;
+  box.style.left = Math.max(4, Math.min(e.clientX + 14, innerWidth - box.offsetWidth - 8)) + "px";
+  box.style.top = (e.clientY + 20 + box.offsetHeight > innerHeight ? e.clientY - box.offsetHeight - 10 : e.clientY + 16) + "px";
+}
+
+let by = "took", all = false;
+function list() {
+  const word = $("filter").value.toLowerCase();
+  const found = steps.filter(s => (s.name + " " + s.target).toLowerCase().includes(word));
+  found.sort((a, b) => by === "start" ? a.start - b.start : b[by] - a[by]);
+  const shown = all ? found : found.slice(0, 50);
+  $("rows").replaceChildren(...shown.map(s => {
+    const row = make("tr");
+    row.append(make("td", s.name), make("td", s.target), make("td", s.kind), make("td", time(s.start), "n"), make("td", time(s.took), "n"), make("td", s.alone ? time(s.alone) : "", "n"));
+    return row;
+  }));
+  $("more").hidden = shown.length === found.length;
+  $("more").textContent = `Show all ${found.length}`;
+  for (const th of document.querySelectorAll("th[data-by]"))
+    th.dataset.by === by ? th.setAttribute("aria-sort", by === "start" ? "ascending" : "descending") : th.removeAttribute("aria-sort");
+}
+for (const th of document.querySelectorAll("th[data-by]")) th.firstChild.onclick = () => { by = th.dataset.by; list(); };
+$("filter").oninput = list;
+$("more").onclick = () => { all = true; list(); };
+addEventListener("resize", draw);
+draw();
+list();
+</script>
+</body>
+</html>

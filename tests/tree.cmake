@@ -202,6 +202,32 @@ tree("packager::packager v1.0
 " --who packager)
 tree("taker::taker v1.0\n`- base::base v1.0  maybe: v2.0 is asked for\n" taker)
 biga(1 "no target or dependency nope. There are: app, base::base," tree nope)
+# For scripts: nothing but JSON on stdout, also when it configures first.
+function(json out)
+  execute_process(COMMAND "${BIGA}" ${ARGN} --json WORKING_DIRECTORY "${src}" OUTPUT_VARIABLE text COMMAND_ERROR_IS_FATAL ANY)
+  string(JSON type ERROR_VARIABLE error TYPE "${text}")
+  if(NOT type STREQUAL "OBJECT")
+    message(FATAL_ERROR "biga ${ARGN} --json: ${error}\n${text}")
+  endif()
+  string(REGEX REPLACE "[ \n]+" "" text "${text}")
+  set(${out} "${text}" PARENT_SCOPE)
+endfunction()
+file(TOUCH "${src}/cmake/deps.cmake")
+json(all tree)
+json(some tree app)
+json(who tree --who base::base)
+json(list list)
+foreach(check
+    "all|\"id\":\"base::base\",\"name\":\"base::base\",\"version\":\"v1.0\",\"source\":\"git\""
+    "all|\"id\":\"fetcher::fetcher\".*\"uses\":\\[.\"id\":\"base::base\",\"private\":false,\"asks_for\":\"v2.0\",\"sure\":(true|false)"
+    "some|\"id\":\"app\",\"name\":\"app\",\"kind\":\"exe\",\"uses\":\\[."
+    "who|\"id\":\"app\""
+    "list|\"configured\":true,\"executables\":\\[\"app\"")
+  string(REGEX MATCH "^([a-z]+)\\|(.*)$" check "${check}")
+  if(NOT "${${CMAKE_MATCH_1}}" MATCHES "${CMAKE_MATCH_2}")
+    message(FATAL_ERROR "${CMAKE_MATCH_1}: no ${CMAKE_MATCH_2} in ${${CMAKE_MATCH_1}}")
+  endif()
+endforeach()
 # Said once, then a line.
 biga(0 "biga warning: maybe: fetcher::fetcher asks for base::base v2.0, v1.0 is used .in full" config)
 # In the other order, with what base makes in its build dir: the later one still

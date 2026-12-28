@@ -427,6 +427,9 @@ class Project:
         """native: args for the build tool (Ninja, make), after cmake's `--`."""
         self.configure()
         self.limit_jobs()
+        if getattr(self.args, "timings", False):
+            log, before = (Path(self.active[1]) / name for name in (".ninja_log", "biga_timings.before"))
+            before.write_bytes(log.read_bytes() if log.is_file() else b"")
         banner("BUILD")
         cmd = ["cmake", "--build", *self.target("build"), "-j", self.jobs()]
         if getattr(self.args, "clean_first", False):
@@ -503,12 +506,38 @@ class Project:
 # --- Commands ---
 
 
+def print_json(data):
+    print(json.dumps(data, indent=2))
+
+
 def cmd_list(p, args, rest):
     def section(title, items):
         if items:
             print(f"{title}:\n" + "".join(f"    {i}\n" for i in items))
 
     rows = p.target_rows()
+    out = subprocess.run(["cmake", "--list-presets"], cwd=p.root, capture_output=True, text=True).stdout
+    presets = re.findall(r'^\s+"([^"]+)"', out, re.M)
+    if args.json:
+        def kind(row):
+            return row[2].lower().replace("_", "-")
+
+        # Without a configure, a library's kind isn't known.
+        made = rows if rows is not None else [
+            *(["exe", n] for n in p.names("biga_make_exe(")), *(["lib", n, None] for n in p.names("biga_make_lib(")),
+            *(["test", n] for n in p.tests()), *(["example", n] for n in p.examples())]
+        names = {k: sorted(r[1] for r in made if r[0] == k) for k in ("exe", "test", "example")}
+        print_json({
+            "configured": rows is not None,
+            "executables": names["exe"],
+            "libraries": [{"name": r[1], "kind": r[2] and kind(r)} for r in sorted((r for r in made if r[0] == "lib"), key=lambda r: r[1])],
+            "tests": names["test"],
+            "examples": names["example"],
+            "legacy": [{"name": r[1], "kind": kind(r), "dir": r[3]} for r in made if r[0] == "legacy" and len(r) >= 4],
+            "presets": presets,
+            "active_preset": p.preset,
+        })
+        return
     if rows is not None:
         section("Executables (biga run <name>)", sorted(r[1] for r in rows if r[0] == "exe"))
         section("Libraries", sorted(f"{r[1]} ({r[2].lower().replace('_', '-')})" for r in rows if r[0] == "lib"))
@@ -522,8 +551,6 @@ def cmd_list(p, args, rest):
         section("Tests (biga test <name>)", p.tests())
         section("Examples (biga run <name>)", p.examples())
         print("No target list from a configure yet: read from the CMakeLists.txt files (`biga config` writes the real one)\n")
-    out = subprocess.run(["cmake", "--list-presets"], cwd=p.root, capture_output=True, text=True).stdout
-    presets = re.findall(r'^\s+"([^"]+)"', out, re.M)
     section("Presets (* active; --preset <name>)", [("* " if n == p.preset else "  ") + n for n in presets])
     section("Checks (e.g. biga build --asan --ubsan; --no-<check> turns one off)",
             [" ".join("--" + c.replace("_", "-") for c in CHECKS), "--warnings strict|baseline"])
@@ -533,13 +560,14 @@ class Tree:
     """<build>/biga_tree.txt (framework/utils/deps_graph.cmake): who links what."""
 
     def __init__(self, text):
-        self.nodes, self.uses, self.users, self.asks = {}, {}, {}, {}
+        self.nodes, self.uses, self.users, self.asks, self.deps = {}, {}, {}, {}, {}
         for line in text.splitlines():
             kind, *f = line.split("|")
             if kind == "own":
                 self.nodes[f[0]] = (f[1], f[1] if f[2] == "exe" else f"{f[1]} ({f[2]})", f[2])
             elif kind == "dep":
                 name, version, source, note, own = f
+                self.deps[name] = f[1:]
                 label = " ".join(filter(None, [name.lstrip("+"), version]))
                 if source == "fetched":
                     label += f"  fetched by {note.lstrip('+')}, not in deps.lock"
@@ -584,6 +612,40 @@ class Tree:
 
     wanted = ""
 
+    def json(self, roots, users=False):
+        """The nodes of roots and all they use, or all who use them; everything without roots."""
+        kept, queue = set(), list(roots or self.nodes)
+        while queue:
+            node = queue.pop()
+            if node not in kept:
+                kept.add(node)
+                queue += [other for other, _ in (self.users if users else self.uses).get(node, [])]
+
+        def uses(node):
+            out = []
+            for other, scope in self.uses.get(node, []):
+                if other not in kept:
+                    continue
+                use = {"id": other, "private": scope == "private"}
+                asked = self.asks.get((node, other))
+                if asked:
+                    use |= {"asks_for": asked[0], "sure": not asked[1]}
+                out.append(use)
+            return sorted(out, key=lambda u: u["id"].lower())
+
+        targets, deps = [], []
+        for node in sorted(kept, key=str.lower):
+            name, _, kind = self.nodes[node]
+            if node not in self.deps:
+                targets.append({"id": node, "name": name, "kind": kind, "uses": uses(node)})
+                continue
+            version, source, note, own = self.deps[node]
+            fetched = source == "fetched"
+            deps.append({"id": node, "name": name, "version": version or None, "source": source,
+                         "fetched_by": note.lstrip("+") if fetched else None, "note": None if fetched else note or None,
+                         "declared": own == "1", "uses": uses(node)})
+        return {"targets": targets, "dependencies": deps}
+
     @staticmethod
     def unicode():
         try:
@@ -620,10 +682,16 @@ def cmd_tree(p, args, rest):
         if not found:
             names = sorted({short for short, _, _ in tree.nodes.values()}, key=str.lower)
             die(f"no target or dependency {name}. There are: {', '.join(names) or 'none'}")
+        if args.json:
+            print_json(tree.json(found, users=bool(args.who)))
+            return
         for node in found:
             tree.draw(node, users=bool(args.who))
             if args.who and not tree.users.get(node):
                 print("   no target uses it" + (f": biga remove {node}" if tree.nodes[node][2] == "dep" else ""))
+        return
+    if args.json:
+        print_json(tree.json([]))
         return
     own = [n for n in tree.nodes if tree.own(n)]
     if not own and not tree.nodes:
@@ -663,7 +731,7 @@ def cmd_build(p, args, rest):
     p.build(args.targets, rest)
     if args.timings:
         banner("TIMINGS")
-        p.script("timings.cmake", f"BUILD_DIR={p.active[1]}")
+        p.script("timings.cmake", f"BUILD_DIR={p.active[1]}", f"BEFORE={p.active[1]}/biga_timings.before")
 
 
 def build_only_exe(p):
@@ -2993,9 +3061,11 @@ def parser():
             "(biga upgrade: the project's biga)", [preset])
     s.add_argument("deps", nargs="*", metavar="<dependency>[@<version>]",
                    help="to the latest release, or to that version; asked without any")
-    add("list", cmd_list, "executables, libraries, tests, presets and checks", [preset])
+    s = add("list", cmd_list, "executables, libraries, tests, presets and checks", [preset])
+    s.add_argument("--json", action="store_true", help="for scripts: the targets and presets as JSON")
     s = add("tree", cmd_tree, "which targets use which dependencies, and their versions: biga tree [<target>], "
             "biga tree --who <dependency>", [preset])
+    s.add_argument("--json", action="store_true", help="for scripts: the targets, the dependencies and what each uses, as JSON")
     group = s.add_mutually_exclusive_group()
     group.add_argument("target", nargs="?", help="only what this target, or dependency, uses")
     group.add_argument("--who", metavar="<dependency>", help="the tree the other way: who uses it (a dependency, or a library of the project)")
@@ -3004,7 +3074,7 @@ def parser():
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, compiler, checks])
     s = add("build", cmd_build, "build the given targets, or all: biga build [<targets>] [-- <build tool args>]", [build])
     s.add_argument("targets", nargs="*")
-    s.add_argument("--timings", action="store_true", help="then list what takes longest to build (Ninja only)")
+    s.add_argument("--timings", action="store_true", help="then list what takes longest to build, and draw this build in an HTML page (Ninja only)")
     add("run", cmd_run, "build and run an executable: biga run [<name>] [-- <args>]", [build]).add_argument(
         "target", nargs="?", help="may be left out when the project has only one")
     add("test", cmd_test, "build and run the given tests, or all: biga test [<tests>] [-- <ctest args>]",
