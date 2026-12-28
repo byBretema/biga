@@ -531,6 +531,14 @@ add_test(NAME dep_submodules
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_submodules" -P "${CMAKE_CURRENT_SOURCE_DIR}/submodules.cmake")
 set_tests_properties(dep_submodules PROPERTIES PASS_REGULAR_EXPRESSION "submodules: all cases passed")
 
+add_test(NAME dep_dev
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_dev" -D "BIGA=${biga_cli}" -P "${CMAKE_CURRENT_SOURCE_DIR}/dev_deps.cmake")
+set_tests_properties(dep_dev PROPERTIES PASS_REGULAR_EXPRESSION "DEV deps: checked")
+if(biga_cli)
+  set_tests_properties(dep_dev PROPERTIES FIXTURES_REQUIRED biga_cli)
+endif()
+
 add_test(NAME dep_vendor
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_vendor" -D "BIGA=${biga_cli}" -P "${CMAKE_CURRENT_SOURCE_DIR}/vendor.cmake")

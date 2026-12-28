@@ -57,6 +57,8 @@ name. Without a terminal, as in CI, it doesn't ask: it fails and lists the names
   `@<version>`.
 - A library without CMake is added for its headers, from `include/` or the root.
   `--include-dir` changes the directory.
+- `--dev` is for a library that only your tests or examples use:
+  [Only for tests](#only-for-tests).
 - For `OPTIONS` or other keywords, edit the block afterwards.
 
 Some libraries are fetched, but don't configure as they are: a package they need isn't
@@ -248,8 +250,26 @@ them does it only if its targets are missing. Move that one after the others in
 | `COMPILERS` | Minimum compiler versions, checked before fetching: `GNU=13 Clang=18`. |
 | `PACKAGE` | Its `find_package` name, if it isn't the part before `::`. |
 | `INSTALL_HEADERS` | biga installs its headers, instead of running its install rules. With directories or files after it, only those and what they include: `INSTALL_HEADERS Eigen unsupported`. For header-only libraries. |
+| `DEV` | Only your `tests/` and `examples/` use it: [Only for tests](#only-for-tests). |
 | `CACHE` | `OFF`: built in your project, not [once per machine](#build-dependencies-once). |
 | `DUPLICATE_OK` | No warning if several shared libraries have a copy: [One copy per shared lib](targets.md#one-copy-per-shared-lib). |
+
+### Only for tests
+
+`biga add catchorg/Catch2 --dev` adds a library that only your tests or examples use:
+
+```cmake
+biga_import_dependency(Catch2::Catch2WithMain
+  GITHUB  catchorg/Catch2
+  TAG     v3.8.0
+  DEV
+)
+```
+
+When your project is [inside another one](subprojects.md), which doesn't build your
+tests, it isn't fetched. If a target in `projects/` uses it, configure stops, because
+that other project does build it. `biga_find_dependency` takes `DEV` too, and
+`biga add --system` takes `--dev`.
 
 ### When you change the version
 
@@ -560,6 +580,7 @@ biga_make_exe(app DEPS Qt6::Widgets Qt6::Network OpenSSL::SSL)
 | `VERSION` | Minimum version. |
 | `COMPONENTS` | `find_package` components. |
 | `COMPILERS` | Minimum compiler versions, as in `biga_import_dependency`. |
+| `DEV` | Only your `tests/` and `examples/` use it: [Only for tests](#only-for-tests). |
 | `OPTIONAL` | If it isn't found, go on without the target. Check with `if(TARGET ...)`. |
 
 If the package isn't found, configure stops and shows the versions it saw. If the
