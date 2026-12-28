@@ -1,5 +1,6 @@
 # Writes Doxyfile.doc, for run.cmake: the project's options and biga's, those
-# the installed Doxygen has. doxygen.txt: its path, empty without one.
+# the installed Doxygen has. doxygen.txt: its path, empty without one. notes.txt:
+# what isn't done as asked, for the file of warnings.
 cmake_minimum_required(VERSION 3.28)
 project(doc LANGUAGES NONE)
 include("${WORK}/settings.cmake")
@@ -12,11 +13,12 @@ endif()
 file(WRITE "${CMAKE_BINARY_DIR}/doxygen.txt" "${DOXYGEN_EXECUTABLE}")
 
 # An option of another Doxygen, or a typo: CMake leaves it out without a word.
-if(NOT UNDOCUMENTED AND EXISTS "${CMAKE_BINARY_DIR}/CMakeDoxyfile.in")
+set(notes "")
+if(EXISTS "${CMAKE_BINARY_DIR}/CMakeDoxyfile.in")
   file(READ "${CMAKE_BINARY_DIR}/CMakeDoxyfile.in" known)
   foreach(name IN LISTS BIGA_DOC_FROM_FILE)
     if(NOT known MATCHES "@${name}@" AND NOT name MATCHES "^DOXYGEN_(EXECUTABLE|VERBATIM_VARS)$")
-      message(NOTICE "biga: cmake/doxygen.cmake: Doxygen ${DOXYGEN_VERSION} has no ${name}, ignored")
+      string(APPEND notes "cmake/doxygen.cmake: warning: Doxygen ${DOXYGEN_VERSION} has no ${name}, ignored\n")
     endif()
   endforeach()
 endif()
@@ -30,11 +32,10 @@ endmacro()
 # CMake would turn it on wherever dot is installed: the same web on every machine.
 default(HAVE_DOT NO)
 if(DOXYGEN_HAVE_DOT AND NOT DOXYGEN_DOT_FOUND)
-  if(NOT UNDOCUMENTED)
-    message(NOTICE "biga: DOXYGEN_HAVE_DOT is on, but Graphviz (dot) isn't installed: no diagrams")
-  endif()
+  string(APPEND notes "cmake/doxygen.cmake: warning: DOXYGEN_HAVE_DOT is on, but Graphviz (dot) isn't installed: no diagrams\n")
   set(DOXYGEN_HAVE_DOT NO)
 endif()
+file(WRITE "${CMAKE_BINARY_DIR}/notes.txt" "${notes}")
 default(EXTRACT_ALL YES)
 default(WARN_IF_UNDOCUMENTED NO)
 default(QUIET YES)
@@ -46,7 +47,7 @@ default(EXPAND_ONLY_PREDEF YES)
 # First: Doxygen takes the first that matches. files.dox: no .build/ among the files.
 list(PREPEND DOXYGEN_STRIP_FROM_PATH "${WORK}")
 if("${DOXYGEN_WARN_LOGFILE}" STREQUAL "")
-  unset(DOXYGEN_WARN_LOGFILE) # empty, CMake makes it the build dir
+  set(DOXYGEN_WARN_LOGFILE "${CMAKE_BINARY_DIR}/warnings.log") # run.cmake says how many
 endif()
 
 # doxygen_add_docs writes INPUT from its arguments: the project's are more of them.

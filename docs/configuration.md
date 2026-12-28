@@ -339,6 +339,9 @@ int sum(int a, int b);
 `--undocumented` writes the list to `<build>/doc/undocumented.txt`, a line each with its
 file and line.
 
+Mistakes in the comments, such as a `@param` that doesn't exist, go to
+`<build>/doc/warnings.txt`, and the console says how many there are.
+
 All of Doxygen's options are in `cmake/doxygen.cmake`, commented out, each with its value
 and what it does. To change one, take off its `#`:
 
@@ -348,7 +351,7 @@ set(DOXYGEN_HAVE_DOT YES)
 ```
 
 The file has the options of Doxygen 1.18, and works with any version. If yours doesn't have
-one that you turned on, `biga doc` says so and leaves it out. A newer option can be added by
+one that you turned on, `biga doc` leaves it out and says so in `<build>/doc/warnings.txt`. A newer option can be added by
 hand, as `DOXYGEN_<option>`.
 
 `set(DOXYGEN_INPUT docs)` adds the Markdown pages in `docs/`, which the links in your

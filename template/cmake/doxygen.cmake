@@ -1,7 +1,7 @@
 # What `biga doc` passes to Doxygen: all its options, each with the value it has now.
 # To change one, take the # off its line and write the value; none has to be here.
 # Lists are values with spaces between them: set(DOXYGEN_IMAGE_PATH docs/img assets).
-# One that the installed Doxygen doesn't have is ignored, and `biga doc` says so: these are 1.18's.
+# One that the installed Doxygen doesn't have is ignored, and `biga doc` says so. These are 1.18's.
 # In full: https://www.doxygen.nl/manual/config.html
 
 
