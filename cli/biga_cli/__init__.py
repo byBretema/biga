@@ -1668,7 +1668,7 @@ def write_install_options(p, run):
 # What ends an OPTIONS list in biga_import_dependency (framework/utils/importer.cmake).
 IMPORT_KEYWORDS = {"DUPLICATE_OK", "REPOSITORY", "GITHUB", "GITLAB", "BITBUCKET", "CODEBERG", "TAG", "INCLUDE_DIR",
                    "BUILD_TYPE", "PACKAGE", "OPTIONS", "DEFINES", "COMPILERS", "PATCH", "SUBMODULES", "INSTALL_HEADERS",
-                   "CACHE"}
+                   "CACHE", "DEV"}
 
 
 def with_option(text, name, option):
