@@ -37,7 +37,7 @@ These are optional, and biga uses them when it finds them:
 | [uv](https://docs.astral.sh/uv/) | Installing the `biga` command. |
 | ccache or sccache | Faster rebuilds. |
 | wild, mold or lld | Faster links on Linux. |
-| clang-format, clang-tidy | [`biga format`](configuration.md#formatting), [`biga build --tidy`](configuration.md#static-analysis). |
+| clang-format, clang-tidy | [`biga fmt`](configuration.md#formatting), [`biga build --tidy`](configuration.md#static-analysis). |
 | A coverage tool | [`biga coverage`](configuration.md#coverage). |
 
 Linux is the main platform. biga is tested there with GCC and Clang, on Windows
@@ -238,13 +238,13 @@ a parent project's.
 ## Cleaning
 
 ```sh
-biga clean            # builds, installs, .cache/ and compile_commands.json
-biga clean --deps     # fetched dependencies, but those with changes of yours
-biga clean --all      # both
-biga clean --registry # from ~/.biga/registry, the dependencies unused for 90 days: asks which
+biga clean               # builds, installs, .cache/ and compile_commands.json
+biga clean --deps        # fetched dependencies, but those with changes of yours
+biga clean --all         # both
+biga clean --deps-cache  # from ~/.biga/cache, the dependencies unused for 90 days: asks which
 ```
 
-`--registry` cleans what your projects share when dependencies are
+`--deps-cache` cleans what your projects share when dependencies are
 [built once per machine](dependencies.md#build-dependencies-once), so it works in any
 directory, and is never part of `--all`. `--days <n>` changes the 90 days, and `--days 0`
 lists all of it. The list comes with all marked: unmark those to keep. `-y` deletes them

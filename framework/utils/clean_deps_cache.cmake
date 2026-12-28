@@ -1,9 +1,9 @@
-# cmake [-D BIGA_DEPS_CACHE_DIR=<dir>] [-D DAYS=<n>] [-D LIST=<file>] [-D ONLY=<names>] -P clean_registry.cmake
+# cmake [-D BIGA_DEPS_CACHE_DIR=<dir>] [-D DAYS=<n>] [-D LIST=<file>] [-D ONLY=<names>] -P clean_deps_cache.cmake
 # Deletes from the deps cache (dep_store.cmake) the packages that no project has
 # used in <n> days (90), by the date of their `used` (dep_used.cmake), and the
 # sources that no package left there needs. A project that still needs one
 # builds it again. One that a configure is building is left. Only in a dir that biga
-# made (.biga-registry), and in it only what is named as biga names them.
+# made (.biga-cache), and in it only what is named as biga names them.
 # LIST: writes there what it would delete, a line each, and deletes nothing:
 #   <pkg or src>/<name>|<what it is>|<last use>|<bytes>
 # and for the sources that go with those packages, with|<bytes>. ONLY: deletes no other of those.
@@ -18,7 +18,7 @@ elseif(NOT DAYS MATCHES "^[0-9]+$")
 endif()
 __biga_store_dir(store)
 if(store_problem)
-  message(FATAL_ERROR "biga clean --registry: ${store_problem}")
+  message(FATAL_ERROR "biga clean --deps-cache: ${store_problem}")
 endif()
 if(LIST)
   file(WRITE "${LIST}" "")
@@ -28,13 +28,13 @@ if(NOT there)
   message(NOTICE "biga: ${store}: nothing there")
   return()
 endif()
-if(NOT EXISTS "${store}/.biga-registry")
-  message(FATAL_ERROR "${store} isn't where biga builds dependencies (no .biga-registry in it): nothing deleted. "
+if(NOT EXISTS "${store}/.biga-cache")
+  message(FATAL_ERROR "${store} isn't where biga builds dependencies (no .biga-cache in it): nothing deleted. "
     "Check BIGA_DEPS_CACHE_DIR; if it is, the next configure that uses it marks it")
 endif()
-execute_process(COMMAND "${CMAKE_COMMAND}" -E touch "${store}/.biga-registry" RESULT_VARIABLE rc OUTPUT_QUIET ERROR_QUIET)
+execute_process(COMMAND "${CMAKE_COMMAND}" -E touch "${store}/.biga-cache" RESULT_VARIABLE rc OUTPUT_QUIET ERROR_QUIET)
 if(NOT rc EQUAL 0)
-  message(FATAL_ERROR "biga clean --registry: can't write in ${store}: nothing deleted")
+  message(FATAL_ERROR "biga clean --deps-cache: can't write in ${store}: nothing deleted")
 endif()
 string(REPEAT "[0-9a-f]" 8 hex)
 set(package_name "^[A-Za-z0-9_.+-]+-${hex}${hex}(\\.[0-9]+)?$")

@@ -102,7 +102,7 @@ jobs:
           path: |
             tests/.deps
             .build/tests/*/.deps
-            .build/tests/registry/src
+            .build/tests/deps_cache/src
           key: deps-${{ matrix.compiler }}-${{ hashFiles('tests/fixtures/*/cmake/**') }}
           restore-keys: deps-${{ matrix.compiler }}-
 

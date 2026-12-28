@@ -10,6 +10,6 @@ paths:
 - Namespaces: `y` public API, `y::detail` internals.
 - `std::string_view` for read-only params, `std::string` for owned data; `[[nodiscard]]` / `[[maybe_unused]]` as needed.
 - `static_cast` only (old-style casts warn).
-- Formatting: `.clang-format` is the authority; `biga format` applies it, `biga format --check` is the CI check. The clang-format version is pinned by the project in `.clang-format` (`# clang-format-version: <v>`, read by `framework/utils/format.cmake` and CI); other versions warn, older majors fail.
+- Formatting: `.clang-format` is the authority; `biga fmt` applies it, `biga fmt --check` is the CI check. The clang-format version is pinned by the project in `.clang-format` (`# clang-format-version: <v>`, read by `framework/utils/format.cmake` and CI); other versions warn, older majors fail.
 - Must build clean with warnings as errors (`BIGA_WARNINGS_AS_ERRORS`, the default in biga's tests); flags in `framework/configs/warnings.cmake`.
 - Tests: always-on `CHECK()` macro, not `assert()` (compiled out by `NDEBUG` in Release).

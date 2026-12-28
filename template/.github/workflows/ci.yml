@@ -47,7 +47,7 @@ jobs:
         with:
           path: |
             .deps
-            ~/.biga/registry
+            ~/.biga/cache
           key: deps-${{ matrix.compiler }}-${{ github.sha }}
           restore-keys: deps-${{ matrix.compiler }}-
 
@@ -87,4 +87,4 @@ jobs:
 
       # Built deps that no run has used in a week: old versions, old options.
       - name: Clean dependencies
-        run: cmake -D DAYS=7 -P "$(sed -n 3p .build/active_preset)/utils/clean_registry.cmake"
+        run: cmake -D DAYS=7 -P "$(sed -n 3p .build/active_preset)/utils/clean_deps_cache.cmake"

@@ -145,7 +145,7 @@ if(NOT DEFINED CACHE{BIGA_DEPS_CACHE} AND NOT DEFINED BIGA_DEPS_CACHE AND NOT "$
   endif()
 endif()
 __biga_option(BIGA_DEPS_CACHE      BOOL   OFF               "Build deps once per machine, shared by its projects")
-# Empty: $BIGA_DEPS_CACHE_DIR, else ~/.biga/registry.
+# Empty: $BIGA_DEPS_CACHE_DIR, else ~/.biga/cache.
 __biga_option(BIGA_DEPS_CACHE_DIR  PATH   ""                "Where BIGA_DEPS_CACHE keeps them")
 __biga_option(BIGA_DEPS_LOCKED     BOOL   OFF               "Every dep must be in cmake/deps.lock, which configure doesn't change")
 __biga_option(BIGA_DEPS_OFFLINE    BOOL   OFF               "Fetch nothing: a dep whose sources aren't here is an error")

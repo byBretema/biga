@@ -67,7 +67,7 @@ if(CHECK)
     WORKING_DIRECTORY "${root}"
     RESULT_VARIABLE rc)
   if(NOT rc EQUAL 0)
-    message(FATAL_ERROR "unformatted files (above): run `biga format`")
+    message(FATAL_ERROR "unformatted files (above): run `biga fmt`")
   endif()
   message(STATUS "format check passed: ${count} files (clang-format ${version})")
   return()

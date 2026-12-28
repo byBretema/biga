@@ -8,9 +8,13 @@ for its own minor and, from 0.10, the one before it.
 
 Breaking:
 - Everything has the names it keeps: the `biga` command, the `biga_*` functions, the
-  `BIGA_*` options and variables, `cmake/biga/` and `~/.biga/registry`. `biga upgrade`
+  `BIGA_*` options and variables, `cmake/biga/` and `~/.biga/cache`. `biga upgrade`
   doesn't move projects of earlier releases: make a new one with `biga init` and copy
   your `projects/`, `tests/` and `cmake/deps.cmake` into it, with the new names.
+- `biga format` is `biga fmt`.
+- The dependencies built once per machine are in `~/.biga/cache`, not `registry`, and
+  `biga clean --deps-cache` deletes the unused ones, not `--registry`: the name of
+  `biga build --deps-cache`, which turns them on.
 
 Added:
 - `biga completions <shell>` prints what bash, zsh, fish or PowerShell needs to complete
@@ -24,7 +28,11 @@ Added:
 - `--offline` (`BIGA_DEPS_OFFLINE`): configure fetches nothing, and names the dependency
   whose sources aren't here.
 - `biga vendor` copies the sources of the dependencies into `cmake/vendor/`: once committed,
-  the project builds without network, or if a repository is gone.
+  the project builds without network, or if a repository is gone. `biga add`, `biga update`
+  and `biga remove` then keep it up to date.
+- The template's `.clang-tidy` also finds members left uninitialized, and base classes whose
+  destructor should be virtual. Projects have their own copy: add the two
+  `cppcoreguidelines-*` lines and `CheckOptions` to it.
 
 Fixed:
 - With git set to sign commits or tags (`commit.gpgsign`, `tag.gpgsign`), or with hooks for

@@ -115,7 +115,7 @@ if(uv_exe)
   add_test(NAME biga_cli_clean_readonly COMMAND ${CMAKE_COMMAND} -D "BIGA=${biga_cli}" -D "PYTHON=${biga_python}" -D "TEMPLATE=${repo}/template"
     -D "DIR=${CMAKE_CURRENT_BINARY_DIR}/clean_readonly" -P "${CMAKE_CURRENT_SOURCE_DIR}/clean_readonly.cmake")
   set_tests_properties(biga_cli_clean_readonly PROPERTIES FIXTURES_REQUIRED biga_cli
-    PASS_REGULAR_EXPRESSION "removed read-only files.*--registry: checked")
+    PASS_REGULAR_EXPRESSION "removed read-only files.*--deps-cache: checked")
   # Args of the program without `--`: biga says where they go.
   add_test(NAME biga_cli_run_args_hint COMMAND ${biga_cli} run tool --foo)
   set_tests_properties(biga_cli_run_args_hint PROPERTIES FIXTURES_REQUIRED "biga_cli;prepared" WORKING_DIRECTORY "${libs}"
@@ -1458,7 +1458,7 @@ if(NOT WIN32)
       -D "REPO=${repo}" -D "DEPS=${deps_dir}" -D "BIGA=${biga_cli}"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/template_compat.cmake")
     set_tests_properties(template_compat PROPERTIES FIXTURES_REQUIRED biga_cli FIXTURES_SETUP template_compat_done)
-    add_test(NAME template_compat_format COMMAND ${biga_cli} format --check)
+    add_test(NAME template_compat_format COMMAND ${biga_cli} fmt --check)
     set_tests_properties(template_compat_format PROPERTIES FIXTURES_REQUIRED template_compat_done
       WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/compat" ENVIRONMENT_MODIFICATION "BIGA_DIR=set:${repo}/framework")
   endif()
@@ -1466,9 +1466,9 @@ endif()
 
 # One ccache for all, outside the fixture sources.
 get_property(tests DIRECTORY PROPERTY TESTS)
-set_tests_properties(${tests} PROPERTIES ENVIRONMENT "CCACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/ccache;BIGA_DEPS_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/registry")
+set_tests_properties(${tests} PROPERTIES ENVIRONMENT "CCACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/ccache;BIGA_DEPS_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/deps_cache")
 # Built by the framework of before otherwise (its sources stay).
-file(REMOVE_RECURSE "${CMAKE_CURRENT_BINARY_DIR}/registry/pkg")
+file(REMOVE_RECURSE "${CMAKE_CURRENT_BINARY_DIR}/deps_cache/pkg")
 # These read .deps/, a dep's own dirs or targets, or what an import built in the
 # project says.
 set(deps_here_tests biga_cli_add biga_cli_tree deps_build_type_option install_components dep_install_unused dep_scope)

@@ -49,7 +49,7 @@ CHECKS = {
     "lto": ("BIGA_USE_LTO", "LTO in release and profile (on by default)"),
     "pch": ("BIGA_USE_PCH", "precompiled headers of targets with PCH (cold builds: CI)"),
     "deps_warnings": ("BIGA_DEPS_WARNINGS", "deps' own compiler warnings and configure messages"),
-    "deps_cache": ("BIGA_DEPS_CACHE", "deps built once per machine, in ~/.biga/registry"),
+    "deps_cache": ("BIGA_DEPS_CACHE", "deps built once per machine, in ~/.biga/cache"),
     "locked": ("BIGA_DEPS_LOCKED", "stop if a dep isn't in cmake/deps.lock, instead of adding it (CI)"),
     "offline": ("BIGA_DEPS_OFFLINE", "fetch nothing: stop if a dep's sources aren't here"),
 }
@@ -749,8 +749,8 @@ def cmd_package(p, args, rest):
     p.build(["package"])
 
 
-def clean_registry(args):
-    """framework/utils/clean_registry.cmake; in a project, of the directory its
+def clean_deps_cache(args):
+    """framework/utils/clean_deps_cache.cmake; in a project, of the directory its
     preset names. Asks which, all marked, unless --yes."""
     store = os.environ.get("BIGA_DEPS_CACHE_DIR", "")
     here = Path.cwd().resolve()
@@ -758,7 +758,7 @@ def clean_registry(args):
         p = Project(args)
         store = p.configured("BIGA_DEPS_CACHE_DIR") or p.setting("BIGA_DEPS_CACHE_DIR")
     clean = ["cmake", "-D", f"BIGA_DEPS_CACHE_DIR={store}", "-D", f"DAYS={args.days}"]
-    script = ["-P", FRAMEWORK / "utils/clean_registry.cmake"]
+    script = ["-P", FRAMEWORK / "utils/clean_deps_cache.cmake"]
     if not args.yes:
         with tempfile.TemporaryDirectory() as tmp:
             listed = Path(tmp) / "list.txt"
@@ -775,7 +775,7 @@ def clean_registry(args):
         total = -(-(sources + sum(int(f[4]) for f in found)) // 2**20)
         said = f"{total} MB in all" + (f", {-(-sources // 2**20)} MB of them their sources" if sources else "")
         if not terminal():
-            show_choices(f"unused for {args.days} days, {said}:", rows, f"biga clean --registry --days {args.days} --yes   (all of them)")
+            show_choices(f"unused for {args.days} days, {said}:", rows, f"biga clean --deps-cache --days {args.days} --yes   (all of them)")
         chosen = select(f"Last used on these dates, {said}. Unmark those to keep", rows, range(len(rows)))
         if not chosen:
             print("biga: nothing deleted")
@@ -944,7 +944,7 @@ def cmd_set_remote(p, args, rest):
     print(f"biga: origin is {args.url}")
 
 
-def cmd_format(p, args, rest):
+def cmd_fmt(p, args, rest):
     p.script("format.cmake", *(["CHECK=ON"] if args.check else []))
 
 
@@ -1411,14 +1411,14 @@ def select(question, rows, marked=None):
             termios.tcsetattr(sys.stdin, termios.TCSADRAIN, saved)
 
 
-def quiet_configure(p, relock=True, **env):
+def quiet_configure(p, relock=True, defs=(), **env):
     """Not the project's configure log: the user asked for something else. With
     relock, an edit of deps.cmake: cmake/deps.lock follows it, --locked or not."""
     if relock:
         env["__BIGA_RELOCK"] = "1"
-    return subprocess.run(["cmake", "-S", str(p.root), "--preset", p.preset], cwd=p.root, env={**os.environ, **env},
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                          errors="replace")
+    return subprocess.run(["cmake", "-S", str(p.root), "--preset", p.preset, *(a for d in defs for a in ("-D", d))],
+                          cwd=p.root, env={**os.environ, **env}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, encoding="utf-8", errors="replace")
 
 
 def configure_error(run):
@@ -1570,9 +1570,36 @@ def show_choices(title, rows, *commands):
     sys.exit(1)
 
 
-def vendor_note(p):
-    if (p.root / "cmake/vendor").is_dir():
-        print("cmake/vendor/ doesn't have that yet: `biga vendor`")
+def sync_vendor(p):
+    """`biga vendor`, after an edit of cmake/deps.cmake: only in projects that use it."""
+    if not (p.root / "cmake/vendor").is_dir():
+        return
+    run = quiet_configure(p, defs=["BIGA_VENDOR=ON"])
+    if run.returncode:
+        print(configure_error(run) + "\nbiga: cmake/vendor/ isn't up to date (above): `biga vendor`", file=sys.stderr)
+        return
+    for warning in re.findall(r"^\s*(biga\s+vendor:\s.*?)(?=\n\s*\n|\nCall Stack)", run.stdout, re.S | re.M):
+        print(" ".join(warning.split()), file=sys.stderr)
+    written = re.findall(r"Written -> (cmake/vendor/\S+)", run.stdout)
+    if written:
+        print(f"Written: {', '.join(written)}")
+
+
+def drop_vendored(p, gone):
+    """Deletes from cmake/vendor/ the sources of the repo of `gone`, an Imported,
+    unless cmake/deps.cmake still imports it."""
+    if any(same_repo(d.url, gone.url) for d in imported_deps(read_text(p.root / "cmake/deps.cmake"))):
+        return
+    for record in (p.root / "cmake/vendor").glob("*.txt"):
+        # <url>@<tag> [submodules:...]
+        url = (read_text(record).split() or [""])[0].rpartition("@")[0]
+        copy = record.with_suffix("")
+        if same_repo(url, gone.url) and copy.is_dir() and not copy.is_symlink():
+            remove_tree(copy)
+            record.unlink()
+            print(f"Deleted: cmake/vendor/{copy.name}")
+            # Back, if a biga project in this one imports it.
+            sync_vendor(p)
 
 
 def try_edits(p, edits):
@@ -1881,6 +1908,7 @@ def cmd_remove(p, args, rest):
     if left:
         die(f"{dep} is also used where biga doesn't edit, remove it there first: {', '.join(left)}")
     edits[p.root / "cmake/deps.cmake"] = undeclared(p.root, dep)
+    gone = next((d for d in imported_deps(read_text(p.root / "cmake/deps.cmake")) if dep in d.names), None)
     names = ", ".join(t.name for t in users)
     question = (f"{dep} is used by {names}. Remove it from them and from cmake/deps.cmake?" if users
                 else f"Remove {dep} from cmake/deps.cmake?")
@@ -1889,6 +1917,8 @@ def cmd_remove(p, args, rest):
         return
     if apply_edits(p, edits):
         print(f"Removed {dep} from cmake/deps.cmake" + (f" and from {names}: their code may still include it" if users else ""))
+        if gone:
+            drop_vendored(p, gone)
 
 
 def choose_target(found, aliases, repo, asked, how="--target with one of", by_name=True):
@@ -2338,7 +2368,7 @@ def cmd_add(p, args, rest):
         print("\n".join(broken[0].splitlines()[:30]), flush=True)
         print(f"biga: {name} doesn't build (above); it may need CMake options, its OPTIONS")
     print(f"Added {name} {tag} to cmake/deps.cmake{headers}" + (f", with OPTIONS {options}" if options else ""))
-    vendor_note(p)
+    sync_vendor(p)
     offer_links(p, [name])
 
 
@@ -2543,7 +2573,7 @@ def cmd_update(p, args, rest):
         failed.append(dep)
         print(error + f"\n{what}: doesn't configure (above), left at {dep.tag}", flush=True)
     if len(failed) < len(chosen):
-        vendor_note(p)
+        sync_vendor(p)
         print("The project configures; `biga build` and `biga test` tell if the code needs changes")
     if failed:
         sys.exit(1)
@@ -2983,10 +3013,10 @@ def parser():
     group = s.add_mutually_exclusive_group()
     group.add_argument("--deps", action="store_true", help="the fetched deps (.deps/) only")
     group.add_argument("--all", action="store_true", help="build outputs and deps")
-    group.add_argument("--registry", action="store_true",
-                       help="from ~/.biga/registry, the deps no project has used in --days (works anywhere)")
-    s.add_argument("--days", type=int, metavar="N", help="with --registry: days without use (default 90; 0: all)")
-    s.add_argument("-y", "--yes", action="store_true", help="with --registry: delete them all, without asking which")
+    group.add_argument("--deps-cache", action="store_true",
+                       help="from ~/.biga/cache, the deps no project has used in --days (works anywhere)")
+    s.add_argument("--days", type=int, metavar="N", help="with --deps-cache: days without use (default 90; 0: all)")
+    s.add_argument("-y", "--yes", action="store_true", help="with --deps-cache: delete them all, without asking which")
 
     add("migrate-check", cmd_migrate_check,
         "compare the sources this build compiles with an old build's compile_commands.json").add_argument(
@@ -2995,7 +3025,7 @@ def parser():
     add("user", cmd_user, "personal presets: cmake/presets/users/<name>.json (committed), "
         "included by this machine's CMakeUserPresets.json").add_argument("name", help="your name, as the file's")
     add("set-remote", cmd_set_remote, "set the project's git remote origin (added, or replaced)").add_argument("url")
-    add("format", cmd_format, "clang-format over projects/, tests/ and examples/").add_argument(
+    add("fmt", cmd_fmt, "clang-format over projects/, tests/ and examples/").add_argument(
         "--check", action="store_true", help="fail on unformatted files instead (what CI runs)")
 
     s = add("crash", cmd_crash, "the target's last crash as the OS recorded it: cause and stack")
@@ -3221,13 +3251,13 @@ def main():
         if args.command == "self":
             cmd_self_update(args)
             return
-        if args.command == "clean" and args.days is not None and (args.days < 0 or not args.registry):
-            die("--days: a number of days, 0 or more, with --registry")
-        if args.command == "clean" and args.yes and not args.registry:
-            die("--yes: with --registry only, the rest asks nothing")
-        if args.command == "clean" and args.registry:
+        if args.command == "clean" and args.days is not None and (args.days < 0 or not args.deps_cache):
+            die("--days: a number of days, 0 or more, with --deps-cache")
+        if args.command == "clean" and args.yes and not args.deps_cache:
+            die("--yes: with --deps-cache only, the rest asks nothing")
+        if args.command == "clean" and args.deps_cache:
             args.days = 90 if args.days is None else args.days
-            clean_registry(args)
+            clean_deps_cache(args)
             return
         p = Project(args)
         # upgrade moves the project to this biga's release: never another biga's;

@@ -8,10 +8,10 @@
 #     build/     what its build generated, for the debugger (objects deleted)
 #     mode       last, when complete: "cached", or "here|<why>"
 #     used       its date: the last use, to the day (dep_used.cmake; that of the
-#                sources: <same>.names), for clean_registry.cmake
+#                sources: <same>.names), for clean_deps_cache.cmake
 #     info.txt   its targets and packages, the system's files it was built with
 #   <BIGA_DEPS_CACHE_DIR>/commits/<stamp>   the last commit of a TAG, without network
-#   <BIGA_DEPS_CACHE_DIR>/.biga-registry      made by biga: clean_registry.cmake deletes
+#   <BIGA_DEPS_CACHE_DIR>/.biga-cache      made by biga: clean_deps_cache.cmake deletes
 #     in no dir without it
 #
 # A dep is built in the project as without the cache ("here") when its own CMake
@@ -32,7 +32,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/dep_reach.cmake")
 set_property(GLOBAL PROPERTY __biga_store_format 3)
 
 
-# <out>_problem: why biga's own dir (~/.biga/registry) can't be it. A dir the user
+# <out>_problem: why biga's own dir (~/.biga/cache) can't be it. A dir the user
 # named must be right.
 function(__biga_store_dir out)
   set(dir "${BIGA_DEPS_CACHE_DIR}")
@@ -47,7 +47,7 @@ function(__biga_store_dir out)
     if(CMAKE_HOST_WIN32)
       set(home USERPROFILE)
     endif()
-    set(dir "$ENV{${home}}/.biga/registry")
+    set(dir "$ENV{${home}}/.biga/cache")
     if("$ENV{${home}}" STREQUAL "")
       set(problem "$${home} isn't set")
     endif()
@@ -78,11 +78,11 @@ function(__biga_store_open out out_writable)
     if(NOT dir_problem)
       execute_process(COMMAND "${CMAKE_COMMAND}" -E make_directory "${dir}/src" "${dir}/pkg" "${dir}/commits"
         RESULT_VARIABLE made OUTPUT_QUIET ERROR_QUIET)
-      execute_process(COMMAND "${CMAKE_COMMAND}" -E touch "${dir}/.biga-registry"
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E touch "${dir}/.biga-cache"
         RESULT_VARIABLE touched OUTPUT_QUIET ERROR_QUIET)
       if(NOT made EQUAL 0 OR NOT touched EQUAL 0)
         set(writable OFF) # what is there is still used
-        if(NOT EXISTS "${dir}/.biga-registry")
+        if(NOT EXISTS "${dir}/.biga-cache")
           set(dir_problem "can't write in ${dir}")
         endif()
       endif()
@@ -602,7 +602,7 @@ function(__biga_store_package out out_reason)
   get_property(format GLOBAL PROPERTY __biga_store_format)
   cmake_path(GET src FILENAME src_name)
   set(text "# format ${format}\n# sources ${src_name}\n")
-  # For who reads it (clean_registry.cmake).
+  # For who reads it (clean_deps_cache.cmake).
   set(told ${options} ${given})
   list(JOIN told " " told)
   string(REGEX REPLACE "[\r\n]" " " told "${told}")
@@ -1153,7 +1153,7 @@ macro(__biga_store_failed what)
     endforeach()
   endforeach()
   if(gone)
-    biga_log_fatal("${qualified}: ${gone} deleted meanwhile (biga clean --registry): configure again")
+    biga_log_fatal("${qualified}: ${gone} deleted meanwhile (biga clean --deps-cache): configure again")
   endif()
   # Someone edited or deleted some of its sources: they are fetched again.
   execute_process(COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=no WORKING_DIRECTORY "${src}"
@@ -1165,7 +1165,7 @@ macro(__biga_store_failed what)
   endif()
   if(full)
     biga_log_warning("no space left on the disk of ${store} to build ${qualified}, once per machine: it's built in "
-      "the project. With space, the next configure builds it there; biga clean --registry frees some.\n  Its log: ${log}")
+      "the project. With space, the next configure builds it there; biga clean --deps-cache frees some.\n  Its log: ${log}")
     file(REMOVE_RECURSE "${build}" "${pkg}/install")
     set(${out} "retry|the disk was full" PARENT_SCOPE)
     return()

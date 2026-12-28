@@ -10,7 +10,7 @@ foreach(var BIGA_DEPS_DIR BIGA_DEPS_CACHE BIGA_DEPS_MIRROR)
   unset(ENV{${var}})
 endforeach()
 set(ENV{BIGA_DIR} "${BIGA_DIR}")
-set(ENV{BIGA_DEPS_CACHE_DIR} "${WORK}/registry")
+set(ENV{BIGA_DEPS_CACHE_DIR} "${WORK}/deps_cache")
 
 function(git)
   execute_process(COMMAND git -c user.name=me -c user.email=me@localhost ${ARGN} WORKING_DIRECTORY "${repo}"
@@ -70,7 +70,7 @@ function(lock_is text)
 endfunction()
 
 foreach(cache OFF ON)
-  file(REMOVE_RECURSE "${src}/.build" "${src}/.deps" "${WORK}/registry" "${lock}")
+  file(REMOVE_RECURSE "${src}/.build" "${src}/.deps" "${WORK}/deps_cache" "${lock}")
   set(cached "-DBIGA_DEPS_CACHE=${cache}")
 
   # Locked.
@@ -103,7 +103,7 @@ foreach(cache OFF ON)
   configure(0 "one::one" -DBIGA_DEPS_OFFLINE=ON -DBIGA_DEPS_MIRROR=)
   deps(one two)
   if(cache)
-    file(REMOVE_RECURSE "${WORK}/registry")
+    file(REMOVE_RECURSE "${WORK}/deps_cache")
   endif()
   file(REMOVE_RECURSE "${src}/.deps")
   configure(1 "sources of ${server}me/(one|two)@v1 aren't here, and BIGA_DEPS_OFFLINE")
