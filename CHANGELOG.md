@@ -10,6 +10,9 @@ Added:
 - `DEV` in `biga_import_dependency` and `biga_find_dependency`, and `biga add --dev`: a
   library that only tests and examples use. It isn't fetched when the project is inside
   another one.
+- The licenses of the dependencies in what you install go with it, in
+  `share/licenses/<dependency>/`, and configure warns about one that has none.
+  `BIGA_INSTALL_LICENSES=OFF` turns it off.
 
 ## 0.16.0
 

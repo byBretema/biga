@@ -539,6 +539,11 @@ if(biga_cli)
   set_tests_properties(dep_dev PROPERTIES FIXTURES_REQUIRED biga_cli)
 endif()
 
+add_test(NAME dep_licenses
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_licenses" -P "${CMAKE_CURRENT_SOURCE_DIR}/licenses.cmake")
+set_tests_properties(dep_licenses PROPERTIES PASS_REGULAR_EXPRESSION "licenses: checked")
+
 add_test(NAME dep_vendor
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_vendor" -D "BIGA=${biga_cli}" -P "${CMAKE_CURRENT_SOURCE_DIR}/vendor.cmake")

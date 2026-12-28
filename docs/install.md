@@ -112,6 +112,25 @@ A project with only executables gets no package even without `NO_PACKAGE`.
 - For packages you found with a plain `find_package()`, say so:
   `biga_setup_export(PACKAGES Qt6)`.
 
+### Licenses of the dependencies
+
+Most licenses ask you to ship their text with the binaries. biga installs the ones of
+the dependencies whose code is in what you install, which the package then has too:
+
+```
+share/licenses/fmt/LICENSE
+share/licenses/zlib/LICENSE
+```
+
+- It takes the `LICENSE`, `COPYING`, `NOTICE` and similar files at the root of each
+  dependency's sources, or of a [prebuilt library](dependencies.md#prebuilt-libraries)'s
+  `DIR`. Third-party code that a library keeps in its own directories isn't looked at.
+- Those of dependencies you don't ship, such as the ones only your tests use, aren't
+  there. Neither are those of system packages, nor of what you copied into `vendor/`.
+- Configure warns when a dependency has none, for you to look for its terms.
+
+`-D BIGA_INSTALL_LICENSES=OFF` turns it off.
+
 ### "requires target ... that is not in any export set"
 
 CMake prints this when a dependency of an installed library has no install rules.

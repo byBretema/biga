@@ -58,6 +58,7 @@ include_guard(DIRECTORY)
 include(${CMAKE_CURRENT_LIST_DIR}/logger.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/sources.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/export.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/licenses.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/legacy.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/cxx_modules.cmake)
 

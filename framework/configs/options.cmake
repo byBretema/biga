@@ -119,6 +119,8 @@ __biga_option(BIGA_ENABLE_COVERAGE BOOL OFF "Test coverage of own targets (cover
 __biga_option(BIGA_ENABLE_HARDENING      BOOL ON  "Abort on memory bugs (fortify, stack protector, ...)")
 __biga_option(BIGA_ENABLE_STL_ASSERTIONS BOOL OFF "Standard library bounds checks beyond Debug")
 
+__biga_option(BIGA_INSTALL_LICENSES BOOL ON "Install the licenses of the deps in what's installed, to share/licenses/")
+
 __biga_option(BIGA_WARNINGS_AS_ERRORS BOOL OFF "Treat compiler warnings as errors")
 __biga_option(BIGA_WARNINGS STRING strict "Warnings of own targets: strict (biga's set) or baseline (-Wall -Wextra -Wpedantic; /W4)")
 set_property(CACHE BIGA_WARNINGS PROPERTY STRINGS strict baseline)
