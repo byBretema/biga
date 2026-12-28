@@ -1,7 +1,7 @@
-# A project with nothing of its own (dep_reach.cmake, __px_store_blank): what CMake,
+# A project with nothing of its own (dep_reach.cmake, __biga_store_blank): what CMake,
 # the compilers and the toolchain file make of its variables, hashed.
 cmake_minimum_required(VERSION 3.28)
-project(px_blank LANGUAGES ${PX_DEP_LANGUAGES})
+project(biga_blank LANGUAGES ${BIGA_DEP_LANGUAGES})
 include(GNUInstallDirs)
 include("${CMAKE_CURRENT_LIST_DIR}/../../dep_reach.cmake")
 
@@ -15,9 +15,9 @@ if(EXISTS "${CMAKE_BINARY_DIR}/blank.cmake") # its first configure
   string(REPLACE "# end\n" "" text "${text}")
 endif()
 set(own "")
-get_property(only_here GLOBAL PROPERTY __px_store_only_here)
+get_property(only_here GLOBAL PROPERTY __biga_store_only_here)
 foreach(name IN LISTS names)
-  __px_store_hashes(hashes "${${name}}")
+  __biga_store_hashes(hashes "${${name}}")
   set(hashes ${blank_${name}} ${hashes})
   list(REMOVE_DUPLICATES hashes)
   string(APPEND text "set(blank_${name} \"${hashes}\")\n")

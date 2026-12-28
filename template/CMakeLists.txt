@@ -1,20 +1,20 @@
 cmake_minimum_required(VERSION 3.28)
 
-include(cmake/px/px.cmake)
+include(cmake/biga/biga.cmake)
 
-px_pre_project(PX_VERSION 0.15)
+biga_pre_project(BIGA_VERSION 0.16)
 project(myproj VERSION 0.1.0 DESCRIPTION "")
-px_post_project()
+biga_post_project()
 
-px_log_header("Sub Projects")
+biga_log_header("Sub Projects")
 add_subdirectory(projects)
 
 # Tests are skipped when used as a subproject.
 if(PROJECT_IS_TOP_LEVEL)
-  px_setup_testing()
+  biga_setup_testing()
   add_subdirectory(tests)
 endif()
 
-px_setup_export()
+biga_setup_export()
 
-px_log_header("Done!")
+biga_log_header("Done!")

@@ -1,1 +1,1 @@
-px_make_lib(hidden SHARED)
+biga_make_lib(hidden SHARED)

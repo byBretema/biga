@@ -1,1 +1,1 @@
-px_make_lib(moc HEADER_ONLY)
+biga_make_lib(moc HEADER_ONLY)

@@ -1,6 +1,6 @@
 # Binary-only libraries as a vendor ships them (include/, lib/, bin/), a static
 # one and a shared one, installed by the driver for app_prebuilt's
-# px_import_prebuilt.
+# biga_import_prebuilt.
 cmake_minimum_required(VERSION 3.28)
 project(prebuilt_sdk CXX)
 add_library(sdk STATIC sdk.cpp)

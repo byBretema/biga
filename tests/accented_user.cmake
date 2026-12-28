@@ -1,6 +1,6 @@
 # cmake -D CCACHE=<ccache.exe> -D WORKS=<bool> -D WORK=<dir> -P accented_user.cmake
 # Windows, run by windows-user.yml: the user folder has an accent, the project
-# doesn't. WORKS: whether this ccache takes such a folder. If so px uses it,
+# doesn't. WORKS: whether this ccache takes such a folder. If so biga uses it,
 # else it builds without a cache.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
@@ -28,7 +28,7 @@ set(repo "${CMAKE_CURRENT_LIST_DIR}/..")
 set(src "${WORK}/project")
 file(COPY "${repo}/template/" DESTINATION "${src}")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(app)\n")
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app)\n")
 file(WRITE "${src}/projects/app/main.cpp" "#include <cstdio>\nint main() { std::puts(\"built\"); }\n")
 file(WRITE "${src}/tests/CMakeLists.txt" "")
 function(run)
@@ -40,7 +40,7 @@ function(run)
   set(out "${out}" PARENT_SCOPE)
 endfunction()
 run("${CMAKE_COMMAND}" -S "${src}" -B "${src}/.build" -G Ninja -D CMAKE_BUILD_TYPE=Debug
-  -D CMAKE_C_COMPILER=cl -D CMAKE_CXX_COMPILER=cl -D "PX_DIR=${repo}/framework" -D PX_DEPS_LOCK=)
+  -D CMAKE_C_COMPILER=cl -D CMAKE_CXX_COMPILER=cl -D "BIGA_DIR=${repo}/framework" -D BIGA_DEPS_LOCK=)
 set(expected "Compiler cache -> none \\([^\n]*--version fails")
 if(WORKS)
   set(expected "Compiler cache -> ccache")

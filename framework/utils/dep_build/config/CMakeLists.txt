@@ -1,17 +1,17 @@
 # The package of a cached dep for one config of a multi-config project
-# (__px_store_configs): its targets, only of this dir, written to PX_DEP_OUT.
+# (__biga_store_configs): its targets, only of this dir, written to BIGA_DEP_OUT.
 
-foreach(package IN LISTS PX_DEP_USES)
+foreach(package IN LISTS BIGA_DEP_USES)
   string(REGEX MATCH "^([^=]+)=(.*)$" package "${package}")
   set(${CMAKE_MATCH_1}_DIR "${CMAKE_MATCH_2}")
 endforeach()
 set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL OFF)
-foreach(package IN LISTS PX_DEP_PACKAGES)
+foreach(package IN LISTS BIGA_DEP_PACKAGES)
   find_package(${package} CONFIG REQUIRED)
 endforeach()
 
 set(out "")
-foreach(target IN LISTS PX_DEP_TARGETS)
+foreach(target IN LISTS BIGA_DEP_TARGETS)
   if(NOT TARGET "${target}")
     continue()
   endif()
@@ -37,8 +37,8 @@ foreach(target IN LISTS PX_DEP_TARGETS)
     get_property(set TARGET ${target} PROPERTY ${prop} SET)
     if(set)
       get_target_property(value ${target} ${prop})
-      string(APPEND out "__px_dep_property([==[${target}]==] ${prop} [==[${value}]==])\n")
+      string(APPEND out "__biga_dep_property([==[${target}]==] ${prop} [==[${value}]==])\n")
     endif()
   endforeach()
 endforeach()
-file(WRITE "${PX_DEP_OUT}" "${out}")
+file(WRITE "${BIGA_DEP_OUT}" "${out}")

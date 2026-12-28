@@ -1,4 +1,4 @@
 {
   "version": 8,
-  "include": ["cmake/px/presets.json"]
+  "include": ["cmake/biga/presets.json"]
 }

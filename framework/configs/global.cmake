@@ -5,7 +5,7 @@ include(GNUInstallDirs)
 # Static deps linkable into shared libs.
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# No LTO but on own targets, which px_make_* sets per target. Defined, so deps
+# No LTO but on own targets, which biga_make_* sets per target. Defined, so deps
 # that turn their own on while it isn't (SVT-AV1) don't: a STATIC dep would be
 # an LTO archive. Targets others make in own dirs (Qt's BIG_RESOURCES objects)
 # get it off too.
@@ -23,7 +23,7 @@ foreach(__kind_dir "RUNTIME=bin=exes and DLLs" "LIBRARY=lib=shared libs" "ARCHIV
   list(GET __kind_dir 2 __what)
   set(__by "")
   if(CMAKE_${__kind}_OUTPUT_DIRECTORY)
-    set(__by " (set before px_post_project)")
+    set(__by " (set before biga_post_project)")
   else()
     set(CMAKE_${__kind}_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${__dir}")
   endif()
@@ -34,15 +34,15 @@ foreach(__kind_dir "RUNTIME=bin=exes and DLLs" "LIBRARY=lib=shared libs" "ARCHIV
   list(APPEND __out_dirs "${__what} -> ${__dir}/${__by}")
 endforeach()
 list(JOIN __out_dirs ", " __out_dirs)
-px_log_status("Output dirs: ${__out_dirs}")
+biga_log_status("Output dirs: ${__out_dirs}")
 
 # Clang's ASan on Windows rejects the debug CRT (/MDd, /MTd), and every
 # object must use the same CRT: the release one for the whole tree, deps too.
-if(PX_ENABLE_ASAN AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+if(BIGA_ENABLE_ASAN AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
   if(NOT CMAKE_MSVC_RUNTIME_LIBRARY OR CMAKE_MSVC_RUNTIME_LIBRARY MATCHES "DLL")
     set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
   else()
     set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
   endif()
-  px_log_status("CRT              -> ${CMAKE_MSVC_RUNTIME_LIBRARY} (Clang ASan rejects the debug CRT)")
+  biga_log_status("CRT              -> ${CMAKE_MSVC_RUNTIME_LIBRARY} (Clang ASan rejects the debug CRT)")
 endif()

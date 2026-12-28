@@ -2,7 +2,7 @@
 # (api_misuse CASE=dep_messages, dep_launcher), or cache entries (dep_cache).
 cmake_minimum_required(VERSION 3.28)
 project(noisy NONE)
-message(WARNING "px fixture: noisy dep's configure warning")
+message(WARNING "biga fixture: noisy dep's configure warning")
 if(DEP_LAUNCHER)
   foreach(rule COMPILE LINK CUSTOM)
     set_property(GLOBAL PROPERTY RULE_LAUNCH_${rule} "${DEP_LAUNCHER}")

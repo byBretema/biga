@@ -1,1 +1,1 @@
-px_make_lib(tool SHARED NO_INSTALL)
+biga_make_lib(tool SHARED NO_INSTALL)

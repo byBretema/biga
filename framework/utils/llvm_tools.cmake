@@ -6,7 +6,7 @@ include_guard(DIRECTORY)
 
 # <tool> for <major> (empty: any): <tool>-<major>, then <tool>, then the
 # newest <tool>-<n>. A NO_CACHE find: a later install is found next time.
-function(__px_find_llvm_tool out tool major)
+function(__biga_find_llvm_tool out tool major)
   set(names "")
   if(major)
     list(APPEND names ${tool}-${major})

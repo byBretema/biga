@@ -1,8 +1,8 @@
-# Installs px, the command line (`px init <name>`, `px build`...), with uv,
+# Installs biga, the command line (`biga init <name>`, `biga build`...), with uv,
 # installing uv first if it's missing:
-#   irm https://github.com/byBretema/px/releases/latest/download/install.ps1 | iex
+#   irm https://github.com/byBretema/biga/releases/latest/download/install.ps1 | iex
 # Options (`-h` lists them), through a script block:
-#   & ([scriptblock]::Create((irm https://github.com/byBretema/px/releases/latest/download/install.ps1))) [-t|--tag <version>] [--repo <url>]
+#   & ([scriptblock]::Create((irm https://github.com/byBretema/biga/releases/latest/download/install.ps1))) [-t|--tag <version>] [--repo <url>]
 # install.sh is the Unix twin: keep both in step.
 # In a script block: `return` ends it without closing the session that runs iex.
 & {
@@ -10,12 +10,12 @@
 
   # Set by the release job in the copy it publishes.
   $tag = ''
-  $repo = 'https://github.com/byBretema/px.git'
+  $repo = 'https://github.com/byBretema/biga.git'
 
   $usage = @'
-px install: [options]
-  -t, --tag <ver>    px release: 0.5.0 or v0.5.0 (default: this script's)
-  --repo <url>       px repo to install it from (default: the upstream one)
+biga install: [options]
+  -t, --tag <ver>    biga release: 0.5.0 or v0.5.0 (default: this script's)
+  --repo <url>       biga repo to install it from (default: the upstream one)
   -h, --help         this help
 '@
 
@@ -23,21 +23,21 @@ px install: [options]
     $arg = "$($args[$i])"
     switch -CaseSensitive ($arg) {
       { $_ -in '-t', '--tag', '--repo' } {
-        if ($i + 1 -ge $args.Count) { Write-Host "px: $arg needs a value" -ForegroundColor Red; return }
+        if ($i + 1 -ge $args.Count) { Write-Host "biga: $arg needs a value" -ForegroundColor Red; return }
         $i++
         if ($arg -eq '--repo') { $repo = "$($args[$i])" } else { $tag = "$($args[$i])" }
         break
       }
       { $_ -in '-h', '--help' } { Write-Host $usage; return }
-      default { Write-Host "px: unknown argument $arg" -ForegroundColor Red; Write-Host $usage; return }
+      default { Write-Host "biga: unknown argument $arg" -ForegroundColor Red; Write-Host $usage; return }
     }
   }
   if ($tag -match '^[0-9]') { $tag = "v$tag" }
-  if (-not $tag) { Write-Host 'px: no release to install: pass -t <version>' -ForegroundColor Red; return }
+  if (-not $tag) { Write-Host 'biga: no release to install: pass -t <version>' -ForegroundColor Red; return }
 
   foreach ($tool in 'cmake', 'git') {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
-      Write-Host "px: $tool not found; px needs CMake 3.28+ and git" -ForegroundColor Red
+      Write-Host "biga: $tool not found; biga needs CMake 3.28+ and git" -ForegroundColor Red
       return
     }
   }
@@ -45,17 +45,17 @@ px install: [options]
   if (Get-Command uv -ErrorAction SilentlyContinue) {
     $uv = 'uv'
   } else {
-    Write-Host 'px: installing uv (https://docs.astral.sh/uv/)'
+    Write-Host 'biga: installing uv (https://docs.astral.sh/uv/)'
     Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
     $uv = Join-Path $HOME '.local\bin\uv.exe'
   }
 
   & $uv tool install --force "git+$repo@$tag"
-  if ($LASTEXITCODE) { Write-Host 'px: uv tool install failed' -ForegroundColor Red; return }
+  if ($LASTEXITCODE) { Write-Host 'biga: uv tool install failed' -ForegroundColor Red; return }
 
-  if (Get-Command px -ErrorAction SilentlyContinue) {
-    Write-Host 'px: installed. Next: px init <name>'
+  if (Get-Command biga -ErrorAction SilentlyContinue) {
+    Write-Host 'biga: installed. Next: biga init <name>'
   } else {
-    Write-Host "px: installed, but $(& $uv tool dir --bin) isn't on PATH: run ``$uv tool update-shell`` and open a new shell"
+    Write-Host "biga: installed, but $(& $uv tool dir --bin) isn't on PATH: run ``$uv tool update-shell`` and open a new shell"
   }
 } @args

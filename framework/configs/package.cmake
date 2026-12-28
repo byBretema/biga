@@ -1,4 +1,4 @@
-# CPack over px_setup_export's install rules: targets package, package_source.
+# CPack over biga_setup_export's install rules: targets package, package_source.
 if(NOT CPACK_GENERATOR)
   if(WIN32)
     set(CPACK_GENERATOR ZIP)
@@ -6,7 +6,7 @@ if(NOT CPACK_GENERATOR)
     set(CPACK_GENERATOR TGZ)
   endif()
 endif()
-# The project's own CPACK_* (set before px_setup_export) win.
+# The project's own CPACK_* (set before biga_setup_export) win.
 if(NOT DEFINED CPACK_SOURCE_GENERATOR)
   set(CPACK_SOURCE_GENERATOR "${CPACK_GENERATOR}")
 endif()
@@ -17,7 +17,7 @@ endif()
 # Regexes below need no double escaping.
 set(CPACK_VERBATIM_VARIABLES ON)
 
-# px's dirs anywhere (dot dirs are never sources), build/ and
+# biga's dirs anywhere (dot dirs are never sources), build/ and
 # compile_commands.json at the root only (projects/build/ may be source).
 if(NOT DEFINED CPACK_SOURCE_IGNORE_FILES)
   string(REGEX REPLACE "([][+.*()^$?|\\{}])" "\\\\\\1" __root "${CMAKE_SOURCE_DIR}")
@@ -35,12 +35,12 @@ endif()
 # (CPACK_DEB_COMPONENT_INSTALL, CPACK_RPM_COMPONENT_INSTALL,
 # CPACK_ARCHIVE_COMPONENT_INSTALL): Development's then needs Runtime's.
 get_cmake_property(__components COMPONENTS)
-# Not those only deps' rules name (fmt's fmt_core): these run in px's, so each
+# Not those only deps' rules name (fmt's fmt_core): these run in biga's, so each
 # would be an empty package. One the project's files name too stays.
-get_property(__dep_components GLOBAL PROPERTY __px_dep_components)
+get_property(__dep_components GLOBAL PROPERTY __biga_dep_components)
 if(__dep_components AND NOT DEFINED CPACK_COMPONENTS_ALL)
   list(REMOVE_DUPLICATES __dep_components)
-  __px_own_cmake_text(__own_text "${PROJECT_SOURCE_DIR}")
+  __biga_own_cmake_text(__own_text "${PROJECT_SOURCE_DIR}")
   foreach(__component IN LISTS __dep_components)
     string(FIND "${__own_text}" "${__component}" __pos)
     if(__pos EQUAL -1 AND NOT __component MATCHES "^(Runtime|Development)$")

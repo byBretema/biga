@@ -4,6 +4,6 @@
 #include <lib/stat/stat.hpp>
 
 int main() {
-    const bool ok = hdr::valid("px") && shl::make(1) == "shl 1" && st::make(2) == "stat 2";
+    const bool ok = hdr::valid("biga") && shl::make(1) == "shl 1" && st::make(2) == "stat 2";
     return ok ? 0 : 1;
 }

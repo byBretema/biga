@@ -1,6 +1,6 @@
-px_make_exe(tool DEPS lib::shl)
-# Checked by nested_px_tsan_lock: PX_TARGET names the exe nested too (lib_tool).
-set_target_properties(${PX_TARGET} PROPERTIES px_fixture_marked ON)
+biga_make_exe(tool DEPS lib::shl)
+# Checked by nested_biga_tsan_lock: BIGA_TARGET names the exe nested too (lib_tool).
+set_target_properties(${BIGA_TARGET} PROPERTIES biga_fixture_marked ON)
 # <project>::<name> names the exe and a lib in a step's DEPENDS and generator
 # expressions, nested too (real names: tool, lib_tool). Not run: under MSan
 # the uninstrumented standard library reports.

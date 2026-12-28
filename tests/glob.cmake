@@ -1,5 +1,5 @@
-# cmake -D PX_DIR=<dir> -D WORK=<dir> -P glob.cmake
-# px_glob: patterns, **, EXCLUDE, DIRS; a new file reconfigures at build.
+# cmake -D BIGA_DIR=<dir> -D WORK=<dir> -P glob.cmake
+# biga_glob: patterns, **, EXCLUDE, DIRS; a new file reconfigures at build.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 set(src "${WORK}/src")
@@ -9,12 +9,12 @@ endforeach()
 file(WRITE "${src}/CMakeLists.txt" "
 cmake_minimum_required(VERSION 3.28)
 project(glob NONE)
-include(\"${PX_DIR}/utils/logger.cmake\")
-include(\"${PX_DIR}/utils/sources.cmake\")
+include(\"${BIGA_DIR}/utils/logger.cmake\")
+include(\"${BIGA_DIR}/utils/sources.cmake\")
 function(expect args want)
-  px_glob(found \${args})
+  biga_glob(found \${args})
   if(NOT found STREQUAL want)
-    message(FATAL_ERROR \"px_glob(\${args}): \${found}, not \${want}\")
+    message(FATAL_ERROR \"biga_glob(\${args}): \${found}, not \${want}\")
   endif()
 endfunction()
 if(NOT EXISTS \"${src}/qml/sub/new.qml\")
@@ -30,7 +30,7 @@ if(NOT EXISTS \"${src}/qml/sub/new.qml\")
   expect(\"*;DIRS\" \"icons;qml\")
   expect(\"none/*.x\" \"\")
 endif()
-px_glob(all qml/**/*.qml)
+biga_glob(all qml/**/*.qml)
 message(STATUS \"all: \${all}\")
 ")
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${WORK}/build" -G Ninja
@@ -46,4 +46,4 @@ execute_process(COMMAND "${CMAKE_COMMAND}" --build "${WORK}/build" OUTPUT_VARIAB
 if(NOT out MATCHES "all: [^\n]*qml/sub/new\\.qml")
   message(FATAL_ERROR "a new file didn't reconfigure:\n${out}")
 endif()
-message(STATUS "px_glob matched as documented")
+message(STATUS "biga_glob matched as documented")

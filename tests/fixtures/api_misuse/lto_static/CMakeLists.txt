@@ -1,1 +1,1 @@
-px_make_lib(lto_static STATIC LTO ON)
+biga_make_lib(lto_static STATIC LTO ON)

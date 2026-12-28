@@ -1,8 +1,8 @@
-# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P nested_install.cmake
-# An installed lib with libs of a nested px project in its interface: that
+# cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P nested_install.cmake
+# An installed lib with libs of a nested biga project in its interface: that
 # project's package is bundled, with those libs and what they need (its own libs,
 # a fetched dep), not the others. A plain CMake project uses it all, also with
-# the parent's dep on another of its libs through a second px project. The
+# the parent's dep on another of its libs through a second biga project. The
 # import needs no INCLUDE_DIR.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
@@ -10,7 +10,7 @@ find_program(GIT git REQUIRED)
 
 function(release dep)
   foreach(args "init;-q" "add;-A" "commit;-qm;1.0" "tag;1.0")
-    execute_process(COMMAND "${GIT}" -c user.name=px -c user.email=px@localhost ${args}
+    execute_process(COMMAND "${GIT}" -c user.name=biga -c user.email=biga@localhost ${args}
       WORKING_DIRECTORY "${WORK}/${dep}" COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)
   endforeach()
 endfunction()
@@ -27,7 +27,7 @@ endfunction()
 function(lib project name keywords includes calls)
   set(dir "${WORK}/${project}/projects/${name}")
   file(APPEND "${WORK}/${project}/projects/CMakeLists.txt" "add_subdirectory(${name})\n")
-  file(WRITE "${dir}/CMakeLists.txt" "px_make_lib(${name} ${keywords})\n")
+  file(WRITE "${dir}/CMakeLists.txt" "biga_make_lib(${name} ${keywords})\n")
   string(TOUPPER "${project}_${name}" id)
   set(head "#pragma once\n")
   foreach(include IN LISTS includes)
@@ -58,7 +58,7 @@ target_include_directories(gen INTERFACE \"\$<BUILD_INTERFACE:\${CMAKE_CURRENT_S
 file(WRITE "${WORK}/gen/gen.hpp" "#pragma once\ninline int gen() { return 1; }\n")
 release(gen)
 
-project_named(nest "px_import_dependency(gen::gen REPOSITORY \"file://${WORK}/gen\" TAG 1.0)\n")
+project_named(nest "biga_import_dependency(gen::gen REPOSITORY \"file://${WORK}/gen\" TAG 1.0)\n")
 lib(nest below "STATIC" "" "10")
 lib(nest head "HEADER_ONLY DEPS gen::gen" "gen.hpp" "gen()")
 lib(nest inner "STATIC DEPS nest::head PRIVATE_DEPS nest::below" "nest/head/head.hpp" "head() + below()")
@@ -66,12 +66,12 @@ lib(nest loose "SHARED DEPS gen::gen" "gen.hpp" "100 * gen()")
 lib(nest unused "STATIC" "" "0")
 release(nest)
 set(nest "REPOSITORY \"file://${WORK}/nest\" TAG 1.0")
-project_named(mid "px_import_dependency(nest::loose ${nest})\n")
+project_named(mid "biga_import_dependency(nest::loose ${nest})\n")
 lib(mid mid "STATIC DEPS nest::loose" "nest/loose/loose.hpp" "loose() + 1000")
 release(mid)
-project_named(top "px_import_dependency(mid::mid REPOSITORY \"file://${WORK}/mid\" TAG 1.0)
-px_import_dependency(nest::inner ${nest})
-px_import_dependency(gen::gen REPOSITORY \"file://${WORK}/gen\" TAG 1.0)\n")
+project_named(top "biga_import_dependency(mid::mid REPOSITORY \"file://${WORK}/mid\" TAG 1.0)
+biga_import_dependency(nest::inner ${nest})
+biga_import_dependency(gen::gen REPOSITORY \"file://${WORK}/gen\" TAG 1.0)\n")
 lib(top user "SHARED DEPS nest::inner mid::mid gen::gen" "nest/inner/inner.hpp;mid/mid/mid.hpp;gen.hpp" "inner() + mid()")
 
 file(WRITE "${WORK}/consumer/CMakeLists.txt" "cmake_minimum_required(VERSION 3.28)
@@ -87,7 +87,7 @@ add_custom_target(run COMMAND consumer)
 file(WRITE "${WORK}/consumer/main.cpp" "#include <top/user/user.hpp>\nint main() { return user() == 1111 && inner() == 11 && gen() == 1 ? 0 : 1; }\n")
 
 set(ENV{CMAKE_PREFIX_PATH} "")
-foreach(args "-S;${WORK}/top;-B;${WORK}/build;-G;Ninja;-D;CMAKE_BUILD_TYPE=Debug;-D;PX_DIR=${PX_DIR};-D;PX_DEPS_DIR=${WORK}/deps;-D;PX_DEPS_LOCK="
+foreach(args "-S;${WORK}/top;-B;${WORK}/build;-G;Ninja;-D;CMAKE_BUILD_TYPE=Debug;-D;BIGA_DIR=${BIGA_DIR};-D;BIGA_DEPS_DIR=${WORK}/deps;-D;BIGA_DEPS_LOCK="
     "--build;${WORK}/build" "--install;${WORK}/build;--prefix;${WORK}/install"
     "-S;${WORK}/consumer;-B;${WORK}/use;-G;Ninja;-D;CMAKE_BUILD_TYPE=Debug;-D;CMAKE_PREFIX_PATH=${WORK}/install"
     "--build;${WORK}/use")
@@ -104,4 +104,4 @@ file(GLOB_RECURSE installed RELATIVE "${WORK}/install" "${WORK}/install/*")
 if(installed MATCHES "unused")
   message(FATAL_ERROR "a lib nobody needs is installed: ${installed}")
 endif()
-message(STATUS "nested px project: packaged")
+message(STATUS "nested biga project: packaged")

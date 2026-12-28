@@ -1,1 +1,1 @@
-px_make_test(test_core DEPS myproj::core)
+biga_make_test(test_core DEPS myproj::core)

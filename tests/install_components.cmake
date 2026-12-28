@@ -1,4 +1,4 @@
-# cmake -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P install_components.cmake
+# cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P install_components.cmake
 # `cmake --install --component`: Runtime has what runs, Development the rest,
 # together a plain install, none in both; a dep (whose rules name no
 # component) is whole in Runtime when SHARED, else in Development. A SHARED
@@ -30,7 +30,7 @@ install(DIRECTORY include/ DESTINATION include)
 ")
 file(WRITE "${dep}/include/dep/dep.hpp" "#pragma once\nint dep_value();\n")
 file(WRITE "${dep}/dep.cpp" "#include <dep/dep.hpp>\nint dep_value() { return 42; }\n")
-set(git "${GIT_EXECUTABLE}" -C "${dep}" -c user.name=px -c user.email=px@example.invalid -c commit.gpgsign=false)
+set(git "${GIT_EXECUTABLE}" -C "${dep}" -c user.name=biga -c user.email=biga@example.invalid -c commit.gpgsign=false)
 run(${git} init -q)
 run(${git} add -A)
 run(${git} commit -q -m dep)
@@ -38,19 +38,19 @@ run(${git} tag v1)
 
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
 file(WRITE "${src}/cmake/deps.cmake"
-  "px_import_dependency(dep::dep REPOSITORY \"file://${dep}\" TAG v1 INCLUDE_DIR include OPTIONS BUILD_SHARED_LIBS=\${DEP_SHARED})\n")
+  "biga_import_dependency(dep::dep REPOSITORY \"file://${dep}\" TAG v1 INCLUDE_DIR include OPTIONS BUILD_SHARED_LIBS=\${DEP_SHARED})\n")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(util)\nadd_subdirectory(st)\nadd_subdirectory(plug)\nadd_subdirectory(app)\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED DEPS dep::dep)\n")
+file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util SHARED DEPS dep::dep)\n")
 file(WRITE "${src}/projects/util/util.hpp"
   "#pragma once\n#include \"myproj/util/export.hpp\"\nMYPROJ_UTIL_API int util_value();\n")
 file(WRITE "${src}/projects/util/util.cpp"
   "#include \"util.hpp\"\n#include <dep/dep.hpp>\nint util_value() { return dep_value(); }\n")
-file(WRITE "${src}/projects/st/CMakeLists.txt" "px_make_lib(st STATIC)\n")
+file(WRITE "${src}/projects/st/CMakeLists.txt" "biga_make_lib(st STATIC)\n")
 file(WRITE "${src}/projects/st/st.hpp" "#pragma once\nint st_value();\n")
 file(WRITE "${src}/projects/st/st.cpp" "#include \"st.hpp\"\nint st_value() { return 0; }\n")
-file(WRITE "${src}/projects/plug/CMakeLists.txt" "px_make_lib(plug MODULE)\n")
+file(WRITE "${src}/projects/plug/CMakeLists.txt" "biga_make_lib(plug MODULE)\n")
 file(WRITE "${src}/projects/plug/plug.cpp" "extern \"C\" int plug();\nextern \"C\" int plug() { return 0; }\n")
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app DEPS myproj::util myproj::st)\npx_runtime_files(data.txt)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS myproj::util myproj::st)\nbiga_runtime_files(data.txt)\n")
 file(WRITE "${src}/projects/app/data.txt" "data\n")
 file(WRITE "${src}/projects/app/main.cpp" "#include \"myproj/st/st.hpp\"\n#include \"myproj/util/util.hpp\"\n"
   "int main() { return util_value() == 42 ? st_value() : 1; }\n")
@@ -63,7 +63,7 @@ function(configure version shared)
   string(APPEND text "get_cmake_property(components COMPONENTS)\nmessage(STATUS \"components: \${components}\")\n")
   file(WRITE "${src}/CMakeLists.txt" "${text}")
   run("${CMAKE_COMMAND}" -S "${src}" -B "${build}" -G Ninja -D CMAKE_BUILD_TYPE=Debug -D CMAKE_INSTALL_LIBDIR=lib
-    -D "PX_DIR=${PX_DIR}" -D "PX_DEPS_DIR=${WORK}/deps" -D PX_DEPS_LOCK= -D DEP_SHARED=${shared})
+    -D "BIGA_DIR=${BIGA_DIR}" -D "BIGA_DEPS_DIR=${WORK}/deps" -D BIGA_DEPS_LOCK= -D DEP_SHARED=${shared})
   if(NOT out MATCHES "components: Development;Runtime\n")
     message(FATAL_ERROR "expected only the components Development and Runtime:\n${out}")
   endif()
@@ -117,18 +117,18 @@ run("${WORK}/install_Runtime/bin/app")
 installed(files Development)
 expect_equal("Development, dep SHARED" "${files}" ${own_dev})
 
-# px_make_lib(VERSION): the lib's own, or none.
-file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED VERSION 5.0.1 DEPS dep::dep)\n")
+# biga_make_lib(VERSION): the lib's own, or none.
+file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util SHARED VERSION 5.0.1 DEPS dep::dep)\n")
 configure(3.1.0 OFF)
 installed(files Runtime)
 expect_equal("VERSION 5.0.1" "${files}" ${own_runtime} lib/libmyproj_util.so.5 lib/libmyproj_util.so.5.0.1)
-file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED DEPS dep::dep VERSION OFF)\n")
+file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util SHARED DEPS dep::dep VERSION OFF)\n")
 configure(3.1.0 OFF)
 installed(files Runtime)
 expect_equal("VERSION OFF" "${files}" ${own_runtime} lib/libmyproj_util.so)
 run("${WORK}/install_Runtime/bin/app")
 
-# The deps dir px made ignores itself, whatever the repo's .gitignore.
+# The deps dir biga made ignores itself, whatever the repo's .gitignore.
 file(READ "${WORK}/deps/.gitignore" ignored)
 if(NOT ignored STREQUAL "*\n")
   message(FATAL_ERROR "deps/.gitignore: '${ignored}'")

@@ -2,9 +2,9 @@
 # Fails on a quoted include with a .. that leaves DIR: another target's header
 # reached around its DEPS, which links nothing and breaks when either moves.
 # FILES: one a line. Commented out ones don't count, #if 0 ones do.
-# DEPS (a lib's, else empty; __px_verify_deps): says, without failing, which of
+# DEPS (a lib's, else empty; __biga_verify_deps): says, without failing, which of
 # its DEPS no public header includes, and which PRIVATE_DEPS one does.
-# Run by verify_headers (__px_verify_includes).
+# Run by verify_headers (__biga_verify_includes).
 cmake_minimum_required(VERSION 3.28)
 
 # ENCODING: without it a non-ASCII character splits the line.
@@ -66,7 +66,7 @@ if(DEPS)
       list(APPEND deps "${value}")
       set(doubt_${value} "")
       if(fields MATCHES "\\.framework(/|;|$)")
-        set(doubt_${value} "it is a macOS framework, whose headers px doesn't look for")
+        set(doubt_${value} "it is a macOS framework, whose headers biga doesn't look for")
       endif()
       set(kind_${value} ${key})
       set(dirs_${value} "${fields}")
@@ -79,7 +79,7 @@ if(DEPS)
     cmake_path(RELATIVE_PATH header BASE_DIRECTORY "${DIR}" OUTPUT_VARIABLE file)
     string(REGEX REPLACE "[][;]" "_" text "${text}")
     if(text MATCHES "(^|\n)[ \t]*(export[ \t]+)?import[ \t<\"]")
-      set(doubt "${file} imports modules, which px doesn't follow")
+      set(doubt "${file} imports modules, which biga doesn't follow")
     endif()
     string(REGEX MATCHALL "(^|\n)[ \t]*#[ \t]*(if|endif|include)[^\n]*" lines "${text}")
     # In an #if, but the include guard: maybe not for who uses the lib.
@@ -118,11 +118,11 @@ if(DEPS)
           continue()
         endif()
         if(depth GREATER 0)
-          string(APPEND maybe "px: maybe: ${name}: ${file} includes ${include}, of ${private}, which is in PRIVATE_DEPS, "
-            "inside an #if. If who uses ${name} can get there, in DEPS: px link ${private} ${name}\n")
+          string(APPEND maybe "biga: maybe: ${name}: ${file} includes ${include}, of ${private}, which is in PRIVATE_DEPS, "
+            "inside an #if. If who uses ${name} can get there, in DEPS: biga link ${private} ${name}\n")
         else()
-          string(APPEND advice "px: ${name}: ${file} includes ${include}, of ${private}, which is in PRIVATE_DEPS: "
-            "who uses ${name} can't include it. In DEPS: px link ${private} ${name}\n")
+          string(APPEND advice "biga: ${name}: ${file} includes ${include}, of ${private}, which is in PRIVATE_DEPS: "
+            "who uses ${name} can't include it. In DEPS: biga link ${private} ${name}\n")
         endif()
       endif()
     endforeach()
@@ -136,11 +136,11 @@ if(DEPS)
       set(why "${doubt}")
     endif()
     if(why)
-      string(APPEND maybe "px: maybe: ${name}: none of its headers seems to include ${dep}, which is in DEPS, but ${why}. "
-        "If it isn't that and only its .cpp files use it, in PRIVATE_DEPS: px link ${dep} ${name} --private\n")
+      string(APPEND maybe "biga: maybe: ${name}: none of its headers seems to include ${dep}, which is in DEPS, but ${why}. "
+        "If it isn't that and only its .cpp files use it, in PRIVATE_DEPS: biga link ${dep} ${name} --private\n")
     else()
-      string(APPEND advice "px: ${name}: none of its headers includes ${dep}, which is in DEPS. If only its .cpp files "
-        "use it, in PRIVATE_DEPS: px link ${dep} ${name} --private\n")
+      string(APPEND advice "biga: ${name}: none of its headers includes ${dep}, which is in DEPS. If only its .cpp files "
+        "use it, in PRIVATE_DEPS: biga link ${dep} ${name} --private\n")
     endif()
   endforeach()
 endif()

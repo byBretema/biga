@@ -1,11 +1,11 @@
-# cmake -D PX=<px> -D TEMPLATE=<dir> -D PX_DIR=<dir> -D WORK=<dir> -P tree.cmake
-# `px tree`, one copy of a dep that others fetch too, and the versions they ask
+# cmake -D BIGA=<biga> -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P tree.cmake
+# `biga tree`, one copy of a dep that others fetch too, and the versions they ask
 # for, from local git repos.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 set(src "${WORK}/project")
-set(ENV{PX_DIR} "${PX_DIR}")
-set(ENV{PX_DEPS_DIR} "${WORK}/deps")
+set(ENV{BIGA_DIR} "${BIGA_DIR}")
+set(ENV{BIGA_DEPS_DIR} "${WORK}/deps")
 # Not the box drawing characters: the same on every console.
 set(ENV{PYTHONIOENCODING} ascii)
 find_program(git git REQUIRED)
@@ -18,7 +18,7 @@ function(commit name tag)
   if(NOT EXISTS "${WORK}/${name}/.git")
     execute_process(COMMAND ${git} init -q WORKING_DIRECTORY "${WORK}/${name}" COMMAND_ERROR_IS_FATAL ANY)
   endif()
-  foreach(args "add -A" "-c user.name=px -c user.email=px@localhost commit -q -m dep" "tag ${tag}")
+  foreach(args "add -A" "-c user.name=biga -c user.email=biga@localhost commit -q -m dep" "tag ${tag}")
     separate_arguments(args UNIX_COMMAND "${args}")
     execute_process(COMMAND ${git} ${args} WORKING_DIRECTORY "${WORK}/${name}" COMMAND_ERROR_IS_FATAL ANY)
   endforeach()
@@ -41,23 +41,23 @@ ${after}
   commit(${name} v${version})
 endfunction()
 
-function(px expected_rc regex)
-  execute_process(COMMAND "${PX}" ${ARGN} WORKING_DIRECTORY "${src}"
+function(biga expected_rc regex)
+  execute_process(COMMAND "${BIGA}" ${ARGN} WORKING_DIRECTORY "${src}"
     OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
   string(REGEX REPLACE "[ \r\n]+" " " flat "${out}")
   if(NOT rc EQUAL expected_rc OR NOT flat MATCHES "${regex}")
-    message(FATAL_ERROR "px ${ARGN}: exit ${rc}, expected ${expected_rc} and '${regex}':\n${out}")
+    message(FATAL_ERROR "biga ${ARGN}: exit ${rc}, expected ${expected_rc} and '${regex}':\n${out}")
   endif()
   set(out "${flat}" PARENT_SCOPE)
 endfunction()
 
 # The whole tree, as printed.
 function(tree expected)
-  execute_process(COMMAND "${PX}" tree ${ARGN} WORKING_DIRECTORY "${src}"
+  execute_process(COMMAND "${BIGA}" tree ${ARGN} WORKING_DIRECTORY "${src}"
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
   string(REPLACE "\r" "" out "${out}")
   if(rc OR NOT out STREQUAL expected)
-    message(FATAL_ERROR "px tree ${ARGN}: exit ${rc}, expected\n${expected}got\n${out}${err}")
+    message(FATAL_ERROR "biga tree ${ARGN}: exit ${rc}, expected\n${expected}got\n${out}${err}")
   endif()
 endfunction()
 
@@ -68,7 +68,7 @@ function(deps)
     string(REPLACE "@" ";" dep "${dep}")
     list(GET dep 0 name)
     list(GET dep 1 tag)
-    string(APPEND text "px_import_dependency(${name}::${name} REPOSITORY \"${url}/${name}\" TAG ${tag})\n")
+    string(APPEND text "biga_import_dependency(${name}::${name} REPOSITORY \"${url}/${name}\" TAG ${tag})\n")
   endforeach()
   file(WRITE "${src}/cmake/deps.cmake" "${text}")
 endfunction()
@@ -147,23 +147,23 @@ if(NOT base_POPULATED)
 endif()
 add_subdirectory(\${base_SOURCE_DIR} \${base_BINARY_DIR}/always)" "target_link_libraries(always PUBLIC base::base)")
 
-execute_process(COMMAND "${PX}" init project WORKING_DIRECTORY "${WORK}" OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${BIGA}" init project WORKING_DIRECTORY "${WORK}" OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
 foreach(args "app" "util;--lib" "util;--test")
-  px(0 "" new ${args})
+  biga(0 "" new ${args})
 endforeach()
 file(WRITE "${src}/projects/app/main.cpp" "#include <fetcher.hpp>\nint main() { return fetcher(); }\n")
 file(GLOB mains "${src}/projects/app/*.cpp")
 if(NOT mains STREQUAL "${src}/projects/app/main.cpp")
-  message(FATAL_ERROR "px new app no longer writes main.cpp: ${mains}")
+  message(FATAL_ERROR "biga new app no longer writes main.cpp: ${mains}")
 endif()
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app NO_INSTALL DEPS fetcher::fetcher project::util oldest::oldest)\n")
-file(WRITE "${src}/tests/CMakeLists.txt" "px_make_tests(DEPS project::util)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app NO_INSTALL DEPS fetcher::fetcher project::util oldest::oldest)\n")
+file(WRITE "${src}/tests/CMakeLists.txt" "biga_make_tests(DEPS project::util)\n")
 file(WRITE "${src}/projects/util/CMakeLists.txt"
-  "px_make_lib(util STATIC NO_INSTALL DEPS base::base windows:taker::taker linux:taker::taker macos:taker::taker PRIVATE_DEPS easy::easy)\n")
+  "biga_make_lib(util STATIC NO_INSTALL DEPS base::base windows:taker::taker linux:taker::taker macos:taker::taker PRIVATE_DEPS easy::easy)\n")
 
 # Imported before: one copy, the project's, built and run. Each asks for 2.0.
 deps(base@v1.0 packager@v1.0 fetcher@v1.1 taker@v1.0 easy@v1.0 oldest@v1.0)
-px(11 "maybe: fetcher::fetcher asks for base::base v2.0, but v1.0 is used, imported by project. To use that one: px update base::base@v2.0. Who uses it: px tree --who base::base.*maybe: taker::taker asks for base::base v2.0" run app)
+biga(11 "maybe: fetcher::fetcher asks for base::base v2.0, but v1.0 is used, imported by project. To use that one: biga update base::base@v2.0. Who uses it: biga tree --who base::base.*maybe: taker::taker asks for base::base v2.0" run app)
 if(NOT out MATCHES "If fetcher::fetcher fetches base, it gets base::base v1.0" OR out MATCHES "easy::easy asks|asks for taker"
     OR NOT out MATCHES "If packager::packager fetches base, it gets" OR NOT out MATCHES "If oldest::oldest fetches Base, it gets")
   message(FATAL_ERROR "expected base shared by its three fetchers, and nothing of easy:\n${out}")
@@ -180,7 +180,7 @@ tree("app
    `- taker::taker v1.0
       `- base::base v1.0  maybe: v2.0 is asked for
 
-Used by no target (px remove <dependency>):
+Used by no target (biga remove <dependency>):
   packager::packager v1.0
 ")
 tree("base::base v1.0
@@ -198,12 +198,12 @@ tree("base::base v1.0
 `- util (static)  DEPS  (above)
 " --who base)
 tree("packager::packager v1.0
-   no target uses it: px remove packager::packager
+   no target uses it: biga remove packager::packager
 " --who packager)
 tree("taker::taker v1.0\n`- base::base v1.0  maybe: v2.0 is asked for\n" taker)
-px(1 "no target or dependency nope. There are: app, base::base," tree nope)
+biga(1 "no target or dependency nope. There are: app, base::base," tree nope)
 # Said once, then a line.
-px(0 "px warning: maybe: fetcher::fetcher asks for base::base v2.0, v1.0 is used .in full" config)
+biga(0 "biga warning: maybe: fetcher::fetcher asks for base::base v2.0, v1.0 is used .in full" config)
 # In the other order, with what base makes in its build dir: the later one still
 # gets base's dirs.
 deps(base@v1.0 oldest@v1.0 fetcher@v1.1 taker@v1.0 easy@v1.0)
@@ -216,52 +216,52 @@ foreach(order "oldest fetcher taker" "fetcher oldest taker" "taker oldest always
   file(READ "${src}/cmake/deps.cmake" text)
   file(WRITE "${src}/cmake/deps.cmake" "set(NEEDS_MADE ON)\n${text}")
   execute_process(COMMAND ${CMAKE_COMMAND} -E rm -rf "${src}/.build")
-  px(11 "" run app)
+  biga(11 "" run app)
 endforeach()
 # Without the import, in the same build dir: the dep's own.
 file(READ "${src}/projects/app/CMakeLists.txt" app)
 file(READ "${src}/projects/util/CMakeLists.txt" util)
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app NO_INSTALL DEPS fetcher::fetcher)\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util STATIC NO_INSTALL)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app NO_INSTALL DEPS fetcher::fetcher)\n")
+file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util STATIC NO_INSTALL)\n")
 deps(fetcher@v1.1)
-px(12 "" run app)
+biga(12 "" run app)
 file(WRITE "${src}/projects/app/CMakeLists.txt" "${app}")
 file(WRITE "${src}/projects/util/CMakeLists.txt" "${util}")
 deps(base@v1.0 fetcher@v1.1 oldest@v1.0 taker@v1.0 easy@v1.0)
 # One name, two libraries: the first dep only names it, the second fetches it.
-file(APPEND "${src}/cmake/deps.cmake" "px_import_dependency(namesake::namesake REPOSITORY \"${url}/namesake\" TAG v1.0)\n")
-px(1 "maybe: namesake::namesake fetches another library called base, but gets base::base: .*import that library too, before namesake::namesake" config)
+file(APPEND "${src}/cmake/deps.cmake" "biga_import_dependency(namesake::namesake REPOSITORY \"${url}/namesake\" TAG v1.0)\n")
+biga(1 "maybe: namesake::namesake fetches another library called base, but gets base::base: .*import that library too, before namesake::namesake" config)
 deps(base@v1.0 packager@v1.0 fetcher@v1.1 taker@v1.0 easy@v1.0 oldest@v1.0)
-px(0 "" config)
-px(11 "" run app)
-px(0 "" tree project::util)
+biga(0 "" config)
+biga(11 "" run app)
+biga(0 "" tree project::util)
 # What a version gives: nothing more to say.
-px(0 "" update base@v2.0)
-px(12 "" run app)
-px(0 "base::base v2.0" tree)
+biga(0 "" update base@v2.0)
+biga(12 "" run app)
+biga(0 "base::base v2.0" tree)
 if(out MATCHES "maybe")
   message(FATAL_ERROR "nobody asks for another version now:\n${out}")
 endif()
 # Off: CMake's error, as each makes its own.
 deps(base@v1.0 fetcher@v1.1 taker@v1.0 easy@v1.0 oldest@v1.0)
-execute_process(COMMAND ${CMAKE_COMMAND} --preset debug -D PX_DEPS_ONE_COPY=OFF WORKING_DIRECTORY "${src}"
+execute_process(COMMAND ${CMAKE_COMMAND} --preset debug -D BIGA_DEPS_ONE_COPY=OFF WORKING_DIRECTORY "${src}"
   OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
 if(NOT rc OR NOT out MATCHES "cannot create target \"base\"")
-  message(FATAL_ERROR "PX_DEPS_ONE_COPY=OFF: expected both copies' error:\n${out}")
+  message(FATAL_ERROR "BIGA_DEPS_ONE_COPY=OFF: expected both copies' error:\n${out}")
 endif()
 execute_process(COMMAND ${CMAKE_COMMAND} -E rm -rf "${src}/.build")
 
 # Imported after: said, with what to do.
 deps(fetcher@v1.1 base@v1.0 taker@v1.0 easy@v1.0 oldest@v1.0)
-px(1 "bring base::base, one declared in cmake/deps.cmake:2: fetcher::fetcher, imported before, already fetched its own v2.0. Put this import above fetcher::fetcher's, and both use it" tree)
+biga(1 "bring base::base, one declared in cmake/deps.cmake:2: fetcher::fetcher, imported before, already fetched its own v2.0. Put this import above fetcher::fetcher's, and both use it" tree)
 execute_process(COMMAND ${CMAKE_COMMAND} -E rm -rf "${src}/.build")
 
 # Not imported: the dep's own, which the lock doesn't hold. One of the same
 # name from another repo is another library.
 deps(fetcher@v1.1)
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app NO_INSTALL DEPS fetcher::fetcher project::util)\n")
-file(APPEND "${src}/cmake/deps.cmake" "px_import_prebuilt(sdk::sdk DIR \"${WORK}/base\")\nfind_package(Threads REQUIRED)\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util SHARED NO_INSTALL DEPS sdk::sdk PRIVATE_DEPS Threads::Threads)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app NO_INSTALL DEPS fetcher::fetcher project::util)\n")
+file(APPEND "${src}/cmake/deps.cmake" "biga_import_prebuilt(sdk::sdk DIR \"${WORK}/base\")\nfind_package(Threads REQUIRED)\n")
+file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util SHARED NO_INSTALL DEPS sdk::sdk PRIVATE_DEPS Threads::Threads)\n")
 tree("app
 |- fetcher::fetcher v1.1
 |  `- base 2.0  fetched by fetcher::fetcher, not in deps.lock
@@ -270,9 +270,9 @@ tree("app
    `- Threads::Threads  system  PRIVATE_DEPS
 ")
 deps(base@v1.0 namesake@v1.0)
-file(WRITE "${src}/projects/app/CMakeLists.txt" "px_make_exe(app NO_INSTALL DEPS base::base)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app NO_INSTALL DEPS base::base)\n")
 file(WRITE "${src}/projects/app/main.cpp" "int main() {}\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util STATIC NO_INSTALL DEPS namesake::namesake)\n")
+file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util STATIC NO_INSTALL DEPS namesake::namesake)\n")
 tree("app
 `- base::base v1.0
 util (static)
@@ -280,15 +280,15 @@ util (static)
    `- other 1.0  fetched by namesake::namesake, not in deps.lock
 ")
 
-# A nested px project's import of another version: who asks for which.
-execute_process(COMMAND "${PX}" init child WORKING_DIRECTORY "${WORK}" OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
-execute_process(COMMAND "${PX}" new core --lib WORKING_DIRECTORY "${WORK}/child" OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
-file(WRITE "${WORK}/child/cmake/deps.cmake" "px_import_dependency(base::base REPOSITORY \"${url}/base\" TAG v2.0)\n")
-file(WRITE "${WORK}/child/projects/core/CMakeLists.txt" "px_make_lib(core STATIC PRIVATE_DEPS base::base)\n")
+# A nested biga project's import of another version: who asks for which.
+execute_process(COMMAND "${BIGA}" init child WORKING_DIRECTORY "${WORK}" OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${BIGA}" new core --lib WORKING_DIRECTORY "${WORK}/child" OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
+file(WRITE "${WORK}/child/cmake/deps.cmake" "biga_import_dependency(base::base REPOSITORY \"${url}/base\" TAG v2.0)\n")
+file(WRITE "${WORK}/child/projects/core/CMakeLists.txt" "biga_make_lib(core STATIC PRIVATE_DEPS base::base)\n")
 commit(child v1.0)
-file(WRITE "${src}/cmake/deps.cmake" "px_import_dependency(base::base REPOSITORY \"${url}/base\" TAG v1.0)
-px_import_dependency(child::core REPOSITORY \"${url}/child\" TAG v1.0)\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "px_make_lib(util STATIC NO_INSTALL DEPS child::core)\n")
-px(0 "px warning: child imports base::base v2.0, but v1.0 is used, imported before by project. To use that one: px update base::base@v2.0" config)
+file(WRITE "${src}/cmake/deps.cmake" "biga_import_dependency(base::base REPOSITORY \"${url}/base\" TAG v1.0)
+biga_import_dependency(child::core REPOSITORY \"${url}/child\" TAG v1.0)\n")
+file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util STATIC NO_INSTALL DEPS child::core)\n")
+biga(0 "biga warning: child imports base::base v2.0, but v1.0 is used, imported before by project. To use that one: biga update base::base@v2.0" config)
 tree("child::core v1.0\n`- base::base v1.0  v2.0 is asked for\n" core)
-message(STATUS "px tree: checked")
+message(STATUS "biga tree: checked")

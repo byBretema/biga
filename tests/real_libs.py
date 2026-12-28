@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Real, popular libraries through px, as a user has them (CONTRIBUTING.md
+"""Real, popular libraries through biga, as a user has them (CONTRIBUTING.md
 "Real libraries"). Not in ctest nor CI: it needs the network and takes minutes.
 
     just test_real [<name>...]         # python3 tests/real_libs.py [<name>...]
     just test_real fmt curl@curl-8_11_0
-    just test_real --cache             # with PX_DEPS_CACHE, its dir .build/real/cache
+    just test_real --cache             # with BIGA_DEPS_CACHE, its dir .build/real/cache
 
-Each one: px init, px add (its latest release, or the version after @), a lib
-that has it in its headers, px install, then a plain CMake project that finds the
+Each one: biga init, biga add (its latest release, or the version after @), a lib
+that has it in its headers, biga install, then a plain CMake project that finds the
 package, builds and runs. The latest release on purpose: a library that changes
 how it installs is what this finds. One dir per library in .build/real/<name>,
 with a log.txt; only the fetched sources are kept between runs."""
@@ -26,11 +26,11 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / ".build/real"
 BIN = OUT / "venv" / ("Scripts" if os.name == "nt" else "bin")
-PX = BIN / ("px.exe" if os.name == "nt" else "px")  # this checkout's, not the installed one
+BIGA = BIN / ("biga.exe" if os.name == "nt" else "biga")  # this checkout's, not the installed one
 
-# name: (what px add takes, or --conan <requirement> <what px add --system takes>
+# name: (what biga add takes, or --conan <requirement> <what biga add --system takes>
 #        [<Conan option>...], target in DEPS, include, an int expression that is 0,
-#        the OPTIONS it doesn't configure without: px link finds the install ones).
+#        the OPTIONS it doesn't configure without: biga link finds the install ones).
 # Those that aren't installed, or need a package that isn't, are skipped (--no-skip: fail).
 LIBS = {
     "fmt": ("fmtlib/fmt", "fmt::fmt", "fmt/format.h", 'fmt::format("{}", 42) != "42"', ""),
@@ -103,10 +103,10 @@ def check(name, jobs, cache=False):
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     log = work / "log.txt"
-    env = {**os.environ, "PX_DIR": (REPO / "framework").as_posix(), "PX_DEPS_DIR": (OUT / "deps").as_posix(),
+    env = {**os.environ, "BIGA_DIR": (REPO / "framework").as_posix(), "BIGA_DEPS_DIR": (OUT / "deps").as_posix(),
            "CMAKE_BUILD_PARALLEL_LEVEL": str(jobs)}
     if cache:
-        env.update(PX_DEPS_CACHE="ON", PX_DEPS_CACHE_DIR=(OUT / "cache").as_posix())
+        env.update(BIGA_DEPS_CACHE="ON", BIGA_DEPS_CACHE_DIR=(OUT / "cache").as_posix())
     if not system:
         env.pop("CMAKE_PREFIX_PATH", None)
 
@@ -127,12 +127,12 @@ def check(name, jobs, cache=False):
             raise Failed(f"exit {rc}: {' '.join(map(str, command))}\n{end()}")
         return rc
 
-    def px(*args, **kw):
-        return run(PX, *args, **kw)
+    def biga(*args, **kw):
+        return run(BIGA, *args, **kw)
 
-    px("init", "own", cwd=work)
+    biga("init", "own", cwd=work)
     own = work / "own"
-    px("new", "--lib", "wrap", cwd=own)
+    biga("new", "--lib", "wrap", cwd=own)
     toolchain = []
     if conan:  # as docs/dependencies.md says, "Conan 2"
         requirement, package, *settings = conan
@@ -148,10 +148,10 @@ def check(name, jobs, cache=False):
         (own / "CMakeUserPresets.json").write_text(json.dumps({"version": 8, "include": ["CMakePresets.json"], "configurePresets": [
             {"name": "with-conan", "inherits": "debug",
              "toolchainFile": "${sourceDir}/.build/conan/conan_toolchain.cmake"}]}), encoding="utf-8")
-        px("build", "--preset", "with-conan", cwd=own)
+        biga("build", "--preset", "with-conan", cwd=own)
         toolchain = ["-D", f"CMAKE_TOOLCHAIN_FILE={(own / '.build/conan/conan_toolchain.cmake').as_posix()}"]
     deps = own / "cmake/deps.cmake"
-    failed = px("add", *source.split(), *([] if system or name == "stb" else ["--target", target]),
+    failed = biga("add", *source.split(), *([] if system or name == "stb" else ["--target", target]),
                 *(["--keep"] if options else []), cwd=own, may_fail=True)
     if failed:
         text = log.read_text(encoding="utf-8", errors="replace")
@@ -160,35 +160,35 @@ def check(name, jobs, cache=False):
             return "skipped, not installed"
         if needs:
             return f"skipped, it needs {needs[1]}"
-        raise Failed(f"px add failed\n{end()}")
+        raise Failed(f"biga add failed\n{end()}")
     if options:
         text = deps.read_text(encoding="utf-8")
         text, kept = re.subn(r"# OPTIONS( +)<NAME>=<value>", lambda m: f"OPTIONS{m[1]}{options}", text)
-        if not kept:  # px's own, not the comment's example
+        if not kept:  # biga's own, not the comment's example
             text, kept = re.subn(r"(?m)^(  OPTIONS +[^\n]+)", rf"\1 {options}", text)
         if not kept:  # it configures here without them
             end = text.rindex(")")
             text = f"{text[:end]}  OPTIONS {options}\n)\n"
         deps.write_text(text, encoding="utf-8")
-    px("link", target, "wrap", cwd=own)
+    biga("link", target, "wrap", cwd=own)
     (own / "projects/wrap/wrap.hpp").write_text(
         f"#pragma once\n#include <own/wrap/export.hpp>\n#include <{include}>\nOWN_WRAP_API int wrap();\n",
         encoding="utf-8")
     (own / "projects/wrap/wrap.cpp").write_text(
         f'#include "wrap.hpp"\nint wrap() {{ return ({wrong}) ? 1 : 0; }}\n', encoding="utf-8")
-    if conan:  # in the project too: on Windows, px puts the package's DLLs beside it
-        px("new", "app", cwd=own)
-        px("link", target, "app", cwd=own)
+    if conan:  # in the project too: on Windows, biga puts the package's DLLs beside it
+        biga("new", "app", cwd=own)
+        biga("link", target, "app", cwd=own)
         (own / "projects/app/main.cpp").write_text(
             f"#include <{include}>\nint main() {{ return ({wrong}) ? 1 : 0; }}\n", encoding="utf-8")
-        px("run", "app", cwd=own)
-    px("install", cwd=own)
+        biga("run", "app", cwd=own)
+    biga("install", cwd=own)
     if cache:
-        px("tree", cwd=own)
+        biga("tree", cwd=own)
         # What its package leaves in the CMake cache must not make another build.
         repo = LIBS[name][0].rpartition("/")[2].partition("@")[0].removesuffix(".git")
         before = set((OUT / "cache/pkg").glob(f"{repo}-*"))
-        px("config", cwd=own)
+        biga("config", cwd=own)
         if set((OUT / "cache/pkg").glob(f"{repo}-*")) != before:
             raise Failed("configuring again built it again")
 
@@ -228,17 +228,17 @@ target_link_libraries(use PRIVATE own::wrap)
 
 def main():
     sys.stdout.reconfigure(errors="replace")  # a log's characters, in Windows' code page
-    parser = argparse.ArgumentParser(description="Real libraries through px: add, install, use from plain CMake.")
+    parser = argparse.ArgumentParser(description="Real libraries through biga: add, install, use from plain CMake.")
     parser.add_argument("names", nargs="*", metavar="<name>[@<version>]", help=f"default all: {', '.join(LIBS)}")
     parser.add_argument("-j", type=int, default=2, help="libraries at once (default 2)")
-    parser.add_argument("--cache", action="store_true", help="with PX_DEPS_CACHE, from an empty cache")
+    parser.add_argument("--cache", action="store_true", help="with BIGA_DEPS_CACHE, from an empty cache")
     parser.add_argument("--no-skip", action="store_true", help="one that isn't installed fails, where all should be")
     args = parser.parse_args()
     unknown = [n for n in args.names if n.partition("@")[0] not in LIBS]
     if unknown:
         parser.error(f"unknown {', '.join(unknown)}; there are {', '.join(LIBS)}")
     names = args.names or list(LIBS)
-    if not PX.is_file():
+    if not BIGA.is_file():
         subprocess.run([sys.executable, "-m", "venv", str(OUT / "venv")], check=True)
         subprocess.run([str(BIN / "python"), "-m", "pip", "install", "-q", "--disable-pip-version-check",
                         "-e", str(REPO)], check=True)

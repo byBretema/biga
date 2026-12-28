@@ -1,5 +1,5 @@
 #-------------------------------------------------------------------------------
-# px_import_dependency(<ns>::<target> <source> TAG <ref> [INCLUDE_DIR <dir>] [...])
+# biga_import_dependency(<ns>::<target> <source> TAG <ref> [INCLUDE_DIR <dir>] [...])
 #
 #   <source>         REPOSITORY <url> | GITHUB <org/repo> | GITLAB <org/repo>
 #                    | BITBUCKET <org/repo> | CODEBERG <org/repo>
@@ -8,26 +8,26 @@
 #                    target declares (needed without a target, or with several)
 #   OPTIONS          KEY=VALUE cache entries for the dep's own CMake; CMAKE_*: variables
 #                    of its directory only
-#   DEFINES          macros for px targets using the dep; the dep's own build
+#   DEFINES          macros for biga targets using the dep; the dep's own build
 #                    never sees them (ABI switches go in OPTIONS)
-#   PATCH            .patch/.diff files or CMake scripts (PX_DEP_SOURCE_DIR:
+#   PATCH            .patch/.diff files or CMake scripts (BIGA_DEP_SOURCE_DIR:
 #                    the checkout), applied in order; see cmake/patches/README.md
 #   SUBMODULES       OFF, or the submodule paths to fetch; default: all of them
 #                    (as FetchContent), recursive, shallow
-#   BUILD_TYPE       overrides PX_DEPS_BUILD_TYPE (empty: the project's)
+#   BUILD_TYPE       overrides BIGA_DEPS_BUILD_TYPE (empty: the project's)
 #   COMPILERS        minimum versions, <CMAKE_CXX_COMPILER_ID>=<version>
 #   PACKAGE          find_package name, when it isn't <ns>
-#   INSTALL_HEADERS  px installs the INCLUDE_DIR headers instead of the dep's own
+#   INSTALL_HEADERS  biga installs the INCLUDE_DIR headers instead of the dep's own
 #                    install rules; automatic for header-only targets linking
 #                    nothing but the system's libraries. With dirs or files in it, only those (Eigen,
 #                    whose INCLUDE_DIR is its whole repo)
-#   CACHE OFF        with PX_DEPS_CACHE: built in the project, as without it, its
-#                    sources in PX_DEPS_DIR (to edit or debug them, or when it
+#   CACHE OFF        with BIGA_DEPS_CACHE: built in the project, as without it, its
+#                    sources in BIGA_DEPS_DIR (to edit or debug them, or when it
 #                    can't be built apart)
 #   DUPLICATE_OK     a copy in each shared lib linking it is fine (no state to
 #                    share): no end-of-configure warning about it
 #
-# PX_DEPS_MIRROR (or $PX_DEPS_MIRROR): <url prefix>=<mirror prefix> pairs; a
+# BIGA_DEPS_MIRROR (or $BIGA_DEPS_MIRROR): <url prefix>=<mirror prefix> pairs; a
 # dep whose URL starts with a prefix is fetched from the mirror, the first
 # match, but keeps its URL everywhere else (deps dir, stamp, deps.lock), so
 # a mirror on or off changes no checkout.
@@ -37,10 +37,10 @@
 # usable rules, generate fails with "requires target <x> that is not in any
 # export set": turn them on, or keep the dep in PRIVATE_DEPS of a SHARED lib.
 #
-# cmake/deps.lock (PX_DEPS_LOCK, empty: none): the commit each dep's URL@TAG
+# cmake/deps.lock (BIGA_DEPS_LOCK, empty: none): the commit each dep's URL@TAG
 # resolved to, written on configure. A dep whose URL@TAG matches its line is
 # fetched at that commit, so a moved tag or branch doesn't change the build.
-# `px update` moves one: a line only dropped keeps sources already in PX_DEPS_DIR.
+# `biga update` moves one: a line only dropped keeps sources already in BIGA_DEPS_DIR.
 #-------------------------------------------------------------------------------
 
 include(FetchContent)
@@ -49,40 +49,40 @@ include("${CMAKE_CURRENT_LIST_DIR}/deps_graph.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/dep_store.cmake")
 find_package(Git REQUIRED)
 
-# Sources are shared across build dirs (PX_DEPS_DIR); build trees are not.
+# Sources are shared across build dirs (BIGA_DEPS_DIR); build trees are not.
 set(FETCHCONTENT_BASE_DIR "${CMAKE_BINARY_DIR}/_deps")
 set(FETCHCONTENT_QUIET ON)
 
-# Deps are shared and the first import wins, so only the outermost px
+# Deps are shared and the first import wins, so only the outermost biga
 # project's lock is read, and written only when it's the top-level project.
-get_property(__lock_set GLOBAL PROPERTY __px_lock SET)
+get_property(__lock_set GLOBAL PROPERTY __biga_lock SET)
 if(NOT __lock_set)
-  if(NOT DEFINED PX_DEPS_LOCK)
-    set(PX_DEPS_LOCK "${PROJECT_SOURCE_DIR}/cmake/deps.lock")
+  if(NOT DEFINED BIGA_DEPS_LOCK)
+    set(BIGA_DEPS_LOCK "${PROJECT_SOURCE_DIR}/cmake/deps.lock")
   endif()
   set(__lock_lines "")
-  if(PX_DEPS_LOCK AND EXISTS "${PX_DEPS_LOCK}")
+  if(BIGA_DEPS_LOCK AND EXISTS "${BIGA_DEPS_LOCK}")
     # A pull that changes it reconfigures (the build fetches the new commits).
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PX_DEPS_LOCK}")
-    file(STRINGS "${PX_DEPS_LOCK}" __lock_lines REGEX "^[^#]")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${BIGA_DEPS_LOCK}")
+    file(STRINGS "${BIGA_DEPS_LOCK}" __lock_lines REGEX "^[^#]")
     # No format line: written before formats (0.1.x), the same as 1.
     list(FILTER __lock_lines EXCLUDE REGEX "^format ")
-    file(STRINGS "${PX_DEPS_LOCK}" __lock_format REGEX "^format ")
+    file(STRINGS "${BIGA_DEPS_LOCK}" __lock_format REGEX "^format ")
     if(__lock_format AND NOT __lock_format STREQUAL "format 1")
-      px_log_fatal("${PX_DEPS_LOCK}: '${__lock_format}' is from a newer px, which this one (${PX_VERSION}) can't read")
+      biga_log_fatal("${BIGA_DEPS_LOCK}: '${__lock_format}' is from a newer biga, which this one (${BIGA_VERSION}) can't read")
     endif()
   endif()
-  set_property(GLOBAL PROPERTY __px_lock "${__lock_lines}")
-  set_property(GLOBAL PROPERTY __px_lock_out "")
-  if(PX_DEPS_LOCK AND PROJECT_IS_TOP_LEVEL)
-    cmake_language(DEFER CALL __px_write_lock "${PX_DEPS_LOCK}")
+  set_property(GLOBAL PROPERTY __biga_lock "${__lock_lines}")
+  set_property(GLOBAL PROPERTY __biga_lock_out "")
+  if(BIGA_DEPS_LOCK AND PROJECT_IS_TOP_LEVEL)
+    cmake_language(DEFER CALL __biga_write_lock "${BIGA_DEPS_LOCK}")
   endif()
 endif()
 
 
-function(px_import_dependency qualified)
-  if(PX_DEPS_CACHE)
-    __px_store_outer()
+function(biga_import_dependency qualified)
+  if(BIGA_DEPS_CACHE)
+    __biga_store_outer()
   endif()
   cmake_parse_arguments(ARG "DUPLICATE_OK"
     "REPOSITORY;GITHUB;GITLAB;BITBUCKET;CODEBERG;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE;CACHE"
@@ -93,13 +93,13 @@ function(px_import_dependency qualified)
   endif()
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
-    px_log_fatal("px_import_dependency(${qualified}): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
+    biga_log_fatal("biga_import_dependency(${qualified}): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
   endif()
 
   string(REPLACE "::" ";" parts "${qualified}")
   list(LENGTH parts len)
   if(NOT len EQUAL 2)
-    px_log_fatal("px_import_dependency: first arg must be ns::target, got '${qualified}'")
+    biga_log_fatal("biga_import_dependency: first arg must be ns::target, got '${qualified}'")
   endif()
   list(GET parts 0 ns)
   list(GET parts 1 name)
@@ -122,7 +122,7 @@ function(px_import_dependency qualified)
   endforeach()
   list(LENGTH sources len)
   if(len GREATER 1)
-    px_log_fatal("px_import_dependency(${qualified}): one source only, got ${sources}")
+    biga_log_fatal("biga_import_dependency(${qualified}): one source only, got ${sources}")
   endif()
   set(missing "")
   if(NOT url)
@@ -133,57 +133,57 @@ function(px_import_dependency qualified)
   endif()
   if(missing)
     list(JOIN missing ", " missing)
-    px_log_fatal("px_import_dependency(${qualified}): needs ${missing}")
+    biga_log_fatal("biga_import_dependency(${qualified}): needs ${missing}")
   endif()
   # Cache entries for the dep's own configure: an if() there sees the text,
   # not the value; target_* calls passing it on still evaluate it.
   if(ARG_OPTIONS MATCHES "\\$<")
-    px_log_warning("px_import_dependency(${qualified}): OPTIONS hold a generator expression, which "
+    biga_log_warning("biga_import_dependency(${qualified}): OPTIONS hold a generator expression, which "
       "the dep's CMake gets unevaluated: fine if it only passes the value to target_* calls, "
       "wrong in an if(). For a condition, compute a plain variable first, e.g. "
       "if(<cond>) set(x ON) endif(), then OPTIONS NAME=\${x}")
   endif()
 
-  __px_check_compilers("px_import_dependency(${qualified})" ${ARG_COMPILERS})
+  __biga_check_compilers("biga_import_dependency(${qualified})" ${ARG_COMPILERS})
   if(DEFINED ARG_SUBMODULES AND "${ARG_SUBMODULES}" STREQUAL "")
-    px_log_fatal("px_import_dependency(${qualified}): SUBMODULES needs OFF or the submodule paths")
+    biga_log_fatal("biga_import_dependency(${qualified}): SUBMODULES needs OFF or the submodule paths")
   endif()
   if("OFF" IN_LIST ARG_SUBMODULES AND NOT ARG_SUBMODULES STREQUAL "OFF")
-    px_log_fatal("px_import_dependency(${qualified}): SUBMODULES takes OFF or paths, not both")
+    biga_log_fatal("biga_import_dependency(${qualified}): SUBMODULES takes OFF or paths, not both")
   endif()
 
   if("CACHE" IN_LIST ARG_KEYWORDS_MISSING_VALUES OR (DEFINED ARG_CACHE AND NOT ARG_CACHE MATCHES "^(ON|OFF)$"))
-    px_log_fatal("px_import_dependency(${qualified}): CACHE takes ON or OFF, got '${ARG_CACHE}'")
+    biga_log_fatal("biga_import_dependency(${qualified}): CACHE takes ON or OFF, got '${ARG_CACHE}'")
   endif()
 
-  __px_repo_id(fetch_id "${url}")
-  set(src "${PX_DEPS_DIR}/${fetch_id}-src")
+  __biga_repo_id(fetch_id "${url}")
+  set(src "${BIGA_DEPS_DIR}/${fetch_id}-src")
 
-  set(build_type "${PX_DEPS_BUILD_TYPE}")
+  set(build_type "${BIGA_DEPS_BUILD_TYPE}")
   if(DEFINED ARG_BUILD_TYPE)
     set(build_type "${ARG_BUILD_TYPE}")
   endif()
-  if(__px_multi_config)
+  if(__biga_multi_config)
     set(build_type "")
   endif()
   # A repo is configured once (its first import): a later import of it (another
-  # of its targets, a nested px project's) can't change its OPTIONS or build type.
-  get_property(configured GLOBAL PROPERTY __px_configured_${fetch_id} SET)
+  # of its targets, a nested biga project's) can't change its OPTIONS or build type.
+  get_property(configured GLOBAL PROPERTY __biga_configured_${fetch_id} SET)
   if(configured)
     set(asked "")
-    if(DEFINED ARG_BUILD_TYPE AND NOT __px_multi_config)
+    if(DEFINED ARG_BUILD_TYPE AND NOT __biga_multi_config)
       set(asked "${build_type}")
     endif()
-    __px_check_reimport(${qualified} ${fetch_id} "${ARG_OPTIONS}" "${asked}")
-    get_property(build_type GLOBAL PROPERTY __px_build_type_${fetch_id})
+    __biga_check_reimport(${qualified} ${fetch_id} "${ARG_OPTIONS}" "${asked}")
+    get_property(build_type GLOBAL PROPERTY __biga_build_type_${fetch_id})
     set(ARG_OPTIONS "")
   else()
-    __px_warn_fetched_before(${qualified} ${fetch_id})
-    set_property(GLOBAL PROPERTY __px_configured_${fetch_id} ${qualified})
-    set_property(GLOBAL PROPERTY __px_tag_${fetch_id} "${ARG_TAG}")
-    set_property(GLOBAL PROPERTY __px_importer_${fetch_id} "${PROJECT_NAME}")
-    set_property(GLOBAL PROPERTY __px_options_${fetch_id} "${ARG_OPTIONS}")
-    set_property(GLOBAL PROPERTY __px_build_type_${fetch_id} "${build_type}")
+    __biga_warn_fetched_before(${qualified} ${fetch_id})
+    set_property(GLOBAL PROPERTY __biga_configured_${fetch_id} ${qualified})
+    set_property(GLOBAL PROPERTY __biga_tag_${fetch_id} "${ARG_TAG}")
+    set_property(GLOBAL PROPERTY __biga_importer_${fetch_id} "${PROJECT_NAME}")
+    set_property(GLOBAL PROPERTY __biga_options_${fetch_id} "${ARG_OPTIONS}")
+    set_property(GLOBAL PROPERTY __biga_build_type_${fetch_id} "${build_type}")
   endif()
 
   set(shared_was "")
@@ -192,11 +192,11 @@ function(px_import_dependency qualified)
     set(shared_was "$CACHE{BUILD_SHARED_LIBS}")
     set(shared_cached ON)
   endif()
-  __px_warn_plain_shared("${shared_cached}" "${shared_was}")
+  __biga_warn_plain_shared("${shared_cached}" "${shared_was}")
 
   # Built apart, once per machine (dep_store.cmake); what can't be goes on here.
-  if(PX_DEPS_CACHE AND NOT qualified STREQUAL "px_add::px_add")
-    __px_store_import(stored)
+  if(BIGA_DEPS_CACHE AND NOT qualified STREQUAL "biga_add::biga_add")
+    __biga_store_import(stored)
     if(stored)
       return()
     endif()
@@ -213,41 +213,41 @@ function(px_import_dependency qualified)
     set(testing_cached ON)
   endif()
   get_cmake_property(cache_before CACHE_VARIABLES)
-  __px_set_options(${ARG_OPTIONS})
+  __biga_set_options(${ARG_OPTIONS})
 
-  __px_sync_source(status ${qualified} ${ns} "${url}" "${ARG_TAG}" "${ARG_PATCH}" "${ARG_SUBMODULES}"
+  __biga_sync_source(status ${qualified} ${ns} "${url}" "${ARG_TAG}" "${ARG_PATCH}" "${ARG_SUBMODULES}"
     ${fetch_id} "${src}")
   if(ARG_PATCH)
     string(APPEND status "  (patched)")
   endif()
   if(NOT configured)
-    __px_dep_cache_stamp(cache_stamp ${fetch_id} ${ARG_OPTIONS})
-    __px_restore_dep_cache(${fetch_id} ${cache_stamp})
-    set(__px_dep_before_${fetch_id} "${cache_stamp};${cache_before}" CACHE INTERNAL "")
+    __biga_dep_cache_stamp(cache_stamp ${fetch_id} ${ARG_OPTIONS})
+    __biga_restore_dep_cache(${fetch_id} ${cache_stamp})
+    set(__biga_dep_before_${fetch_id} "${cache_stamp};${cache_before}" CACHE INTERNAL "")
     # Put back below, or by the next configure if this one stops in the dep.
-    set(__px_shared_before "${shared_cached};${shared_was};${testing_cached};${testing_was}" CACHE INTERNAL "")
+    set(__biga_shared_before "${shared_cached};${shared_was};${testing_cached};${testing_was}" CACHE INTERNAL "")
   endif()
 
   if(ARG_OPTIONS AND NOT EXISTS "${src}/CMakeLists.txt")
-    px_log_warning("px_import_dependency(${qualified}): no CMakeLists.txt, OPTIONS are ignored (use DEFINES for macros)")
+    biga_log_warning("biga_import_dependency(${qualified}): no CMakeLists.txt, OPTIONS are ignored (use DEFINES for macros)")
   endif()
-  if(qualified STREQUAL "px_add::px_add")
-    __px_probe_fetched("${src}" "$ENV{__PX_PROBE_OUT}")
+  if(qualified STREQUAL "biga_add::biga_add")
+    __biga_probe_fetched("${src}" "$ENV{__BIGA_PROBE_OUT}")
   endif()
-  set_property(GLOBAL PROPERTY __px_repo_of_${qualified} ${fetch_id})
+  set_property(GLOBAL PROPERTY __biga_repo_of_${qualified} ${fetch_id})
   if(NOT configured)
-    __px_share_imports(${qualified} ${fetch_id} "${src}")
-    set_property(GLOBAL APPEND PROPERTY __px_dep_ids ${fetch_id})
+    __biga_share_imports(${qualified} ${fetch_id} "${src}")
+    set_property(GLOBAL APPEND PROPERTY __biga_dep_ids ${fetch_id})
   endif()
-  __px_build_dep(${qualified} ${fetch_id} "${src}" "${build_type}" ${ARG_OPTIONS})
+  __biga_build_dep(${qualified} ${fetch_id} "${src}" "${build_type}" ${ARG_OPTIONS})
   if(NOT configured)
-    __px_shared_sources(${fetch_id} "${src}")
+    __biga_shared_sources(${fetch_id} "${src}")
   endif()
   if(NOT configured AND ARG_OPTIONS AND EXISTS "${src}/CMakeLists.txt")
-    __px_check_options(${qualified} ${fetch_id} "${src}" "${ARG_TAG}" ${ARG_OPTIONS})
+    __biga_check_options(${qualified} ${fetch_id} "${src}" "${ARG_TAG}" ${ARG_OPTIONS})
   endif()
   if(NOT configured)
-    __px_record_dep_cache(${fetch_id} ${cache_stamp} "${cache_before}")
+    __biga_record_dep_cache(${fetch_id} ${cache_stamp} "${cache_before}")
   endif()
   if(shared_cached)
     set(BUILD_SHARED_LIBS "${shared_was}" CACHE BOOL "Build shared libraries" FORCE)
@@ -259,13 +259,13 @@ function(px_import_dependency qualified)
   else()
     unset(BUILD_TESTING CACHE)
   endif()
-  unset(__px_shared_before CACHE)
+  unset(__biga_shared_before CACHE)
 
-  if(qualified STREQUAL "px_add::px_add")
-    __px_probe_dep("${src}" "$ENV{__PX_PROBE_OUT}")
+  if(qualified STREQUAL "biga_add::biga_add")
+    __biga_probe_dep("${src}" "$ENV{__BIGA_PROBE_OUT}")
   endif()
 
-  __px_add_dependency(real ${qualified} ${ns} ${name} ${ARG_PACKAGE}
+  __biga_add_dependency(real ${qualified} ${ns} ${name} ${ARG_PACKAGE}
     "${src}" "${${fetch_id}_BINARY_DIR}" "${ARG_INCLUDE_DIR}" "${ARG_DEFINES}" "${build_type}" ${install_headers} ${ARG_INSTALL_HEADERS})
   if(NOT real)
     string(APPEND status "  (headers only)")
@@ -273,39 +273,39 @@ function(px_import_dependency qualified)
     string(APPEND status "  (target ${real})")
   endif()
   if("${ARG_INCLUDE_DIR}" STREQUAL "")
-    __px_dep_wrapper(wrapper ${qualified})
-    get_target_property(include_dir ${wrapper} __px_dep_include_dir)
+    __biga_dep_wrapper(wrapper ${qualified})
+    get_target_property(include_dir ${wrapper} __biga_dep_include_dir)
     string(APPEND status "  (include dir ${include_dir})")
   endif()
-  get_property(here GLOBAL PROPERTY __px_store_here_${fetch_id})
+  get_property(here GLOBAL PROPERTY __biga_store_here_${fetch_id})
   if(here AND NOT configured)
     string(APPEND status "  (built here, not in the cache: ${here})")
   endif()
-  px_log_status("${status}")
+  biga_log_status("${status}")
   # A copy in each shared lib is fine (stateless): no duplicate warning.
   if(ARG_DUPLICATE_OK)
-    __px_dep_wrapper(wrapper ${qualified})
-    set_property(TARGET ${wrapper} PROPERTY __px_duplicate_ok ON)
+    __biga_dep_wrapper(wrapper ${qualified})
+    set_property(TARGET ${wrapper} PROPERTY __biga_duplicate_ok ON)
   endif()
 endfunction()
 
 
-# px_dep_source_dir(<ns>::<target> <out>): the dep's checkout (patched), e.g.
+# biga_dep_source_dir(<ns>::<target> <out>): the dep's checkout (patched), e.g.
 # for internal headers outside its INCLUDE_DIR:
-#   px_dep_source_dir(assimp::assimp assimp_src)
+#   biga_dep_source_dir(assimp::assimp assimp_src)
 #   target_include_directories(<target> SYSTEM PRIVATE "${assimp_src}/code")
-function(px_dep_source_dir qualified out)
-  __px_dep_wrapper(wrapper ${qualified})
+function(biga_dep_source_dir qualified out)
+  __biga_dep_wrapper(wrapper ${qualified})
   if(NOT TARGET ${wrapper})
-    px_log_fatal("px_dep_source_dir(${qualified}): not imported with px_import_dependency (yet: cmake/deps.cmake runs first)")
+    biga_log_fatal("biga_dep_source_dir(${qualified}): not imported with biga_import_dependency (yet: cmake/deps.cmake runs first)")
   endif()
-  get_target_property(src ${wrapper} __px_dep_source)
+  get_target_property(src ${wrapper} __biga_dep_source)
   set(${out} "${src}" PARENT_SCOPE)
 endfunction()
 
 
 #-------------------------------------------------------------------------------
-# px_import_prebuilt(<ns>::<target> DIR <dir> [INCLUDE_DIR <dir>] [LIB <file>]
+# biga_import_prebuilt(<ns>::<target> DIR <dir> [INCLUDE_DIR <dir>] [LIB <file>]
 #                    [DLL <file>] [DEFINES ...] [OPTIONAL])
 #
 #   DIR          the library's root, relative to the project's dir or absolute
@@ -315,7 +315,7 @@ endfunction()
 #   LIB          the library, relative to DIR (.so, .dylib, .a, .lib; with DLL,
 #                its import .lib); none: headers only
 #   DLL          Windows: the DLL, relative to DIR
-#   DEFINES      macros for px targets using it
+#   DEFINES      macros for biga targets using it
 #   OPTIONAL     DIR missing: skipped, no target (if(TARGET <ns>::<target>))
 #
 # For libraries that can't be fetched and built (binary-only SDKs). A shared
@@ -324,38 +324,38 @@ endfunction()
 # keep it out of installed libs' DEPS (PRIVATE_DEPS of a SHARED lib, or exes).
 #-------------------------------------------------------------------------------
 
-function(px_import_prebuilt qualified)
+function(biga_import_prebuilt qualified)
   cmake_parse_arguments(ARG "OPTIONAL" "DIR;INCLUDE_DIR;LIB;DLL" "DEFINES" ${ARGN})
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
-    px_log_fatal("px_import_prebuilt(${qualified}): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
+    biga_log_fatal("biga_import_prebuilt(${qualified}): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
   endif()
   if(NOT qualified MATCHES "^[^:]+::[^:]+$")
-    px_log_fatal("px_import_prebuilt: first arg must be ns::target, got '${qualified}'")
+    biga_log_fatal("biga_import_prebuilt: first arg must be ns::target, got '${qualified}'")
   endif()
   if(NOT ARG_DIR)
-    px_log_fatal("px_import_prebuilt(${qualified}): needs DIR")
+    biga_log_fatal("biga_import_prebuilt(${qualified}): needs DIR")
   endif()
   if(NOT DEFINED ARG_INCLUDE_DIR)
     set(ARG_INCLUDE_DIR include)
   endif()
   cmake_path(ABSOLUTE_PATH ARG_DIR BASE_DIRECTORY "${PROJECT_SOURCE_DIR}" NORMALIZE)
 
-  # Nested px projects share it: the first import wins.
+  # Nested biga projects share it: the first import wins.
   if(TARGET ${qualified})
-    px_log_status("Already imported -> ${qualified}")
+    biga_log_status("Already imported -> ${qualified}")
     return()
   endif()
   if(NOT IS_DIRECTORY "${ARG_DIR}")
     if(ARG_OPTIONAL)
-      px_log_status("Not found, OPTIONAL -> ${qualified} (${ARG_DIR})")
+      biga_log_status("Not found, OPTIONAL -> ${qualified} (${ARG_DIR})")
       return()
     endif()
-    px_log_fatal("px_import_prebuilt(${qualified}): DIR ${ARG_DIR} not found")
+    biga_log_fatal("biga_import_prebuilt(${qualified}): DIR ${ARG_DIR} not found")
   endif()
   foreach(file IN ITEMS "${ARG_INCLUDE_DIR}" "${ARG_LIB}" "${ARG_DLL}")
     if(NOT file STREQUAL "" AND NOT EXISTS "${ARG_DIR}/${file}")
-      px_log_fatal("px_import_prebuilt(${qualified}): ${ARG_DIR}/${file} not found")
+      biga_log_fatal("biga_import_prebuilt(${qualified}): ${ARG_DIR}/${file} not found")
     endif()
   endforeach()
 
@@ -375,14 +375,14 @@ function(px_import_prebuilt qualified)
   elseif(ARG_LIB)
     set_target_properties(${qualified} PROPERTIES IMPORTED_LOCATION "${ARG_DIR}/${ARG_LIB}")
   endif()
-  set_property(TARGET ${qualified} PROPERTY __px_prebuilt ON)
-  set_property(GLOBAL APPEND PROPERTY __px_tree_system ${qualified})
-  px_log_status("Prebuilt -> ${qualified} (${ARG_DIR})")
+  set_property(TARGET ${qualified} PROPERTY __biga_prebuilt ON)
+  set_property(GLOBAL APPEND PROPERTY __biga_tree_system ${qualified})
+  biga_log_status("Prebuilt -> ${qualified} (${ARG_DIR})")
 endfunction()
 
 
 #-------------------------------------------------------------------------------
-# px_find_dependency(<package target> [PACKAGE <name>] [VERSION <min>]
+# biga_find_dependency(<package target> [PACKAGE <name>] [VERSION <min>]
 #                    [COMPONENTS ...] [COMPILERS ...] [OPTIONAL])
 #
 #   <package target>  the package's own target (Qt6::Widgets, Threads::Threads,
@@ -398,60 +398,60 @@ endfunction()
 # directory's scope, so its variables and functions are there as after a
 # plain find_package. Installing a lib whose interface links it adds its
 # find_dependency(<name> <VERSION> COMPONENTS ...) to the lib's package
-# config. Not fetched, so none of px_import_dependency's patches, lock,
+# config. Not fetched, so none of biga_import_dependency's patches, lock,
 # flags, BUILD_TYPE or install bundling: the machine provides it, and those
 # installing your package install it too.
 #-------------------------------------------------------------------------------
 
-macro(px_find_dependency)
-  __px_find_dependency_args(__px_find_args ${ARGN})
-  if(__px_find_args)
-    find_package(${__px_find_args})
-    __px_register_system(${ARGN})
+macro(biga_find_dependency)
+  __biga_find_dependency_args(__biga_find_args ${ARGN})
+  if(__biga_find_args)
+    find_package(${__biga_find_args})
+    __biga_register_system(${ARGN})
   endif()
-  unset(__px_find_args)
+  unset(__biga_find_args)
 endmacro()
 
 
 #-------------------------------------------------------------------------------
-# px_runtime_files(<files or dirs>... [DESTINATION <subdir>])
-# px_runtime_files(GENERATED <path> OUTPUT_VARIABLE <var>)
+# biga_runtime_files(<files or dirs>... [DESTINATION <subdir>])
+# biga_runtime_files(GENERATED <path> OUTPUT_VARIABLE <var>)
 #
 # Files the app loads at run time that nothing links (Qt's OpenSSL, plugins,
 # data): copied into the runtime output dir (bin/, bin/<config>/ with
 # multi-config generators) at build, when changed, and
 # installed into bin/. A dir goes as a whole (bin/<dir>/), its files tracked
 # at configure: an added file needs no reconfigure by hand. Top-level project
-# only for install, as px_setup_export.
+# only for install, as biga_setup_export.
 # DESTINATION: into bin/<subdir>/ instead (fonts/, a dir as bin/<subdir>/<dir>/).
 # GENERATED: a file a build step writes (a compiled shader). <var> is the
 # path for that step's add_custom_command(OUTPUT), which must be in the same
 # CMakeLists.txt (configure stops without it): bin/<path> itself, or with
-# multi-config generators a plain path px copies to bin/<config>/<path>;
+# multi-config generators a plain path biga copies to bin/<config>/<path>;
 # installed to bin/<path>.
-# Both forms are built with the dir's target (so `px run <it>` has them), or
+# Both forms are built with the dir's target (so `biga run <it>` has them), or
 # with `all` in a dir without one (deps.cmake).
 #-------------------------------------------------------------------------------
 
-function(px_runtime_files)
+function(biga_runtime_files)
   if(NOT ARGN)
-    px_log_fatal("px_runtime_files: needs files")
+    biga_log_fatal("biga_runtime_files: needs files")
   endif()
   if("GENERATED" IN_LIST ARGN)
-    __px_runtime_generated(${ARGN})
-    set(${__px_out} "${${__px_out}}" PARENT_SCOPE)
+    __biga_runtime_generated(${ARGN})
+    set(${__biga_out} "${${__biga_out}}" PARENT_SCOPE)
     return()
   endif()
   cmake_parse_arguments(ARG "" "DESTINATION" "" ${ARGN})
   if("DESTINATION" IN_LIST ARG_KEYWORDS_MISSING_VALUES OR NOT ARG_UNPARSED_ARGUMENTS)
-    px_log_fatal("px_runtime_files(<files or dirs>... [DESTINATION <subdir>]), got '${ARGN}'")
+    biga_log_fatal("biga_runtime_files(<files or dirs>... [DESTINATION <subdir>]), got '${ARGN}'")
   endif()
   set(dest "${CMAKE_INSTALL_BINDIR}")
   set(prefix "")
-  __px_runtime_dir(runtime)
+  __biga_runtime_dir(runtime)
   if(DEFINED ARG_DESTINATION)
     if(IS_ABSOLUTE "${ARG_DESTINATION}" OR ARG_DESTINATION MATCHES "(^|/)\\.\\.(/|$)")
-      px_log_fatal("px_runtime_files: DESTINATION takes a dir in the exes' dir (fonts), got '${ARG_DESTINATION}'")
+      biga_log_fatal("biga_runtime_files: DESTINATION takes a dir in the exes' dir (fonts), got '${ARG_DESTINATION}'")
     endif()
     cmake_path(NORMAL_PATH ARG_DESTINATION)
     string(REGEX REPLACE "/+$" "" ARG_DESTINATION "${ARG_DESTINATION}")
@@ -466,7 +466,7 @@ function(px_runtime_files)
   foreach(path IN LISTS ARG_UNPARSED_ARGUMENTS)
     cmake_path(ABSOLUTE_PATH path BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE)
     if(NOT EXISTS "${path}")
-      px_log_fatal("px_runtime_files: no such file or dir: ${path}")
+      biga_log_fatal("biga_runtime_files: no such file or dir: ${path}")
     endif()
     cmake_path(GET path FILENAME name)
     if(IS_DIRECTORY "${path}")
@@ -489,7 +489,7 @@ function(px_runtime_files)
       list(APPEND outputs "${output}")
     endforeach()
   endforeach()
-  __px_defer_attach("${outputs}")
+  __biga_defer_attach("${outputs}")
   # PROGRAMS: executable bits kept for tools; harmless on the rest.
   if(PROJECT_IS_TOP_LEVEL)
     if(files)
@@ -500,18 +500,18 @@ function(px_runtime_files)
     endif()
   endif()
   list(JOIN names ", " names)
-  px_log_status("Runtime files -> ${names}")
+  biga_log_status("Runtime files -> ${names}")
 endfunction()
 
 
-# Right away after the dir's px_make_*, else deferred to the end of the
-# caller's dir: its px_make_* may come after.
-function(__px_defer_attach files)
-  get_directory_property(target __px_target)
+# Right away after the dir's biga_make_*, else deferred to the end of the
+# caller's dir: its biga_make_* may come after.
+function(__biga_defer_attach files)
+  get_directory_property(target __biga_target)
   if(target)
-    __px_attach_runtime("${files}")
+    __biga_attach_runtime("${files}")
   else()
-    cmake_language(EVAL CODE "cmake_language(DEFER CALL __px_attach_runtime [[${files}]])")
+    cmake_language(EVAL CODE "cmake_language(DEFER CALL __biga_attach_runtime [[${files}]])")
   endif()
 endfunction()
 
@@ -519,16 +519,16 @@ endfunction()
 # A target of their own: custom command outputs belong to a target of their
 # directory. The dir's target (one per dir) depends on it; without one (or a
 # header-only one), `all` builds it.
-function(__px_attach_runtime files)
-  set(__px_deferred ON)
-  get_property(count GLOBAL PROPERTY __px_runtime_files_n)
+function(__biga_attach_runtime files)
+  set(__biga_deferred ON)
+  get_property(count GLOBAL PROPERTY __biga_runtime_files_n)
   if(count STREQUAL "")
     set(count 0)
   endif()
   math(EXPR next "${count} + 1")
-  set_property(GLOBAL PROPERTY __px_runtime_files_n ${next})
-  set(runtime_target __px_runtime_files_${count})
-  get_directory_property(target __px_target)
+  set_property(GLOBAL PROPERTY __biga_runtime_files_n ${next})
+  set(runtime_target __biga_runtime_files_${count})
+  get_directory_property(target __biga_target)
   if(target)
     get_target_property(type ${target} TYPE)
   endif()
@@ -541,59 +541,59 @@ function(__px_attach_runtime files)
 endfunction()
 
 
-# px_runtime_files(GENERATED ...). Sets __px_out (the var's name) and the var
-# in the caller, px_runtime_files, which passes it on.
-macro(__px_runtime_generated)
-  cmake_parse_arguments(__px_gen "" "GENERATED;OUTPUT_VARIABLE" "" ${ARGN})
-  if(__px_gen_UNPARSED_ARGUMENTS OR NOT __px_gen_GENERATED OR NOT __px_gen_OUTPUT_VARIABLE)
-    px_log_fatal("px_runtime_files(GENERATED <path in the exes' dir> OUTPUT_VARIABLE <var>), got '${ARGN}'")
+# biga_runtime_files(GENERATED ...). Sets __biga_out (the var's name) and the var
+# in the caller, biga_runtime_files, which passes it on.
+macro(__biga_runtime_generated)
+  cmake_parse_arguments(__biga_gen "" "GENERATED;OUTPUT_VARIABLE" "" ${ARGN})
+  if(__biga_gen_UNPARSED_ARGUMENTS OR NOT __biga_gen_GENERATED OR NOT __biga_gen_OUTPUT_VARIABLE)
+    biga_log_fatal("biga_runtime_files(GENERATED <path in the exes' dir> OUTPUT_VARIABLE <var>), got '${ARGN}'")
   endif()
-  if(IS_ABSOLUTE "${__px_gen_GENERATED}" OR __px_gen_GENERATED MATCHES "(^|/)\\.\\.(/|$)")
-    px_log_fatal("px_runtime_files: GENERATED takes a path in the exes' dir (shaders/blit.spv), got '${__px_gen_GENERATED}'")
+  if(IS_ABSOLUTE "${__biga_gen_GENERATED}" OR __biga_gen_GENERATED MATCHES "(^|/)\\.\\.(/|$)")
+    biga_log_fatal("biga_runtime_files: GENERATED takes a path in the exes' dir (shaders/blit.spv), got '${__biga_gen_GENERATED}'")
   endif()
-  __px_runtime_dir(__px_dir)
-  set(__px_file "${__px_dir}/${__px_gen_GENERATED}")
-  set(__px_written "${__px_file}")
+  __biga_runtime_dir(__biga_dir)
+  set(__biga_file "${__biga_dir}/${__biga_gen_GENERATED}")
+  set(__biga_written "${__biga_file}")
   # Per config (bin/$<CONFIG>/): the step writes one plain path, which a
-  # missing step can be checked on at configure, and px copies it per config.
-  if(__px_file MATCHES "\\$<")
-    set(__px_written "${CMAKE_CURRENT_BINARY_DIR}/px_runtime/${__px_gen_GENERATED}")
-    add_custom_command(OUTPUT "${__px_file}" DEPENDS "${__px_written}"
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${__px_written}" "${__px_file}" VERBATIM)
+  # missing step can be checked on at configure, and biga copies it per config.
+  if(__biga_file MATCHES "\\$<")
+    set(__biga_written "${CMAKE_CURRENT_BINARY_DIR}/biga_runtime/${__biga_gen_GENERATED}")
+    add_custom_command(OUTPUT "${__biga_file}" DEPENDS "${__biga_written}"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${__biga_written}" "${__biga_file}" VERBATIM)
   endif()
   if(PROJECT_IS_TOP_LEVEL)
-    cmake_path(GET __px_gen_GENERATED PARENT_PATH __px_sub)
-    install(FILES "${__px_written}" DESTINATION "${CMAKE_INSTALL_BINDIR}/${__px_sub}" COMPONENT Runtime)
+    cmake_path(GET __biga_gen_GENERATED PARENT_PATH __biga_sub)
+    install(FILES "${__biga_written}" DESTINATION "${CMAKE_INSTALL_BINDIR}/${__biga_sub}" COMPONENT Runtime)
   endif()
-  # Deferred: the step's add_custom_command and the dir's px_make_* may come
+  # Deferred: the step's add_custom_command and the dir's biga_make_* may come
   # after this call.
-  __px_call_site(__px_site "px_runtime_files\\([^)]*GENERATED[ \t\n]+${__px_gen_GENERATED}" "px_runtime_files\\(")
-  cmake_language(EVAL CODE "cmake_language(DEFER CALL __px_attach_generated
-    [[${__px_written}]] [[${__px_file}]] [[${__px_gen_OUTPUT_VARIABLE}]] [[${__px_site}]])")
-  px_log_status("Runtime files -> ${__px_gen_GENERATED} (generated)")
-  set(__px_out ${__px_gen_OUTPUT_VARIABLE})
-  set(${__px_out} "${__px_written}")
+  __biga_call_site(__biga_site "biga_runtime_files\\([^)]*GENERATED[ \t\n]+${__biga_gen_GENERATED}" "biga_runtime_files\\(")
+  cmake_language(EVAL CODE "cmake_language(DEFER CALL __biga_attach_generated
+    [[${__biga_written}]] [[${__biga_file}]] [[${__biga_gen_OUTPUT_VARIABLE}]] [[${__biga_site}]])")
+  biga_log_status("Runtime files -> ${__biga_gen_GENERATED} (generated)")
+  set(__biga_out ${__biga_gen_OUTPUT_VARIABLE})
+  set(${__biga_out} "${__biga_written}")
 endmacro()
 
 
 # End of the caller's dir: a rule must write the file.
-function(__px_attach_generated written file var site)
-  set(__px_deferred ON)
+function(__biga_attach_generated written file var site)
+  set(__biga_deferred ON)
   get_source_file_property(generated "${written}" GENERATED)
   if(NOT generated)
-    px_log_fatal("px_runtime_files(GENERATED) at ${site}: nothing writes ${written}. Add the step "
+    biga_log_fatal("biga_runtime_files(GENERATED) at ${site}: nothing writes ${written}. Add the step "
       "that does, an add_custom_command whose OUTPUT is the path in ${var}, to "
       "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt")
   endif()
-  __px_attach_runtime("${file}")
+  __biga_attach_runtime("${file}")
 endfunction()
 
 
 # The exes' dir: multi-config generators put them in a per-config subdir of
 # it (unless it holds a generator expression itself).
-function(__px_runtime_dir out)
+function(__biga_runtime_dir out)
   set(dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-  if(__px_multi_config AND NOT dir MATCHES "\\$<")
+  if(__biga_multi_config AND NOT dir MATCHES "\\$<")
     string(APPEND dir "/$<CONFIG>")
   endif()
   set(${out} "${dir}" PARENT_SCOPE)
@@ -604,31 +604,31 @@ endfunction()
 # in every dep's scope: it reaches all deps imported after it, and hides their
 # OPTIONS BUILD_SHARED_LIBS=... Found by a probe value in the cache (a plain
 # variable still reads its own), then the entry put back. Once per configure.
-function(__px_warn_plain_shared cached was)
-  get_property(warned GLOBAL PROPERTY __px_plain_shared_warned)
+function(__biga_warn_plain_shared cached was)
+  get_property(warned GLOBAL PROPERTY __biga_plain_shared_warned)
   if(warned OR NOT DEFINED BUILD_SHARED_LIBS)
     return()
   endif()
-  set(BUILD_SHARED_LIBS __px_probe CACHE STRING "" FORCE)
+  set(BUILD_SHARED_LIBS __biga_probe CACHE STRING "" FORCE)
   set(plain "${BUILD_SHARED_LIBS}")
   if(cached)
     set(BUILD_SHARED_LIBS "${was}" CACHE BOOL "Build shared libraries" FORCE)
   else()
     unset(BUILD_SHARED_LIBS CACHE)
   endif()
-  if(NOT plain STREQUAL "__px_probe")
-    set_property(GLOBAL PROPERTY __px_plain_shared_warned ON)
-    px_log_warning("BUILD_SHARED_LIBS is set as a plain variable (${plain}, set() without CACHE): "
+  if(NOT plain STREQUAL "__biga_probe")
+    set_property(GLOBAL PROPERTY __biga_plain_shared_warned ON)
+    biga_log_warning("BUILD_SHARED_LIBS is set as a plain variable (${plain}, set() without CACHE): "
       "it reaches every dep imported after it, and hides their OPTIONS BUILD_SHARED_LIBS=... "
       "Drop it: give each dep its own OPTIONS BUILD_SHARED_LIBS=..., or -D BUILD_SHARED_LIBS=... for all")
   endif()
 endfunction()
 
 
-# px wrapper target of the imported dep `qualified`.
-function(__px_dep_wrapper out qualified)
+# biga wrapper target of the imported dep `qualified`.
+function(__biga_dep_wrapper out qualified)
   string(REPLACE "::" "_" id "${qualified}")
-  set(${out} __px_dep_${id} PARENT_SCOPE)
+  set(${out} __biga_dep_${id} PARENT_SCOPE)
 endfunction()
 
 
@@ -638,12 +638,12 @@ endfunction()
 
 # A later import of a configured repo: OPTIONS or a BUILD_TYPE (`build_type`,
 # empty: none given) other than its first import's would be silently
-# ignored, so warned (the same ones, from nested px projects importing one
+# ignored, so warned (the same ones, from nested biga projects importing one
 # dep each, are fine).
-function(__px_check_reimport qualified fetch_id options build_type)
-  get_property(first GLOBAL PROPERTY __px_configured_${fetch_id})
-  get_property(first_options GLOBAL PROPERTY __px_options_${fetch_id})
-  get_property(first_build_type GLOBAL PROPERTY __px_build_type_${fetch_id})
+function(__biga_check_reimport qualified fetch_id options build_type)
+  get_property(first GLOBAL PROPERTY __biga_configured_${fetch_id})
+  get_property(first_options GLOBAL PROPERTY __biga_options_${fetch_id})
+  get_property(first_build_type GLOBAL PROPERTY __biga_build_type_${fetch_id})
   set(ignored "")
   set(extra "${options}")
   if(first_options)
@@ -661,32 +661,32 @@ function(__px_check_reimport qualified fetch_id options build_type)
   endif()
   if(ignored)
     list(JOIN ignored ", " ignored)
-    px_log_warning("px_import_dependency(${qualified}): its repo is already configured, by the "
+    biga_log_warning("biga_import_dependency(${qualified}): its repo is already configured, by the "
       "import of ${first}, so this one's ${ignored} can't apply. Give them to that first import.")
   endif()
 endfunction()
 
 
-# px_find_dependency's find_package arguments; empty when the target is
-# already there (a parent px project found it).
-function(__px_find_dependency_args out target)
+# biga_find_dependency's find_package arguments; empty when the target is
+# already there (a parent biga project found it).
+function(__biga_find_dependency_args out target)
   cmake_parse_arguments(ARG "OPTIONAL" "PACKAGE;VERSION" "COMPONENTS;COMPILERS" ${ARGN})
   set(${out} "" PARENT_SCOPE)
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
-    px_log_fatal("px_find_dependency(${target}): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
+    biga_log_fatal("biga_find_dependency(${target}): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
   endif()
   if(NOT target MATCHES "^([^:$<>]+)(::[^:$<>]+)*$")
-    px_log_fatal("px_find_dependency: first arg must be the package's target (ns::name), got '${target}'")
+    biga_log_fatal("biga_find_dependency: first arg must be the package's target (ns::name), got '${target}'")
   endif()
   set(package ${CMAKE_MATCH_1})
   if(ARG_PACKAGE)
     set(package ${ARG_PACKAGE})
   endif()
-  __px_check_compilers("px_find_dependency(${target})" ${ARG_COMPILERS})
-  get_property(seen GLOBAL PROPERTY __px_system_${target} SET)
+  __biga_check_compilers("biga_find_dependency(${target})" ${ARG_COMPILERS})
+  get_property(seen GLOBAL PROPERTY __biga_system_${target} SET)
   if(TARGET ${target} AND seen)
-    px_log_status("Already found -> ${target}")
+    biga_log_status("Already found -> ${target}")
     return()
   endif()
   set(args ${package} ${ARG_VERSION} QUIET)
@@ -697,10 +697,10 @@ function(__px_find_dependency_args out target)
 endfunction()
 
 
-# After px_find_dependency's find_package, in its scope (<package>_FOUND,
+# After biga_find_dependency's find_package, in its scope (<package>_FOUND,
 # _VERSION, _DIR, _CONSIDERED_*). The installed config's find_dependency is
-# keyed by the target (__px_system_<target>, alias resolved).
-function(__px_register_system target)
+# keyed by the target (__biga_system_<target>, alias resolved).
+function(__biga_register_system target)
   cmake_parse_arguments(ARG "OPTIONAL" "PACKAGE;VERSION" "COMPONENTS;COMPILERS" ${ARGN})
   string(REGEX REPLACE "::.*" "" ns "${target}")
   set(package ${ns})
@@ -731,11 +731,11 @@ function(__px_register_system target)
       if(NOT imported)
         set(imported "none")
       endif()
-      px_log_fatal("px_find_dependency(${target}): ${request} found (${${package}_DIR}), but it has "
+      biga_log_fatal("biga_find_dependency(${target}): ${request} found (${${package}_DIR}), but it has "
         "no ${target}. ${which}: ${imported}. Missing COMPONENTS?")
     endif()
     if(ARG_OPTIONAL)
-      px_log_status("Not found, OPTIONAL -> ${target} (${request})")
+      biga_log_status("Not found, OPTIONAL -> ${target} (${request})")
       return()
     endif()
     set(considered "")
@@ -746,7 +746,7 @@ function(__px_register_system target)
       list(JOIN ${package}_CONSIDERED_CONFIGS ", " configs)
       set(considered " Found only ${versions} (${configs}).")
     endif()
-    px_log_fatal("px_find_dependency(${target}): ${request} not found.${considered} Install it, or "
+    biga_log_fatal("biga_find_dependency(${target}): ${request} not found.${considered} Install it, or "
       "point CMAKE_PREFIX_PATH (or ${package}_DIR) at it, e.g. with a user preset; vcpkg and "
       "Conan: their toolchain file (docs/dependencies.md)")
   endif()
@@ -754,14 +754,14 @@ function(__px_register_system target)
   # Its targets are those of the version loaded first; a second find_package only
   # changes the variables.
   if(NOT "${${package}_VERSION}" STREQUAL "")
-    get_property(loaded DIRECTORY PROPERTY __px_loaded_${package})
+    get_property(loaded DIRECTORY PROPERTY __biga_loaded_${package})
     if(loaded AND NOT loaded VERSION_EQUAL "${${package}_VERSION}")
       # Else the next configure finds this one first, and works here only.
       unset(${package}_DIR CACHE)
-      px_log_fatal("px_find_dependency(${target}): ${request} is ${${package}_VERSION} here, but ${package} ${loaded} "
-        "is loaded by a px_find_dependency before. Give that one the same VERSION")
+      biga_log_fatal("biga_find_dependency(${target}): ${request} is ${${package}_VERSION} here, but ${package} ${loaded} "
+        "is loaded by a biga_find_dependency before. Give that one the same VERSION")
     endif()
-    set_property(DIRECTORY PROPERTY __px_loaded_${package} "${${package}_VERSION}")
+    set_property(DIRECTORY PROPERTY __biga_loaded_${package} "${${package}_VERSION}")
   endif()
 
   get_target_property(real ${target} ALIASED_TARGET)
@@ -769,10 +769,10 @@ function(__px_register_system target)
     set(real ${target})
   endif()
   string(REPLACE ";" "," components "${ARG_COMPONENTS}")
-  set_property(GLOBAL PROPERTY __px_system_${real} "${package}|${ARG_VERSION}|${components}")
-  set_property(GLOBAL APPEND PROPERTY __px_dep_names ${target})
-  set_property(GLOBAL PROPERTY __px_system_${target} "${package}|${ARG_VERSION}|${components}")
-  set_property(GLOBAL PROPERTY __px_system_version_${target} "${${package}_VERSION}")
+  set_property(GLOBAL PROPERTY __biga_system_${real} "${package}|${ARG_VERSION}|${components}")
+  set_property(GLOBAL APPEND PROPERTY __biga_dep_names ${target})
+  set_property(GLOBAL PROPERTY __biga_system_${target} "${package}|${ARG_VERSION}|${components}")
+  set_property(GLOBAL PROPERTY __biga_system_version_${target} "${${package}_VERSION}")
   set(found "${package}")
   if(DEFINED ${package}_VERSION AND NOT "${${package}_VERSION}" STREQUAL "")
     string(APPEND found " ${${package}_VERSION}")
@@ -780,8 +780,8 @@ function(__px_register_system target)
   if(${package}_DIR)
     string(APPEND found ", ${${package}_DIR}")
   endif()
-  px_log_status("System -> ${target} (${found})")
-  __px_check_build_type(${real} ${target} ${package} "${${package}_DIR}")
+  biga_log_status("System -> ${target} (${found})")
+  __biga_check_build_type(${real} ${target} ${package} "${${package}_DIR}")
 endfunction()
 
 
@@ -790,11 +790,11 @@ endfunction()
 # found or, with another copy in the system's dirs, undefined symbols. Conan's
 # are so. Any other expression in them, or a multi-config generator: nothing said.
 # Nor of a target with a file: CMake takes the build type it has, $<CONFIG> too.
-function(__px_check_build_type real target package dir)
+function(__biga_check_build_type real target package dir)
   get_target_property(dirs ${real} INTERFACE_INCLUDE_DIRECTORIES)
   get_target_property(type ${real} TYPE)
   get_target_property(configs ${real} IMPORTED_CONFIGURATIONS)
-  if(__px_multi_config OR NOT CMAKE_BUILD_TYPE OR configs OR NOT type STREQUAL "INTERFACE_LIBRARY")
+  if(__biga_multi_config OR NOT CMAKE_BUILD_TYPE OR configs OR NOT type STREQUAL "INTERFACE_LIBRARY")
     return()
   endif()
   if(NOT dirs)
@@ -805,7 +805,7 @@ function(__px_check_build_type real target package dir)
       if(TARGET ${link} AND NOT link IN_LIST ARGN)
         get_target_property(dirs ${link} INTERFACE_INCLUDE_DIRECTORIES)
         if(dirs)
-          __px_check_build_type(${link} ${target} ${package} "${dir}" ${ARGN} ${real})
+          __biga_check_build_type(${link} ${target} ${package} "${dir}" ${ARGN} ${real})
           return()
         endif()
       endif()
@@ -839,33 +839,33 @@ function(__px_check_build_type real target package dir)
   if(dir)
     set(dir " (${dir})")
   endif()
-  # One line, which `px add --system` shows from the configure log.
-  __px_log_msg(NOTICE "px: maybe: ${target}${dir} is installed for ${types}, not for ${CMAKE_BUILD_TYPE}, this build's type: "
+  # One line, which `biga add --system` shows from the configure log.
+  __biga_log_msg(NOTICE "biga: maybe: ${target}${dir} is installed for ${types}, not for ${CMAKE_BUILD_TYPE}, this build's type: "
     "the build gets neither its headers nor its libraries. If ${package} comes from Conan: conan install again, with -s build_type=${CMAKE_BUILD_TYPE}")
 endfunction()
 
 
-# `call`: the call, for messages (px_import_dependency(fmt::fmt)).
-function(__px_check_compilers call)
+# `call`: the call, for messages (biga_import_dependency(fmt::fmt)).
+function(__biga_check_compilers call)
   foreach(floor IN LISTS ARGN)
     if(NOT floor MATCHES "^([A-Za-z]+)=([0-9.]+)$")
-      px_log_fatal("${call}: COMPILERS must be ID=VERSION, got: ${floor}")
+      biga_log_fatal("${call}: COMPILERS must be ID=VERSION, got: ${floor}")
     endif()
     if(CMAKE_MATCH_1 STREQUAL CMAKE_CXX_COMPILER_ID AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS CMAKE_MATCH_2)
-      px_log_fatal("${call}: needs ${CMAKE_MATCH_1} ${CMAKE_MATCH_2}+, found ${CMAKE_CXX_COMPILER_VERSION}")
+      biga_log_fatal("${call}: needs ${CMAKE_MATCH_1} ${CMAKE_MATCH_2}+, found ${CMAKE_CXX_COMPILER_VERSION}")
     endif()
   endforeach()
 endfunction()
 
 
 # CACHE FORCE: the only way to override the dep's own cache entries before its
-# add_subdirectory (CMAKE_ARGS doesn't apply there). Not CMAKE_* (__px_build_dep).
-function(__px_set_options)
+# add_subdirectory (CMAKE_ARGS doesn't apply there). Not CMAKE_* (__biga_build_dep).
+function(__biga_set_options)
   foreach(opt IN LISTS ARGN)
     if(NOT opt MATCHES "^([^=]+)=(.*)$")
-      px_log_fatal("px_import_dependency: OPTIONS must be KEY=VALUE, got: ${opt}")
+      biga_log_fatal("biga_import_dependency: OPTIONS must be KEY=VALUE, got: ${opt}")
     endif()
-    # CMAKE_* would reach every later dep and own target: __px_build_dep's.
+    # CMAKE_* would reach every later dep and own target: __biga_build_dep's.
     string(FIND "${opt}" "CMAKE_" at)
     if(NOT at EQUAL 0)
       set(${CMAKE_MATCH_1} "${CMAKE_MATCH_2}" CACHE STRING "" FORCE)
@@ -875,7 +875,7 @@ endfunction()
 
 
 # What a dep's sources are: <url>@<tag> [submodules:...] [patch:<hashes>].
-function(__px_source_stamp out url tag submodules patch)
+function(__biga_source_stamp out url tag submodules patch)
   # The URL, not just fetch_id: that drops the host (github vs gitlab org/repo).
   set(stamp "${url}@${tag}")
   # Only when set: stamps from before SUBMODULES stay valid (the default's
@@ -900,22 +900,22 @@ endfunction()
 
 
 # Whether its repo is imported already; warned when that import is another version.
-function(__px_seen_before out qualified fetch_id stamp tag)
-  # Nested px projects: a second TAG would swap sources under the first build.
+function(__biga_seen_before out qualified fetch_id stamp tag)
+  # Nested biga projects: a second TAG would swap sources under the first build.
   set(${out} OFF PARENT_SCOPE)
-  get_property(seen GLOBAL PROPERTY __px_fetched_${fetch_id})
+  get_property(seen GLOBAL PROPERTY __biga_fetched_${fetch_id})
   if(seen)
     if(NOT seen STREQUAL stamp)
-      get_property(first GLOBAL PROPERTY __px_importer_${fetch_id})
-      get_property(first_tag GLOBAL PROPERTY __px_tag_${fetch_id})
+      get_property(first GLOBAL PROPERTY __biga_importer_${fetch_id})
+      get_property(first_tag GLOBAL PROPERTY __biga_tag_${fetch_id})
       if(first STREQUAL PROJECT_NAME)
-        px_log_warning("px_import_dependency(${qualified}): already imported as ${seen}, ignoring ${stamp}")
+        biga_log_warning("biga_import_dependency(${qualified}): already imported as ${seen}, ignoring ${stamp}")
       else()
-        # A nested px project's messages are hidden, as any dep's: at the end.
+        # A nested biga project's messages are hidden, as any dep's: at the end.
         if(tag STREQUAL first_tag)
           set(tag "")
         endif()
-        set_property(GLOBAL APPEND PROPERTY __px_ignored_imports
+        set_property(GLOBAL APPEND PROPERTY __biga_ignored_imports
           "${PROJECT_SOURCE_DIR}|${PROJECT_NAME}|${qualified}|${fetch_id}|${tag}|${seen}|${stamp}")
       endif()
     endif()
@@ -926,29 +926,29 @@ endfunction()
 
 # Makes `src` hold `url`@`tag` + `patch`, fetching only when its stamp differs.
 # `submodules`: empty (all), OFF or paths.
-function(__px_sync_source out qualified ns url tag patch submodules fetch_id src)
-  __px_source_stamp(stamp "${url}" "${tag}" "${submodules}" "${patch}")
-  __px_seen_before(seen ${qualified} ${fetch_id} "${stamp}" "${tag}")
+function(__biga_sync_source out qualified ns url tag patch submodules fetch_id src)
+  __biga_source_stamp(stamp "${url}" "${tag}" "${submodules}" "${patch}")
+  __biga_seen_before(seen ${qualified} ${fetch_id} "${stamp}" "${tag}")
   if(seen)
     set(${out} "Already imported -> ${qualified}" PARENT_SCOPE)
     return()
   endif()
-  set_property(GLOBAL PROPERTY __px_fetched_${fetch_id} "${stamp}")
-  __px_locked_commit(locked "${url}@${tag}")
+  set_property(GLOBAL PROPERTY __biga_fetched_${fetch_id} "${stamp}")
+  __biga_locked_commit(locked "${url}@${tag}")
 
-  # Build dirs configured at once share PX_DEPS_DIR.
-  if(NOT IS_DIRECTORY "${PX_DEPS_DIR}")
-    # Made by px: ignored by git, whatever repo it lands in (a plain parent's
-    # has no .deps/ in its .gitignore). As in cmake/px/px.cmake and px's CLI.
-    file(WRITE "${PX_DEPS_DIR}/.gitignore" "*\n")
+  # Build dirs configured at once share BIGA_DEPS_DIR.
+  if(NOT IS_DIRECTORY "${BIGA_DEPS_DIR}")
+    # Made by biga: ignored by git, whatever repo it lands in (a plain parent's
+    # has no .deps/ in its .gitignore). As in cmake/biga/biga.cmake and biga's CLI.
+    file(WRITE "${BIGA_DEPS_DIR}/.gitignore" "*\n")
   endif()
-  file(LOCK "${PX_DEPS_DIR}/${fetch_id}.lock" GUARD FUNCTION TIMEOUT 600 RESULT_VARIABLE lock_rc)
+  file(LOCK "${BIGA_DEPS_DIR}/${fetch_id}.lock" GUARD FUNCTION TIMEOUT 600 RESULT_VARIABLE lock_rc)
   if(NOT lock_rc EQUAL 0)
-    px_log_fatal("px_import_dependency(${qualified}): cannot lock ${fetch_id}: ${lock_rc}")
+    biga_log_fatal("biga_import_dependency(${qualified}): cannot lock ${fetch_id}: ${lock_rc}")
   endif()
 
   # Stamp file: the stamp, then the fetched commit.
-  set(stamp_file "${PX_DEPS_DIR}/${fetch_id}.stamp")
+  set(stamp_file "${BIGA_DEPS_DIR}/${fetch_id}.stamp")
   set(old "")
   set(commit "")
   if(EXISTS "${stamp_file}" AND IS_DIRECTORY "${src}")
@@ -956,18 +956,18 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
     list(POP_FRONT old_lines old commit)
   endif()
   if(old STREQUAL stamp AND commit AND (NOT locked OR commit STREQUAL locked))
-    __px_warn_if_dirty("${src}" ${qualified} ${fetch_id})
-    __px_lock_record(${qualified} "${url}@${tag}" ${commit})
+    __biga_warn_if_dirty("${src}" ${qualified} ${fetch_id})
+    __biga_lock_record(${qualified} "${url}@${tag}" ${commit})
     set(status "Fetched already -> ${qualified}")
-    # A checkout from a px that fetched no submodules gets them now.
+    # A checkout from a biga that fetched no submodules gets them now.
     if("${submodules}" STREQUAL "" AND EXISTS "${src}/.gitmodules")
-      __px_submodules_missing(missing "${src}")
+      __biga_submodules_missing(missing "${src}")
       if(missing)
-        __px_fetch_submodules(${qualified} "${url}" "" "${src}" OFF)
+        __biga_fetch_submodules(${qualified} "${url}" "" "${src}" OFF)
         set(status "Submodules fetched -> ${qualified}")
       endif()
     endif()
-    __px_submodules_note(note "${src}")
+    __biga_submodules_note(note "${src}")
     set(${out} "${status}${note}" PARENT_SCOPE)
     return()
   endif()
@@ -976,13 +976,13 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
   if(locked)
     set(ref ${locked})
   endif()
-  __px_check_clean("${src}" ${ns} ${fetch_id} "${patch}")
-  __px_fetch_source(new_commit ${qualified} "${url}" "${ref}" "${tag}" "${patch}" "${submodules}"
+  __biga_check_clean("${src}" ${ns} ${fetch_id} "${patch}")
+  __biga_fetch_source(new_commit ${qualified} "${url}" "${ref}" "${tag}" "${patch}" "${submodules}"
     ${fetch_id} "${src}")
   file(WRITE "${stamp_file}" "${stamp}\n${new_commit}\n")
-  file(REMOVE "${PX_DEPS_DIR}/${fetch_id}.own")
-  set_property(GLOBAL PROPERTY __px_fresh_${fetch_id} ON)
-  __px_lock_record(${qualified} "${url}@${tag}" ${new_commit})
+  file(REMOVE "${BIGA_DEPS_DIR}/${fetch_id}.own")
+  set_property(GLOBAL PROPERTY __biga_fresh_${fetch_id} ON)
+  __biga_lock_record(${qualified} "${url}@${tag}" ${new_commit})
   if(old STREQUAL stamp AND commit)
     set(status "Updated (${commit} => ${new_commit}, deps.lock) -> ${qualified}")
   elseif(old)
@@ -990,18 +990,18 @@ function(__px_sync_source out qualified ns url tag patch submodules fetch_id src
   else()
     set(status "From fetch -> ${qualified}")
   endif()
-  __px_mirror_url(fetch_url "${url}")
+  __biga_mirror_url(fetch_url "${url}")
   if(NOT fetch_url STREQUAL url)
     string(APPEND status "  (mirror: ${fetch_url})")
   endif()
-  __px_submodules_note(note "${src}")
+  __biga_submodules_note(note "${src}")
   set(${out} "${status}${note}" PARENT_SCOPE)
 endfunction()
 
 
 # The commit deps.lock holds for `source` (URL@TAG), or empty.
-function(__px_locked_commit out source)
-  get_property(lines GLOBAL PROPERTY __px_lock)
+function(__biga_locked_commit out source)
+  get_property(lines GLOBAL PROPERTY __biga_lock)
   foreach(line IN LISTS lines)
     string(REPLACE " " ";" fields "${line}")
     list(LENGTH fields len)
@@ -1018,24 +1018,24 @@ function(__px_locked_commit out source)
 endfunction()
 
 
-function(__px_lock_record qualified source commit)
-  set_property(GLOBAL APPEND PROPERTY __px_lock_out "${qualified} ${source} ${commit}")
+function(__biga_lock_record qualified source commit)
+  set_property(GLOBAL APPEND PROPERTY __biga_lock_out "${qualified} ${source} ${commit}")
 endfunction()
 
 
-# Deferred to the end of the top-level configure: nested px projects import
+# Deferred to the end of the top-level configure: nested biga projects import
 # their deps after the parent's deps.cmake. Rewritten only when it changes.
-function(__px_write_lock file)
-  set(__px_deferred ON)
-  get_property(lines GLOBAL PROPERTY __px_lock_out)
+function(__biga_write_lock file)
+  set(__biga_deferred ON)
+  get_property(lines GLOBAL PROPERTY __biga_lock_out)
   if(NOT lines AND NOT EXISTS "${file}")
     return()
   endif()
   list(SORT lines)
   list(JOIN lines "\n" lines)
   string(CONCAT content
-    "# The commit each dep's URL@TAG resolved to, written by px: commit it.\n"
-    "# `px update <dependency>` moves one to a newer release, or its branch's last commit.\n"
+    "# The commit each dep's URL@TAG resolved to, written by biga: commit it.\n"
+    "# `biga update <dependency>` moves one to a newer release, or its branch's last commit.\n"
     "format 1\n"
     "${lines}\n")
   set(old "")
@@ -1043,7 +1043,7 @@ function(__px_write_lock file)
     file(READ "${file}" old)
   endif()
   if(NOT old STREQUAL content)
-    # px_post_project() forbids source writes after it; this is the one px makes.
+    # biga_post_project() forbids source writes after it; this is the one biga makes.
     set(CMAKE_DISABLE_SOURCE_CHANGES OFF)
     file(WRITE "${file}" "${content}")
   endif()
@@ -1051,22 +1051,22 @@ endfunction()
 
 
 # EXCLUDE_FROM_ALL: deps build only when linked, and their install rules run
-# only when px_setup_export adds them.
+# only when biga_setup_export adds them.
 # OPTIONS the dep never reads (GLM_INSTALL for GLM_BUILD_INSTALL): warned, with
 # those it declares that look like it. By its files' text, those of the deps it
 # fetches, and CMake's find modules (OPENSSL_USE_STATIC_LIBS). One made of
 # variables (${PROJECT_NAME}_INSTALL) counts as any name with that end or start.
-function(__px_check_options qualified fetch_id src tag)
+function(__biga_check_options qualified fetch_id src tag)
   set(names "")
   foreach(opt IN LISTS ARGN)
     string(REGEX REPLACE "=.*" "" name "${opt}")
-    if(name MATCHES "^[A-Za-z0-9_]+$" AND NOT name MATCHES "^(CMAKE|PX|CPACK|FETCHCONTENT)_|^BUILD_(SHARED_LIBS|TESTING)$")
+    if(name MATCHES "^[A-Za-z0-9_]+$" AND NOT name MATCHES "^(CMAKE|BIGA|CPACK|FETCHCONTENT)_|^BUILD_(SHARED_LIBS|TESTING)$")
       list(APPEND names "${name}")
     endif()
   endforeach()
   # Read once for each set of them that is right.
   set(key "${tag}|${names}")
-  if(NOT names OR "$CACHE{__px_options_read_${fetch_id}}" STREQUAL key)
+  if(NOT names OR "$CACHE{__biga_options_read_${fetch_id}}" STREQUAL key)
     return()
   endif()
   set(unread ${names})
@@ -1109,7 +1109,7 @@ function(__px_check_options qualified fetch_id src tag)
     endif()
   endforeach()
   if(NOT unread)
-    set(__px_options_read_${fetch_id} "${key}" CACHE INTERNAL "")
+    set(__biga_options_read_${fetch_id} "${key}" CACHE INTERNAL "")
     return()
   endif()
   list(REMOVE_DUPLICATES declared)
@@ -1155,12 +1155,12 @@ function(__px_check_options qualified fetch_id src tag)
     if(near)
       set(hint " Did you mean ${near}?")
     endif()
-    px_log_warning("px_import_dependency(${qualified}): OPTIONS ${name} does nothing, the dep's CMake never reads it.${hint}")
+    biga_log_warning("biga_import_dependency(${qualified}): OPTIONS ${name} does nothing, the dep's CMake never reads it.${hint}")
   endforeach()
 endfunction()
 
 
-function(__px_build_dep qualified fetch_id src build_type)
+function(__biga_build_dep qualified fetch_id src build_type)
   string(TOUPPER "${fetch_id}" upper_id)
   set(FETCHCONTENT_SOURCE_DIR_${upper_id} "${src}")
   FetchContent_Declare(${fetch_id} SOURCE_DIR "${src}" SYSTEM EXCLUDE_FROM_ALL)
@@ -1198,43 +1198,43 @@ function(__px_build_dep qualified fetch_id src build_type)
     endif()
   endforeach()
 
-  # Its rules run whole in one of px's components (__px_install_dep_script):
+  # Its rules run whole in one of biga's components (__biga_install_dep_script):
   # unnamed ones would only add an empty "Unspecified" package to CPack's.
   set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME Development)
 
   get_cmake_property(cached CACHE_VARIABLES)
   foreach(var IN LISTS cached)
-    set(__px_was_${var} "$CACHE{${var}}")
+    set(__biga_was_${var} "$CACHE{${var}}")
   endforeach()
   foreach(rule COMPILE LINK CUSTOM)
-    get_property(__px_launch_${rule} GLOBAL PROPERTY RULE_LAUNCH_${rule})
+    get_property(__biga_launch_${rule} GLOBAL PROPERTY RULE_LAUNCH_${rule})
   endforeach()
 
-  # Its configure says only its errors, unless PX_DEPS_WARNINGS (CMake's own
+  # Its configure says only its errors, unless BIGA_DEPS_WARNINGS (CMake's own
   # deprecation notes about its CMakeLists.txt aren't message()s: they stay).
-  if(PX_DEPS_WARNINGS)
-    __px_log_level_to(NOTICE)
+  if(BIGA_DEPS_WARNINGS)
+    __biga_log_level_to(NOTICE)
   else()
-    __px_log_level_to(ERROR)
+    __biga_log_level_to(ERROR)
   endif()
   # Its tests stay out of the project's ctest, also when it calls
   # enable_testing() or include(CTest) itself.
-  set(__px_project_include "${CMAKE_PROJECT_INCLUDE}")
-  set(CMAKE_PROJECT_INCLUDE "${__px_base_dir}/utils/dep_project.cmake")
+  set(__biga_project_include "${CMAKE_PROJECT_INCLUDE}")
+  set(CMAKE_PROJECT_INCLUDE "${__biga_base_dir}/utils/dep_project.cmake")
   get_cmake_property(components_before COMPONENTS)
   FetchContent_MakeAvailable(${fetch_id})
   # Not the project's packages (configs/package.cmake).
   get_cmake_property(components COMPONENTS)
   list(REMOVE_ITEM components ${components_before})
-  set_property(GLOBAL APPEND PROPERTY __px_dep_components ${components})
+  set_property(GLOBAL APPEND PROPERTY __biga_dep_components ${components})
   # One an earlier configure wrote stays, and ctest reads it.
   file(REMOVE "${${fetch_id}_BINARY_DIR}/CTestTestfile.cmake")
-  __px_record_own_changes("${src}" ${fetch_id})
-  __px_log_level_restore()
-  __px_quiet_dep("${${fetch_id}_SOURCE_DIR}")
+  __biga_record_own_changes("${src}" ${fetch_id})
+  __biga_log_level_restore()
+  __biga_quiet_dep("${${fetch_id}_SOURCE_DIR}")
 
-  __px_guard_cache(${qualified} ${ARGN})
-  __px_guard_launchers(${qualified})
+  __biga_guard_cache(${qualified} ${ARGN})
+  __biga_guard_launchers(${qualified})
   set(${fetch_id}_BINARY_DIR "${${fetch_id}_BINARY_DIR}" PARENT_SCOPE)
 endfunction()
 
@@ -1242,13 +1242,13 @@ endfunction()
 # The dep's compiled targets, after its add:
 # - out of compile_commands.json: deps' sources would be indexed by clangd
 #   too, and their headers resolve through own targets' flags anyway. On the
-#   targets, as a dep's CMake (a px project's px_post_project) can turn the
+#   targets, as a dep's CMake (a biga project's biga_post_project) can turn the
 #   variable back on.
-# - no compiler warnings (PX_DEPS_WARNINGS shows them): not the project's to
+# - no compiler warnings (BIGA_DEPS_WARNINGS shows them): not the project's to
 #   fix. -isystem only covers its headers in own targets. MSVC lets a later
 #   /W4 override /w, with a D9025 per file that no flag silences: the dep's
 #   own warning levels go first.
-function(__px_quiet_dep dir)
+function(__biga_quiet_dep dir)
   # No CMakeLists.txt: FetchContent added no directory (header-only deps).
   if(NOT EXISTS "${dir}/CMakeLists.txt")
     return()
@@ -1261,16 +1261,16 @@ function(__px_quiet_dep dir)
     endif()
     set_target_properties(${target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
     if(type STREQUAL "EXECUTABLE")
-      set_property(GLOBAL APPEND PROPERTY __px_dep_exes ${target})
+      set_property(GLOBAL APPEND PROPERTY __biga_dep_exes ${target})
     endif()
     # MSVC's STL annotates containers under ASan and the linker refuses to
     # mix annotated objects with plain ones (LNK2038 'annotate_string'):
     # deps build without ASan, so annotated without it (their calls go to
     # the STL's no-op defaults), and own code keeps its container checks.
-    if(MSVC AND PX_ENABLE_ASAN)
+    if(MSVC AND BIGA_ENABLE_ASAN)
       target_compile_definitions(${target} PRIVATE _ANNOTATE_STRING _ANNOTATE_VECTOR _ANNOTATE_OPTIONAL)
     endif()
-    if(PX_DEPS_WARNINGS)
+    if(BIGA_DEPS_WARNINGS)
       continue()
     endif()
     if(MSVC)
@@ -1295,19 +1295,19 @@ function(__px_quiet_dep dir)
   endforeach()
   get_property(subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
   foreach(subdir IN LISTS subdirs)
-    __px_quiet_dep("${subdir}")
+    __biga_quiet_dep("${subdir}")
   endforeach()
 endfunction()
 
 
 # Cache entries outlive the dep's directory and reach every target, later
 # configures too: libwebm's CACHE FORCE of CMAKE_CXX_FLAGS gave the whole
-# project -std=c++11. Ones it changed (__px_was_<var>, from the caller) are
+# project -std=c++11. Ones it changed (__biga_was_<var>, from the caller) are
 # restored, new CMAKE_* ones own targets would read are removed: its own
 # targets then build without them too, but for those a target copies when
 # it's made. Skipped: STATIC entries, INTERNAL ones own targets don't read
 # (CMake's and the dep's bookkeeping), and find results (were *-NOTFOUND).
-function(__px_guard_cache qualified)
+function(__biga_guard_cache qualified)
   set(own_target_vars
     "CMAKE_(C|CXX)_(STANDARD|STANDARD_REQUIRED|EXTENSIONS|VISIBILITY_PRESET|CLANG_TIDY|CPPCHECK|CPPLINT|INCLUDE_WHAT_YOU_USE|COMPILER_LAUNCHER|LINKER_LAUNCHER)"
     "CMAKE_VISIBILITY_INLINES_HIDDEN" "CMAKE_[A-Z_]*POSTFIX" "CMAKE_INTERPROCEDURAL_OPTIMIZATION(_[A-Z]+)?"
@@ -1323,11 +1323,11 @@ function(__px_guard_cache qualified)
   # read for the rest: half the cost with thousands of entries (30 deps, 5000
   # entries: 0.7 s instead of 1.5 s).
   foreach(var IN LISTS now)
-    if(DEFINED __px_was_${var})
-      if("$CACHE{${var}}" STREQUAL "${__px_was_${var}}")
+    if(DEFINED __biga_was_${var})
+      if("$CACHE{${var}}" STREQUAL "${__biga_was_${var}}")
         continue()
       endif()
-      set(was "${__px_was_${var}}")
+      set(was "${__biga_was_${var}}")
       if(was MATCHES "-NOTFOUND$")
         continue()
       endif()
@@ -1365,34 +1365,34 @@ function(__px_guard_cache qualified)
   endforeach()
   if(touched)
     list(JOIN touched ", " touched)
-    px_log_warning("px_import_dependency(${qualified}): its CMake set cache entries that would reach "
-      "every target, so px undid them (its own targets may build without them too): ${touched}. "
+    biga_log_warning("biga_import_dependency(${qualified}): its CMake set cache entries that would reach "
+      "every target, so biga undid them (its own targets may build without them too): ${touched}. "
       "If it needs them, set them in a PATCH of its own CMakeLists.txt, without CACHE.")
   endif()
 endfunction()
 
 
 # RULE_LAUNCH_* are global: assimp's ccache there would run for every target,
-# against PX_COMPILER_CACHE=none and on top of px's own launcher. What it
-# changed (__px_launch_<rule>, from the caller) is restored, for its own targets
+# against BIGA_COMPILER_CACHE=none and on top of biga's own launcher. What it
+# changed (__biga_launch_<rule>, from the caller) is restored, for its own targets
 # too: CMAKE_<LANG>_COMPILER_LAUNCHER still reaches them. No warning for a
-# compiler cache, which px picks itself.
-function(__px_guard_launchers qualified)
+# compiler cache, which biga picks itself.
+function(__biga_guard_launchers qualified)
   set(dropped "")
   foreach(rule COMPILE LINK CUSTOM)
     get_property(now GLOBAL PROPERTY RULE_LAUNCH_${rule})
-    if("${now}" STREQUAL "${__px_launch_${rule}}")
+    if("${now}" STREQUAL "${__biga_launch_${rule}}")
       continue()
     endif()
-    set_property(GLOBAL PROPERTY RULE_LAUNCH_${rule} "${__px_launch_${rule}}")
+    set_property(GLOBAL PROPERTY RULE_LAUNCH_${rule} "${__biga_launch_${rule}}")
     if(NOT "${now}" MATCHES "^(.*[/\\\\])?s?ccache(\\.exe)?([ ;]|$)")
       list(APPEND dropped "RULE_LAUNCH_${rule} '${now}'")
     endif()
   endforeach()
   if(dropped)
     list(JOIN dropped ", " dropped)
-    px_log_warning("px_import_dependency(${qualified}): its CMake set global launchers that would run for "
-      "every target, so px undid them (its own targets build without them too): ${dropped}. "
+    biga_log_warning("biga_import_dependency(${qualified}): its CMake set global launchers that would run for "
+      "every target, so biga undid them (its own targets build without them too): ${dropped}. "
       "If you need them, set CMAKE_<LANG>_COMPILER_LAUNCHER for the whole project.")
   endif()
 endfunction()
@@ -1401,12 +1401,12 @@ endfunction()
 # INCLUDE_DIR left out: the one dir of the dep's checkout its target has in
 # its build interface, or, when it has none, the first target it links that
 # has (glm::glm's glm-header-only). None or several: fatal, asking for it.
-function(__px_dep_include_dir out qualified real src)
+function(__biga_dep_include_dir out qualified real src)
   set(dirs "")
   if(real)
     file(REAL_PATH "${src}" root)
     # LINK_ONLY: a STATIC lib's private links, whose headers aren't its own.
-    __px_link_closure(targets INTERFACE_LINK_LIBRARIES "(INSTALL_INTERFACE|LINK_ONLY)" ${real})
+    __biga_link_closure(targets INTERFACE_LINK_LIBRARIES "(INSTALL_INTERFACE|LINK_ONLY)" ${real})
     foreach(target IN LISTS targets)
       get_target_property(value ${target} INTERFACE_INCLUDE_DIRECTORIES)
       if(NOT value)
@@ -1443,37 +1443,37 @@ function(__px_dep_include_dir out qualified real src)
       list(JOIN dirs ", " dirs)
       set(why "its target ${real} declares several (${dirs})")
     endif()
-    px_log_fatal("px_import_dependency(${qualified}): couldn't infer INCLUDE_DIR, ${why}. "
+    biga_log_fatal("biga_import_dependency(${qualified}): couldn't infer INCLUDE_DIR, ${why}. "
       "Set it, relative to the repo root (\".\" is the root).")
   endif()
   set(${out} "${dirs}" PARENT_SCOPE)
 endfunction()
 
 
-# Wrapper target (__px_dep_wrapper) for px_make_* DEPS: INCLUDE_DIR include, DEFINES and
+# Wrapper target (__biga_dep_wrapper) for biga_make_* DEPS: INCLUDE_DIR include, DEFINES and
 # the dep's own target, if any (`out`: its name, empty for headers only).
-# __px_dep_* properties tell px_setup_export how to install it.
-function(__px_add_dependency out qualified ns name package src bin subdir defines build_type install_headers)
-  __px_dep_wrapper(wrapper ${qualified})
+# __biga_dep_* properties tell biga_setup_export how to install it.
+function(__biga_add_dependency out qualified ns name package src bin subdir defines build_type install_headers)
+  __biga_dep_wrapper(wrapper ${qualified})
   if(TARGET ${wrapper})
-    get_target_property(linked ${wrapper} __px_dep_target)
+    get_target_property(linked ${wrapper} __biga_dep_target)
     set(${out} "${linked}" PARENT_SCOPE)
     return()
   endif()
 
-  __px_dep_target(real ${qualified} ${ns} ${name} ${package} "${src}")
+  __biga_dep_target(real ${qualified} ${ns} ${name} ${package} "${src}")
   set(${out} "${real}" PARENT_SCOPE)
-  # A lib of a nested px project: it brings its include dirs, and the project
-  # its package (__px_install_nested_package).
+  # A lib of a nested biga project: it brings its include dirs, and the project
+  # its package (__biga_install_nested_package).
   set(nested "")
   if(real)
     get_target_property(aliased ${real} ALIASED_TARGET)
     if(NOT aliased)
       set(aliased ${real})
     endif()
-    get_property(projects GLOBAL PROPERTY __px_nested_projects)
+    get_property(projects GLOBAL PROPERTY __biga_nested_projects)
     foreach(project IN LISTS projects)
-      get_property(own GLOBAL PROPERTY __px_export_${project})
+      get_property(own GLOBAL PROPERTY __biga_export_${project})
       if(aliased IN_LIST own)
         set(nested ${project})
       endif()
@@ -1484,14 +1484,14 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
     set(own_dirs ON)
     set(subdir .)
   elseif("${subdir}" STREQUAL "")
-    __px_dep_include_dir(subdir ${qualified} "${real}" "${src}")
+    __biga_dep_include_dir(subdir ${qualified} "${real}" "${src}")
   elseif(NOT IS_DIRECTORY "${src}/${subdir}")
     # Its own target may still bring the right dirs.
-    set(why "px_import_dependency(${qualified}): no INCLUDE_DIR ${subdir} in the dep's sources (${src})")
+    set(why "biga_import_dependency(${qualified}): no INCLUDE_DIR ${subdir} in the dep's sources (${src})")
     if(real)
-      px_log_warning("${why}")
+      biga_log_warning("${why}")
     else()
-      px_log_fatal("${why}")
+      biga_log_fatal("${why}")
     endif()
   endif()
 
@@ -1510,19 +1510,19 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
       endif()
     endif()
     if(NOT there)
-      px_log_fatal("px_import_dependency(${qualified}): INSTALL_HEADERS takes dirs or files in its INCLUDE_DIR (${headers}), got '${item}'")
+      biga_log_fatal("biga_import_dependency(${qualified}): INSTALL_HEADERS takes dirs or files in its INCLUDE_DIR (${headers}), got '${item}'")
     endif()
   endforeach()
-  string(REPLACE "__px_" "" export_name ${wrapper})
+  string(REPLACE "__biga_" "" export_name ${wrapper})
   add_library(${wrapper} INTERFACE)
   set_target_properties(${wrapper} PROPERTIES
-    __px_dep_target "${real}"
+    __biga_dep_target "${real}"
     EXPORT_NAME ${export_name}
-    __px_dep_name ${qualified}
-    __px_dep_source "${src}"
-    __px_dep_include_dir "${subdir}"
-    __px_dep_headers "${headers}"
-    __px_dep_headers_only "${ARGN}")
+    __biga_dep_name ${qualified}
+    __biga_dep_source "${src}"
+    __biga_dep_include_dir "${subdir}"
+    __biga_dep_headers "${headers}"
+    __biga_dep_headers_only "${ARGN}")
   # SYSTEM: FetchContent's SYSTEM doesn't cover a target in our directory.
   if(NOT own_dirs)
     target_include_directories(${wrapper} SYSTEM INTERFACE "$<BUILD_INTERFACE:${headers}>")
@@ -1531,7 +1531,7 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
 
   # A header-only dep linking nothing, or the system's libraries by name only
   # (shell32, dl), needs nothing from its own package:
-  # px installs its headers, so its install rules (often off as a
+  # biga installs its headers, so its install rules (often off as a
   # subproject: "not in any export set" at generate) don't matter. Its
   # compile requirements go along.
   if(real AND NOT install_headers)
@@ -1541,10 +1541,10 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
     endif()
     get_target_property(type ${aliased} TYPE)
     get_target_property(links ${aliased} INTERFACE_LINK_LIBRARIES)
-    __px_system_links(system ${aliased} "${src}" "${bin}" "${headers}" "${links}")
+    __biga_system_links(system ${aliased} "${src}" "${bin}" "${headers}" "${links}")
     if(type STREQUAL "INTERFACE_LIBRARY" AND system AND NOT nested)
       set(install_headers ON)
-      set_target_properties(${wrapper} PROPERTIES __px_dep_headers_auto ON)
+      set_target_properties(${wrapper} PROPERTIES __biga_dep_headers_auto ON)
       foreach(prop INTERFACE_COMPILE_DEFINITIONS INTERFACE_COMPILE_OPTIONS INTERFACE_COMPILE_FEATURES INTERFACE_LINK_LIBRARIES INTERFACE_LINK_OPTIONS)
         get_target_property(value ${aliased} ${prop})
         if(value AND NOT (prop STREQUAL "INTERFACE_LINK_OPTIONS" AND value MATCHES "BUILD_INTERFACE"))
@@ -1557,23 +1557,23 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
   if(real AND NOT install_headers)
     target_link_libraries(${wrapper} INTERFACE ${real})
     set(real ${aliased})
-    __px_package_version(version "${bin}" ${package})
+    __biga_package_version(version "${bin}" ${package})
     set_target_properties(${wrapper} PROPERTIES
-      __px_dep_real ${real}
-      __px_dep_package "${package}"
-      __px_dep_version "${version}"
-      __px_dep_type ${type}
-      __px_dep_install_script "${bin}/cmake_install.cmake"
-      __px_dep_build_type "${build_type}")
+      __biga_dep_real ${real}
+      __biga_dep_package "${package}"
+      __biga_dep_version "${version}"
+      __biga_dep_type ${type}
+      __biga_dep_install_script "${bin}/cmake_install.cmake"
+      __biga_dep_build_type "${build_type}")
     if(nested)
-      get_property(version GLOBAL PROPERTY __px_nested_${nested})
+      get_property(version GLOBAL PROPERTY __biga_nested_${nested})
       string(REGEX REPLACE "\\|.*" "" version "${version}")
       set_target_properties(${wrapper} PROPERTIES
-        __px_dep_nested ${nested}
-        __px_dep_package ${nested}
-        __px_dep_version "${version}")
+        __biga_dep_nested ${nested}
+        __biga_dep_package ${nested}
+        __biga_dep_version "${version}")
     endif()
-    set_property(GLOBAL PROPERTY __px_dep_of_${real} ${wrapper})
+    set_property(GLOBAL PROPERTY __biga_dep_of_${real} ${wrapper})
   else()
     if(real)
       target_link_libraries(${wrapper} INTERFACE $<BUILD_INTERFACE:${real}>)
@@ -1582,13 +1582,13 @@ function(__px_add_dependency out qualified ns name package src bin subdir define
         set(aliased ${real})
       endif()
       get_target_property(type ${aliased} TYPE)
-      set_target_properties(${wrapper} PROPERTIES __px_dep_headers_of ${type})
+      set_target_properties(${wrapper} PROPERTIES __biga_dep_headers_of ${type})
     endif()
     target_include_directories(${wrapper} SYSTEM INTERFACE
       "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
   endif()
 
-  set_property(GLOBAL APPEND PROPERTY __px_dep_names ${qualified})
+  set_property(GLOBAL APPEND PROPERTY __biga_dep_names ${qualified})
   if(NOT TARGET ${qualified})
     add_library(${qualified} ALIAS ${wrapper})
   endif()
@@ -1597,9 +1597,9 @@ endfunction()
 
 # Whether links, target's INTERFACE_LINK_LIBRARIES, are libraries of the system by
 # name only, or none: no target, no path. $<...> around them is fine. With some,
-# also that px's install of `headers`, its include dir, is all of it: no other one,
+# also that biga's install of `headers`, its include dir, is all of it: no other one,
 # no sources, no header made in its build dir, nothing for the build tree only.
-function(__px_system_links out target src bin headers links)
+function(__biga_system_links out target src bin headers links)
   set(${out} OFF PARENT_SCOPE)
   if(links)
     if(links MATCHES "::|/|\\\\|TARGET_|@")
@@ -1647,22 +1647,22 @@ function(__px_system_links out target src bin headers links)
 endfunction()
 
 
-# `px add`, before it writes the import: the dep in $ENV{__PX_PROBE_DEP}
+# `biga add`, before it writes the import: the dep in $ENV{__BIGA_PROBE_DEP}
 # ("<keyword>;<repo>;<tag>") configured after the project's own, for its targets.
-function(__px_probe_new_dep)
-  if(NOT "$ENV{__PX_PROBE_SYSTEM}" STREQUAL "" AND PROJECT_IS_TOP_LEVEL)
-    __px_probe_system(ON)
+function(__biga_probe_new_dep)
+  if(NOT "$ENV{__BIGA_PROBE_SYSTEM}" STREQUAL "" AND PROJECT_IS_TOP_LEVEL)
+    __biga_probe_system(ON)
   endif()
-  if(NOT "$ENV{__PX_PROBE_DEP}" STREQUAL "" AND PROJECT_IS_TOP_LEVEL)
-    set(dep "$ENV{__PX_PROBE_DEP}")
+  if(NOT "$ENV{__BIGA_PROBE_DEP}" STREQUAL "" AND PROJECT_IS_TOP_LEVEL)
+    set(dep "$ENV{__BIGA_PROBE_DEP}")
     list(GET dep 0 keyword)
     list(GET dep 1 repo)
     list(GET dep 2 tag)
     set(options "")
-    if(NOT "$ENV{__PX_PROBE_OPTIONS}" STREQUAL "")
-      set(options OPTIONS $ENV{__PX_PROBE_OPTIONS})
+    if(NOT "$ENV{__BIGA_PROBE_OPTIONS}" STREQUAL "")
+      set(options OPTIONS $ENV{__BIGA_PROBE_OPTIONS})
     endif()
-    px_import_dependency(px_add::px_add ${keyword} "${repo}" TAG "${tag}" ${options})
+    biga_import_dependency(biga_add::biga_add ${keyword} "${repo}" TAG "${tag}" ${options})
   endif()
 endfunction()
 
@@ -1672,24 +1672,24 @@ endfunction()
 # those with one first; "alias <ns>::<name>" for its other names; "headers
 # <include dir>" for a dep without CMake. Then configure stops: the import has
 # no name yet.
-# px add --system: what find_package gets for each <package>[::<target>][@<min>],
+# biga add --system: what find_package gets for each <package>[::<target>][@<min>],
 # in lines "<key> <value>", then stops. Each in a directory of its own, before
 # deps.cmake: imported targets are per directory, and one another package or
 # component brought would hide what this one needs. Only what isn't found so is
 # looked for again after deps.cmake (last), which may set where to look.
-function(__px_probe_system last)
-  set(specs "$ENV{__PX_PROBE_SYSTEM}")
-  set(dir "${CMAKE_BINARY_DIR}/px_probe")
+function(__biga_probe_system last)
+  set(specs "$ENV{__BIGA_PROBE_SYSTEM}")
+  set(dir "${CMAKE_BINARY_DIR}/biga_probe")
   set(index 0)
   set(lines "")
   set(missing OFF)
   foreach(spec IN LISTS specs)
     math(EXPR index "${index} + 1")
-    get_property(result GLOBAL PROPERTY __px_probe_${index})
+    get_property(result GLOBAL PROPERTY __biga_probe_${index})
     if(NOT result MATCHES "\nfound ")
-      file(WRITE "${dir}/${index}/CMakeLists.txt" "__px_probe_package(${index} [[${spec}]])\n")
+      file(WRITE "${dir}/${index}/CMakeLists.txt" "__biga_probe_package(${index} [[${spec}]])\n")
       add_subdirectory("${dir}/${index}" "${dir}/${index}/build${last}")
-      get_property(result GLOBAL PROPERTY __px_probe_${index})
+      get_property(result GLOBAL PROPERTY __biga_probe_${index})
     endif()
     if(NOT result MATCHES "\nfound ")
       set(missing ON)
@@ -1725,40 +1725,40 @@ function(__px_probe_system last)
     string(REGEX REPLACE "(Config|-config)\\.cmake$" "" name "${name}")
     string(APPEND lines "${key} ${name}\n")
   endforeach()
-  file(WRITE "$ENV{__PX_PROBE_OUT}" "${lines}")
-  px_log_fatal("px add: packages listed")
+  file(WRITE "$ENV{__BIGA_PROBE_OUT}" "${lines}")
+  biga_log_fatal("biga add: packages listed")
 endfunction()
 
 
 # Who defines each imported target of a directory: CMAKE_FIND_PACKAGE_NAME, which
 # CMake sets while a find_package runs, watched. What is new since its last
 # change is of the package it named, also in one that finds another, or itself.
-function(__px_probe_watch variable access value)
-  get_property(package GLOBAL PROPERTY __px_probe_for)
+function(__biga_probe_watch variable access value)
+  get_property(package GLOBAL PROPERTY __biga_probe_for)
   if(access STREQUAL "READ_ACCESS" OR package STREQUAL "")
     return()
   endif()
   get_property(targets DIRECTORY PROPERTY IMPORTED_TARGETS)
-  get_property(known DIRECTORY PROPERTY __px_probe_known)
-  get_property(finding GLOBAL PROPERTY __px_probe_finding)
-  set_property(DIRECTORY PROPERTY __px_probe_known "${targets}")
+  get_property(known DIRECTORY PROPERTY __biga_probe_known)
+  get_property(finding GLOBAL PROPERTY __biga_probe_finding)
+  set_property(DIRECTORY PROPERTY __biga_probe_known "${targets}")
   if(known)
     list(REMOVE_ITEM targets ${known})
   endif()
   if(NOT finding STREQUAL "" AND NOT finding STREQUAL package)
-    set_property(GLOBAL APPEND PROPERTY __px_probe_used ${targets})
+    set_property(GLOBAL APPEND PROPERTY __biga_probe_used ${targets})
   endif()
   if(access STREQUAL "REMOVED_ACCESS")
     set(value "")
   endif()
-  set_property(GLOBAL PROPERTY __px_probe_finding "${value}")
+  set_property(GLOBAL PROPERTY __biga_probe_finding "${value}")
 endfunction()
 
 
 # The libraries a package's files make with their name as text: IMPORTED_TARGETS
 # has no aliases, nor those that aren't imported. <out>_own: those in a file named
 # after it (Conan's packages share a dir).
-function(__px_probe_written out package)
+function(__biga_probe_written out package)
   set(names "")
   set(own "")
   string(TOLOWER "${package}" prefix)
@@ -1787,36 +1787,36 @@ endfunction()
 
 # A component is named as its target (Qt6::Widgets), tried when the target
 # isn't there without.
-function(__px_probe_package index spec)
+function(__biga_probe_package index spec)
   string(REGEX MATCH "^([^:@]+)(::([^@]+))?(@(.+))?$" match "${spec}")
   set(package "${CMAKE_MATCH_1}")
   set(target "${CMAKE_MATCH_3}")
   set(min "${CMAKE_MATCH_5}")
   set(lines "package ${package}\n")
   set(dir "$CACHE{${package}_DIR}")
-  set_property(GLOBAL PROPERTY __px_probe_for "${package}")
-  set_property(GLOBAL PROPERTY __px_probe_used "")
-  set_property(GLOBAL PROPERTY __px_probe_finding "")
-  get_property(watched GLOBAL PROPERTY __px_probe_watched)
+  set_property(GLOBAL PROPERTY __biga_probe_for "${package}")
+  set_property(GLOBAL PROPERTY __biga_probe_used "")
+  set_property(GLOBAL PROPERTY __biga_probe_finding "")
+  get_property(watched GLOBAL PROPERTY __biga_probe_watched)
   if(NOT watched)
-    set_property(GLOBAL PROPERTY __px_probe_watched ON)
-    variable_watch(CMAKE_FIND_PACKAGE_NAME __px_probe_watch)
+    set_property(GLOBAL PROPERTY __biga_probe_watched ON)
+    variable_watch(CMAKE_FIND_PACKAGE_NAME __biga_probe_watch)
   endif()
   find_package(${package} ${min} QUIET)
   set(found "${${package}_FOUND}")
   # Found so, without components.
   get_property(targets DIRECTORY PROPERTY IMPORTED_TARGETS)
-  set(wanted "$ENV{__PX_PROBE_TARGET}")
-  __px_probe_written(others ${package})
+  set(wanted "$ENV{__BIGA_PROBE_TARGET}")
+  __biga_probe_written(others ${package})
   set(plain "")
   # Those there before that came without a component: in this command, or if no
   # line of the package in deps.cmake has one.
-  get_property(before GLOBAL PROPERTY __px_probe_plain_${package})
-  set_property(GLOBAL APPEND PROPERTY __px_probe_plain_${package} ${targets})
-  get_property(declared GLOBAL PROPERTY __px_dep_names)
+  get_property(before GLOBAL PROPERTY __biga_probe_plain_${package})
+  set_property(GLOBAL APPEND PROPERTY __biga_probe_plain_${package} ${targets})
+  get_property(declared GLOBAL PROPERTY __biga_dep_names)
   set(without "")
   foreach(name IN LISTS declared)
-    get_property(system GLOBAL PROPERTY __px_system_${name})
+    get_property(system GLOBAL PROPERTY __biga_system_${name})
     string(FIND "${system}" "${package}|" at)
     if(at EQUAL 0 AND NOT without STREQUAL "OFF")
       set(without OFF)
@@ -1866,9 +1866,9 @@ function(__px_probe_package index spec)
     endforeach()
   endif()
   get_property(targets DIRECTORY PROPERTY IMPORTED_TARGETS)
-  __px_probe_watch("" MODIFIED_ACCESS "")
-  get_property(used GLOBAL PROPERTY __px_probe_used)
-  __px_probe_written(others ${package})
+  __biga_probe_watch("" MODIFIED_ACCESS "")
+  get_property(used GLOBAL PROPERTY __biga_probe_used)
+  __biga_probe_written(others ${package})
   foreach(name IN LISTS others wanted)
     if(NOT TARGET "${name}" OR name IN_LIST targets)
       continue()
@@ -1918,7 +1918,7 @@ function(__px_probe_package index spec)
   endforeach()
   # Its components, when it needs one named, or for --all: the packages beside it named after it
   # (Qt6WidgetsConfig.cmake, boost_thread-config.cmake) that give a library.
-  if(found AND ${package}_DIR AND (NOT TARGET ${package}::${target} OR NOT "$ENV{__PX_PROBE_ALL}" STREQUAL ""))
+  if(found AND ${package}_DIR AND (NOT TARGET ${package}::${target} OR NOT "$ENV{__BIGA_PROBE_ALL}" STREQUAL ""))
     cmake_path(GET ${package}_DIR PARENT_PATH beside)
     file(GLOB files "${beside}/*/*Config.cmake" "${beside}/*/*-config.cmake")
     set(parts "")
@@ -1966,24 +1966,24 @@ function(__px_probe_package index spec)
       endforeach()
     endif()
   endif()
-  set_property(GLOBAL PROPERTY __px_probe_for "")
+  set_property(GLOBAL PROPERTY __biga_probe_for "")
   # As it was: another version's dir would be used by the lines before, here only.
   if(dir)
     set(${package}_DIR "${dir}" CACHE PATH "" FORCE)
   else()
     unset(${package}_DIR CACHE)
   endif()
-  set_property(GLOBAL PROPERTY __px_probe_${index} "${lines}")
+  set_property(GLOBAL PROPERTY __biga_probe_${index} "${lines}")
 endfunction()
 
 
 # For a dep that then doesn't configure: that it is fetched, and the names its
-# files give (px add --keep). __px_probe_dep writes over it.
-function(__px_probe_fetched src out)
+# files give (biga add --keep). __biga_probe_dep writes over it.
+function(__biga_probe_fetched src out)
   set(lines "fetched\n")
   file(GLOB files "${src}/CMakeLists.txt" "${src}/src/CMakeLists.txt" "${src}/lib/CMakeLists.txt")
   foreach(file IN LISTS files)
-    __px_file_aliases(names "${src}" "${file}")
+    __biga_file_aliases(names "${src}" "${file}")
     foreach(name IN LISTS names)
       if(NOT name MATCHES "[$]")
         string(APPEND lines "guess ${name}\n")
@@ -1999,7 +1999,7 @@ endfunction()
 # replaced. Those with a variable also as they are: it may have another value
 # there. One set to several, or a loop's, isn't replaced. Not its programs'
 # (curl's CURL::curl): add_executable.
-function(__px_file_aliases out src file)
+function(__biga_file_aliases out src file)
   set(names "")
   file(READ "${file}" text)
   string(REGEX REPLACE "[Aa][Dd][Dd]_[Ee][Xx][Ee][Cc][Uu][Tt][Aa][Bb][Ll][Ee][ \t]*\\([^()]*\\)" "" text "${text}")
@@ -2052,17 +2052,17 @@ function(__px_file_aliases out src file)
 endfunction()
 
 
-function(__px_probe_dep src out)
+function(__biga_probe_dep src out)
   if(NOT EXISTS "${src}/CMakeLists.txt")
     set(dir .)
     if(IS_DIRECTORY "${src}/include")
       set(dir include)
     endif()
     file(WRITE "${out}" "headers ${dir}\n")
-    px_log_fatal("px add: the dep has no CMakeLists.txt")
+    biga_log_fatal("biga add: the dep has no CMakeLists.txt")
   endif()
   get_directory_property(project DIRECTORY "${src}" DEFINITION PROJECT_NAME)
-  __px_dep_libraries(libs "${src}")
+  __biga_dep_libraries(libs "${src}")
   # CMake lists no aliases: those written out in its files, and the usual
   # <project>::<target>, <project>::<project>, where they are targets.
   set(names "${project}::${project}")
@@ -2074,7 +2074,7 @@ function(__px_probe_dep src out)
   file(GLOB_RECURSE files "${src}/CMakeLists.txt" "${src}/*.cmake")
   set(namespaces "")
   foreach(file IN LISTS files)
-    __px_file_aliases(written "${src}" "${file}")
+    __biga_file_aliases(written "${src}" "${file}")
     foreach(name IN LISTS written)
       if(NOT name MATCHES "[$]")
         list(APPEND names "${name}")
@@ -2124,7 +2124,7 @@ function(__px_probe_dep src out)
       # The project() it is made in: googletest's repo has gtest and gmock.
       get_target_property(dir ${lib} SOURCE_DIR)
       get_directory_property(own DIRECTORY "${dir}" DEFINITION PROJECT_NAME)
-      # A name px_import_dependency takes: project("Mbed TLS").
+      # A name biga_import_dependency takes: project("Mbed TLS").
       string(REGEX REPLACE "[^A-Za-z0-9_.+-]" "" own "${own}")
       string(APPEND plain "target ${own}::${lib}\n")
     endif()
@@ -2136,7 +2136,7 @@ function(__px_probe_dep src out)
     endif()
   endforeach()
   file(WRITE "${out}" "${aliased}${plain}${others}")
-  px_log_fatal("px add: targets listed")
+  biga_log_fatal("biga add: targets listed")
 endfunction()
 
 
@@ -2144,7 +2144,7 @@ endfunction()
 # itself defines (under `src`; an ALIAS by where its target is), so another
 # dep's or project's `core` is never taken for box2d::core. None while the
 # dep has CMake: headers only, warned with its library targets.
-function(__px_dep_target out qualified ns name package src)
+function(__biga_dep_target out qualified ns name package src)
   set(candidates ${qualified} ${name} ${ns}_${name} ${package}::${package} ${package})
   list(REMOVE_DUPLICATES candidates)
   set(${out} "" PARENT_SCOPE)
@@ -2162,9 +2162,9 @@ function(__px_dep_target out qualified ns name package src)
       get_target_property(type ${aliased} TYPE)
       get_target_property(exports ${aliased} ENABLE_EXPORTS)
       if(type STREQUAL "EXECUTABLE" AND NOT exports)
-        __px_dep_libraries(libs "${src}")
+        __biga_dep_libraries(libs "${src}")
         list(JOIN libs ", " libs)
-        px_log_warning("px_import_dependency(${qualified}): ${candidate} is a program of the dep, not a library: "
+        biga_log_warning("biga_import_dependency(${qualified}): ${candidate} is a program of the dep, not a library: "
           "a target that uses it links whatever library of that name the system has. Its library targets: ${libs}")
       endif()
       set(${out} ${candidate} PARENT_SCOPE)
@@ -2174,14 +2174,14 @@ function(__px_dep_target out qualified ns name package src)
   if(NOT EXISTS "${src}/CMakeLists.txt")
     return()
   endif()
-  __px_dep_libraries(libs "${src}")
+  __biga_dep_libraries(libs "${src}")
   list(JOIN candidates ", " candidates)
   if(libs)
     list(JOIN libs ", " libs)
   else()
     set(libs "none")
   endif()
-  px_log_warning("px_import_dependency(${qualified}): the dep defines none of ${candidates}, "
+  biga_log_warning("biga_import_dependency(${qualified}): the dep defines none of ${candidates}, "
     "so only its headers are used (no library linked). Its library targets: ${libs}. "
     "Name the import after the one to link (<ns>::<that target>; with PACKAGE <name> "
     "for <name>::<name>).")
@@ -2191,7 +2191,7 @@ endfunction()
 # The library targets defined in `dir` and its subdirs (no aliases: CMake
 # doesn't list them). IMPORTED ones too if GLOBAL: function2 is one as a
 # subproject.
-function(__px_dep_libraries out dir)
+function(__biga_dep_libraries out dir)
   set(libs "")
   get_property(targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
   get_property(imported DIRECTORY "${dir}" PROPERTY IMPORTED_TARGETS)
@@ -2213,7 +2213,7 @@ function(__px_dep_libraries out dir)
   endforeach()
   get_property(subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
   foreach(subdir IN LISTS subdirs)
-    __px_dep_libraries(sub "${subdir}")
+    __biga_dep_libraries(sub "${subdir}")
     list(APPEND libs ${sub})
   endforeach()
   set(${out} ${libs} PARENT_SCOPE)
@@ -2221,7 +2221,7 @@ endfunction()
 
 
 # From the dep's generated version file: fmt's project() has no VERSION.
-function(__px_package_version out bin package)
+function(__biga_package_version out bin package)
   string(TOLOWER "${package}" lower)
   set(names "${package}ConfigVersion.cmake" "${package}Config-version.cmake" "${lower}-config-version.cmake")
   file(GLOB_RECURSE candidates "${bin}/*ersion.cmake")
@@ -2242,37 +2242,37 @@ endfunction()
 # Built in `dir`.tmp and swapped in when complete: a failed fetch never leaves
 # a half-made `dir`. `git fetch <ref>` takes tags, branches and SHAs alike
 # (`ref`: the TAG, or its deps.lock commit). The upstream commit is tagged
-# px-base, so `git diff px-base` yields a patch.
-function(__px_fetch_source out qualified url ref tag patch submodules fetch_id dir)
+# biga-base, so `git diff biga-base` yields a patch.
+function(__biga_fetch_source out qualified url ref tag patch submodules fetch_id dir)
   set(tmp "${dir}.tmp")
   file(REMOVE_RECURSE "${tmp}")
-  # In the cache already (PX_DEPS_CACHE), of this same import.
-  get_property(copy GLOBAL PROPERTY __px_store_copy_${fetch_id})
+  # In the cache already (BIGA_DEPS_CACHE), of this same import.
+  get_property(copy GLOBAL PROPERTY __biga_store_copy_${fetch_id})
   if(copy MATCHES "^.*\\|(.*)\\|([0-9a-f]+)$")
     set(commit "${CMAKE_MATCH_2}")
     file(COPY "${CMAKE_MATCH_1}/" DESTINATION "${tmp}")
-    __px_writable("${tmp}" ON)
+    __biga_writable("${tmp}" ON)
     file(REMOVE_RECURSE "${dir}")
     file(RENAME "${tmp}" "${dir}")
     set(${out} ${commit} PARENT_SCOPE)
     return()
   endif()
   file(MAKE_DIRECTORY "${tmp}")
-  __px_git("${tmp}" init -q)
-  __px_mirror_url(fetch_url "${url}")
-  __px_git("${tmp}" remote add origin "${fetch_url}")
-  __px_fetch_ref(checkout ${qualified} "${fetch_url}" "${ref}" "${tag}" "${tmp}")
-  __px_git("${tmp}" checkout -q ${checkout})
+  __biga_git("${tmp}" init -q)
+  __biga_mirror_url(fetch_url "${url}")
+  __biga_git("${tmp}" remote add origin "${fetch_url}")
+  __biga_fetch_ref(checkout ${qualified} "${fetch_url}" "${ref}" "${tag}" "${tmp}")
+  __biga_git("${tmp}" checkout -q ${checkout})
   if(NOT submodules STREQUAL "OFF")
-    __px_fetch_submodules(${qualified} "${url}" "${submodules}" "${tmp}" ON)
+    __biga_fetch_submodules(${qualified} "${url}" "${submodules}" "${tmp}" ON)
   endif()
-  __px_git("${tmp}" tag px-base)
+  __biga_git("${tmp}" tag biga-base)
   execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
     WORKING_DIRECTORY "${tmp}"
     OUTPUT_VARIABLE commit
     OUTPUT_STRIP_TRAILING_WHITESPACE)
 
-  __px_apply_patches("${tmp}" "${patch}" ${fetch_id})
+  __biga_apply_patches("${tmp}" "${patch}" ${fetch_id})
 
   file(REMOVE_RECURSE "${dir}")
   file(RENAME "${tmp}" "${dir}")
@@ -2282,37 +2282,37 @@ endfunction()
 
 # Committed, so the patched checkout counts as clean; a patch may edit submodule
 # files: committed there first (the superproject records it).
-function(__px_apply_patches dir patch fetch_id)
+function(__biga_apply_patches dir patch fetch_id)
   set(names "")
   foreach(patch_file IN LISTS patch)
     if(patch_file MATCHES "\\.(patch|diff)$")
-      __px_git("${dir}" apply --whitespace=nowarn "${patch_file}")
+      __biga_git("${dir}" apply --whitespace=nowarn "${patch_file}")
     else()
-      __px_patch_script("${patch_file}" "${dir}" ${fetch_id})
+      __biga_patch_script("${patch_file}" "${dir}" ${fetch_id})
     endif()
     cmake_path(GET patch_file FILENAME name)
     list(APPEND names ${name})
   endforeach()
   if(patch)
     list(JOIN names ", " names)
-    __px_commit_submodules("${dir}" "${dir}" "px: ${names}")
-    __px_git("${dir}" add -A)
-    __px_git("${dir}" -c user.name=px -c user.email=px@localhost
-      commit -q --allow-empty -m "px: ${names}")
+    __biga_commit_submodules("${dir}" "${dir}" "biga: ${names}")
+    __biga_git("${dir}" add -A)
+    __biga_git("${dir}" -c user.name=biga -c user.email=biga@localhost
+      commit -q --allow-empty -m "biga: ${names}")
   endif()
 endfunction()
 
 
-# `url` from its mirror (PX_DEPS_MIRROR, else $PX_DEPS_MIRROR), or as is.
-function(__px_mirror_url out url)
-  set(mirrors "${PX_DEPS_MIRROR}")
+# `url` from its mirror (BIGA_DEPS_MIRROR, else $BIGA_DEPS_MIRROR), or as is.
+function(__biga_mirror_url out url)
+  set(mirrors "${BIGA_DEPS_MIRROR}")
   if("${mirrors}" STREQUAL "")
-    set(mirrors "$ENV{PX_DEPS_MIRROR}")
+    set(mirrors "$ENV{BIGA_DEPS_MIRROR}")
   endif()
   set(${out} "${url}" PARENT_SCOPE)
   foreach(pair IN LISTS mirrors)
     if(NOT pair MATCHES "^([^=]+)=(.+)$")
-      px_log_fatal("PX_DEPS_MIRROR: '${pair}' isn't <url prefix>=<mirror prefix>")
+      biga_log_fatal("BIGA_DEPS_MIRROR: '${pair}' isn't <url prefix>=<mirror prefix>")
     endif()
     string(LENGTH "${CMAKE_MATCH_1}" length)
     string(SUBSTRING "${url}" 0 ${length} start)
@@ -2330,20 +2330,20 @@ endfunction()
 # mirrors apply to submodule URLs too (url.<mirror>.insteadOf); relative ones
 # resolve against the dep's remote, the mirror already. `fresh`: `dir` is the
 # .tmp checkout, deleted on failure; else the cached one, kept.
-function(__px_fetch_submodules qualified url paths dir fresh)
+function(__biga_fetch_submodules qualified url paths dir fresh)
   if(NOT EXISTS "${dir}/.gitmodules")
     if(paths)
       if(fresh)
         file(REMOVE_RECURSE "${dir}")
       endif()
-      px_log_fatal("px_import_dependency(${qualified}): SUBMODULES ${paths}, but ${url} has no submodules")
+      biga_log_fatal("biga_import_dependency(${qualified}): SUBMODULES ${paths}, but ${url} has no submodules")
     endif()
     return()
   endif()
   set(config "")
-  set(mirrors "${PX_DEPS_MIRROR}")
+  set(mirrors "${BIGA_DEPS_MIRROR}")
   if("${mirrors}" STREQUAL "")
-    set(mirrors "$ENV{PX_DEPS_MIRROR}")
+    set(mirrors "$ENV{BIGA_DEPS_MIRROR}")
   endif()
   foreach(pair IN LISTS mirrors)
     if(pair MATCHES "^([^=]+)=(.+)$")
@@ -2372,14 +2372,14 @@ function(__px_fetch_submodules qualified url paths dir fresh)
     endif()
     string(STRIP "${err}" err)
     string(REGEX REPLACE "([^\n]+)" "    \\1" err "${err}")
-    px_log_fatal("px_import_dependency(${qualified}): fetching the submodules of ${url} failed "
+    biga_log_fatal("biga_import_dependency(${qualified}): fetching the submodules of ${url} failed "
       "(SUBMODULES OFF skips them, SUBMODULES <paths> fetches only those)\n  git said:\n${err}")
   endif()
 endfunction()
 
 
 # Whether a default (all) checkout lacks some submodule: `-` in git's status.
-function(__px_submodules_missing out dir)
+function(__biga_submodules_missing out dir)
   execute_process(COMMAND "${GIT_EXECUTABLE}" submodule status --recursive
     WORKING_DIRECTORY "${dir}"
     OUTPUT_VARIABLE lines
@@ -2392,7 +2392,7 @@ endfunction()
 
 
 # "  (submodules: N)", the checked out ones, nested included; empty for none.
-function(__px_submodules_note out dir)
+function(__biga_submodules_note out dir)
   set(${out} "" PARENT_SCOPE)
   if(NOT EXISTS "${dir}/.gitmodules")
     return()
@@ -2413,7 +2413,7 @@ endfunction()
 
 # Innermost first, so each parent records its submodules' new commits
 # (foreach --recursive runs parents first). Only changed ones get a commit.
-function(__px_commit_submodules root dir message)
+function(__biga_commit_submodules root dir message)
   if(NOT EXISTS "${dir}/.gitmodules")
     return()
   endif()
@@ -2425,13 +2425,13 @@ function(__px_commit_submodules root dir message)
   foreach(entry IN LISTS entries)
     # " <sha> <path> (<describe>)": paths with spaces kept.
     string(REGEX REPLACE "^\n?[ +][0-9a-f]+ (.+) \\([^)]*\\)$" "\\1" path "${entry}")
-    __px_commit_submodules("${root}" "${dir}/${path}" "${message}")
-    __px_git("${root}" -C "${dir}/${path}" add -A)
+    __biga_commit_submodules("${root}" "${dir}/${path}" "${message}")
+    __biga_git("${root}" -C "${dir}/${path}" add -A)
     execute_process(COMMAND "${GIT_EXECUTABLE}" diff --cached --quiet
       WORKING_DIRECTORY "${dir}/${path}"
       RESULT_VARIABLE changed)
     if(changed)
-      __px_git("${root}" -C "${dir}/${path}" -c user.name=px -c user.email=px@localhost
+      __biga_git("${root}" -C "${dir}/${path}" -c user.name=biga -c user.email=biga@localhost
         commit -q -m "${message}")
     endif()
   endforeach()
@@ -2439,9 +2439,9 @@ endfunction()
 
 
 # A .cmake PATCH, in a scope of its own: what it sets can't reach the fetch
-# (__px_fetch_source's tmp, names, commit), nor the next script.
-function(__px_patch_script file dir fetch_id)
-  set(PX_DEP_SOURCE_DIR "${dir}")
+# (__biga_fetch_source's tmp, names, commit), nor the next script.
+function(__biga_patch_script file dir fetch_id)
+  set(BIGA_DEP_SOURCE_DIR "${dir}")
   set(${fetch_id}_SOURCE_DIR "${dir}")
   include("${file}")
 endfunction()
@@ -2453,7 +2453,7 @@ endfunction()
 # (uploadpack.allowReachableSHA1InWant off, protocol v0): fetched through
 # its TAG, shallow when the TAG still is that commit, else the TAG's whole
 # history, which must hold it. `out`: what to check out.
-function(__px_fetch_ref out qualified url ref tag dir)
+function(__biga_fetch_ref out qualified url ref tag dir)
   set(git ${CMAKE_COMMAND} -E env GIT_TERMINAL_PROMPT=0 "${GIT_EXECUTABLE}")
   execute_process(COMMAND ${git} fetch -q --depth 1 origin "${ref}"
     WORKING_DIRECTORY "${dir}"
@@ -2492,7 +2492,7 @@ function(__px_fetch_ref out qualified url ref tag dir)
         return()
       endif()
       file(REMOVE_RECURSE "${dir}")
-      px_log_fatal("px_import_dependency(${qualified}): deps.lock's commit ${ref} for ${url}@${tag} "
+      biga_log_fatal("biga_import_dependency(${qualified}): deps.lock's commit ${ref} for ${url}@${tag} "
         "isn't in ${tag}'s history (the tag was moved), and the server won't send it by commit, so "
         "the lock is stale: drop its line from deps.lock to lock ${tag}'s current commit.")
     endif()
@@ -2509,12 +2509,12 @@ function(__px_fetch_ref out qualified url ref tag dir)
   endif()
   string(STRIP "${err}" err)
   string(REGEX REPLACE "([^\n]+)" "    \\1" err "${err}")
-  px_log_fatal("px_import_dependency(${qualified}): ${why}\n  git said:\n${err}")
+  biga_log_fatal("biga_import_dependency(${qualified}): ${why}\n  git said:\n${err}")
 endfunction()
 
 
 # On failure deletes `dir` (always a .tmp checkout).
-function(__px_git dir)
+function(__biga_git dir)
   execute_process(COMMAND "${GIT_EXECUTABLE}" ${ARGN}
     WORKING_DIRECTORY "${dir}"
     RESULT_VARIABLE rc
@@ -2522,7 +2522,7 @@ function(__px_git dir)
   if(NOT rc EQUAL 0)
     file(REMOVE_RECURSE "${dir}")
     string(JOIN " " cmd ${ARGN})
-    px_log_fatal("px_import_dependency: `git ${cmd}` failed in ${dir}\n${err}")
+    biga_log_fatal("biga_import_dependency: `git ${cmd}` failed in ${dir}\n${err}")
   endif()
 endfunction()
 
@@ -2530,22 +2530,22 @@ endfunction()
 # Some deps change their own sources when configured (zlib renames its zconf.h):
 # not the user's edits. What the first configure of a checkout left, hashed, in
 # <deps>/<id>.own; only exactly that counts as the dep's.
-function(__px_record_own_changes dir fetch_id)
-  get_property(fresh GLOBAL PROPERTY __px_fresh_${fetch_id})
+function(__biga_record_own_changes dir fetch_id)
+  get_property(fresh GLOBAL PROPERTY __biga_fresh_${fetch_id})
   if(fresh)
-    __px_changes_hash(hash "${dir}")
+    __biga_changes_hash(hash "${dir}")
     if(hash)
-      file(WRITE "${PX_DEPS_DIR}/${fetch_id}.own" "${hash}\n")
+      file(WRITE "${BIGA_DEPS_DIR}/${fetch_id}.own" "${hash}\n")
     endif()
   endif()
 endfunction()
 
 
-function(__px_only_own_changes out dir fetch_id)
+function(__biga_only_own_changes out dir fetch_id)
   set(own OFF)
-  if(EXISTS "${PX_DEPS_DIR}/${fetch_id}.own")
-    file(STRINGS "${PX_DEPS_DIR}/${fetch_id}.own" was)
-    __px_changes_hash(hash "${dir}")
+  if(EXISTS "${BIGA_DEPS_DIR}/${fetch_id}.own")
+    file(STRINGS "${BIGA_DEPS_DIR}/${fetch_id}.own" was)
+    __biga_changes_hash(hash "${dir}")
     if(hash AND hash STREQUAL was)
       set(own ON)
     endif()
@@ -2555,7 +2555,7 @@ endfunction()
 
 
 # Which files changed and what they hold now. Empty: none did.
-function(__px_changes_hash out dir)
+function(__biga_changes_hash out dir)
   set(${out} "" PARENT_SCOPE)
   execute_process(COMMAND "${GIT_EXECUTABLE}" -c core.quotePath=off status --porcelain --untracked-files=all --no-renames
     WORKING_DIRECTORY "${dir}"
@@ -2585,25 +2585,25 @@ endfunction()
 
 # Warning only: editing a dep to debug it is legit. Untracked files skipped:
 # harmless to builds, and the slow part of `git status`.
-function(__px_warn_if_dirty dir qualified fetch_id)
+function(__biga_warn_if_dirty dir qualified fetch_id)
   execute_process(COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=no
     WORKING_DIRECTORY "${dir}"
     OUTPUT_VARIABLE changes
     OUTPUT_STRIP_TRAILING_WHITESPACE)
   if(changes)
-    __px_only_own_changes(own "${dir}" ${fetch_id})
+    __biga_only_own_changes(own "${dir}" ${fetch_id})
     if(own)
       return()
     endif()
     string(REGEX REPLACE "([^\n]+)" "    \\1" changes "${changes}")
-    px_log_warning("px_import_dependency(${qualified}): sources in ${dir} differ from the fetched commit:\n${changes}")
+    biga_log_warning("biga_import_dependency(${qualified}): sources in ${dir} differ from the fetched commit:\n${changes}")
   endif()
 endfunction()
 
 
 # The edits of a checkout are in one of the patches already: written from them
 # (cmake/patches/README.md).
-function(__px_saved_as_patch out dir patches)
+function(__biga_saved_as_patch out dir patches)
   set(${out} OFF PARENT_SCOPE)
   if(NOT patches)
     return()
@@ -2618,8 +2618,9 @@ function(__px_saved_as_patch out dir patches)
   if("\n${changes}" MATCHES "\n\\?\\?")
     return()
   endif()
+  __biga_base_tag(base "${dir}")
   foreach(args "--binary" "--binary;--submodule=diff")
-    execute_process(COMMAND "${GIT_EXECUTABLE}" diff ${args} px-base WORKING_DIRECTORY "${dir}"
+    execute_process(COMMAND "${GIT_EXECUTABLE}" diff ${args} ${base} WORKING_DIRECTORY "${dir}"
       OUTPUT_VARIABLE edits ERROR_QUIET)
     if(edits MATCHES "\n[+]Subproject commit [0-9a-f]+-dirty")
       continue() # says that a submodule has edits, not which
@@ -2637,7 +2638,7 @@ endfunction()
 
 
 # Edits in .deps/ of a dep that comes from the cache: not in what is built.
-function(__px_warn_unused_edits dir qualified fetch_id patches)
+function(__biga_warn_unused_edits dir qualified fetch_id patches)
   if(NOT IS_DIRECTORY "${dir}/.git")
     return()
   endif()
@@ -2646,22 +2647,34 @@ function(__px_warn_unused_edits dir qualified fetch_id patches)
   if(NOT changes)
     return()
   endif()
-  __px_only_own_changes(own "${dir}" ${fetch_id})
-  __px_saved_as_patch(saved "${dir}" "${patches}")
+  __biga_only_own_changes(own "${dir}" ${fetch_id})
+  __biga_saved_as_patch(saved "${dir}" "${patches}")
   if(NOT own AND NOT saved)
     string(REGEX REPLACE "([^\n]+)" "    \\1" changes "${changes}")
-    px_log_warning("px_import_dependency(${qualified}): the changes in ${dir} aren't used, as it's built once per "
+    biga_log_warning("biga_import_dependency(${qualified}): the changes in ${dir} aren't used, as it's built once per "
       "machine from other sources. Add CACHE OFF to its import to build these:\n${changes}")
   endif()
 endfunction()
 
 
-# Commits in a checkout that px didn't make, a line each.
-function(__px_user_commits out dir)
-  execute_process(COMMAND "${GIT_EXECUTABLE}" log --no-show-signature "--format=%ae commit %h: %s" px-base..HEAD
+# The tag of a checkout's upstream commit, HEAD without it.
+function(__biga_base_tag out dir)
+  set(${out} HEAD PARENT_SCOPE)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse -q --verify biga-base WORKING_DIRECTORY "${dir}"
+    RESULT_VARIABLE missing OUTPUT_QUIET)
+  if(NOT missing)
+    set(${out} biga-base PARENT_SCOPE)
+  endif()
+endfunction()
+
+
+# Commits in a checkout that biga didn't make, a line each.
+function(__biga_user_commits out dir)
+  __biga_base_tag(base "${dir}")
+  execute_process(COMMAND "${GIT_EXECUTABLE}" log --no-show-signature "--format=%ae commit %h: %s" ${base}..HEAD
     WORKING_DIRECTORY "${dir}"
     OUTPUT_VARIABLE commits ERROR_QUIET)
-  string(REGEX REPLACE "(^|\n)px@localhost [^\n]*" "\\1" commits "${commits}")
+  string(REGEX REPLACE "(^|\n)biga@localhost [^\n]*" "\\1" commits "${commits}")
   string(REGEX REPLACE "\n\n+" "\n" commits "${commits}")
   string(REGEX REPLACE "(^|\n)[^ \n]+ commit" "\\1commit" commits "${commits}")
   string(REGEX REPLACE "^\n+" "" commits "${commits}")
@@ -2669,38 +2682,30 @@ function(__px_user_commits out dir)
 endfunction()
 
 
-function(__px_check_clean dir ns fetch_id patches)
+function(__biga_check_clean dir ns fetch_id patches)
   if(NOT IS_DIRECTORY "${dir}")
     return()
   endif()
   # Without its own .git, `git status` would walk up into the parent repo.
   if(NOT IS_DIRECTORY "${dir}/.git")
-    px_log_fatal("px_import_dependency: ${dir} is not a git checkout, delete it to re-fetch.")
+    biga_log_fatal("biga_import_dependency: ${dir} is not a git checkout, delete it to re-fetch.")
   endif()
   # Whatever the user's git config hides from it.
   execute_process(COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=normal --ignore-submodules=none
     WORKING_DIRECTORY "${dir}"
     OUTPUT_VARIABLE changes)
-  __px_user_commits(commits "${dir}")
+  __biga_user_commits(commits "${dir}")
   if(NOT changes AND NOT commits)
     return()
   endif()
-  __px_only_own_changes(own "${dir}" ${fetch_id})
-  __px_saved_as_patch(saved "${dir}" "${patches}")
+  __biga_only_own_changes(own "${dir}" ${fetch_id})
+  __biga_saved_as_patch(saved "${dir}" "${patches}")
   if(saved OR (own AND NOT commits))
     return()
   endif()
   string(APPEND changes "${commits}")
 
-  # Checkouts older than px-base: diff against HEAD.
-  execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse -q --verify px-base
-    WORKING_DIRECTORY "${dir}"
-    RESULT_VARIABLE no_base
-    OUTPUT_QUIET)
-  set(base px-base)
-  if(no_base)
-    set(base HEAD)
-  endif()
+  __biga_base_tag(base "${dir}")
   set(patch_file "${PROJECT_SOURCE_DIR}/cmake/patches/${ns}.patch")
   # Edits in submodules: staged there too, and their diffs inlined (git apply
   # takes them, the patch then needs the submodules).
@@ -2712,7 +2717,7 @@ function(__px_check_clean dir ns fetch_id patches)
   endif()
   # message() prints indented lines verbatim and rewraps the rest.
   string(REGEX REPLACE "([^\n]+)\n" "    \\1\n" changes "${changes}")
-  px_log_fatal("px_import_dependency: local changes in ${dir} would be lost by re-fetch.\n"
+  biga_log_fatal("biga_import_dependency: local changes in ${dir} would be lost by re-fetch.\n"
     "${changes}"
     "  Keep them as a patch (full diff from upstream, includes the current PATCH files):\n"
     "    git -C \"${dir}\" add -A\n"

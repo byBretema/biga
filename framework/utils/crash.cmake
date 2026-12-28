@@ -1,4 +1,4 @@
-# cmake -D NAME=<exe target> [-D MODE=info|debug|dumps] [-D STATE=on|off] -P <px>/utils/crash.cmake
+# cmake -D NAME=<exe target> [-D MODE=info|debug|dumps] [-D STATE=on|off] -P <biga>/utils/crash.cmake
 # The OS's record of the target's last crash, from the active build:
 # - info: what it died of, and the stack;
 # - debug: that crash opened in a debugger;
@@ -33,7 +33,7 @@ cmake_path(GET exe FILENAME exe_name)
 cmake_path(GET exe PARENT_PATH exe_dir)
 
 # Newest of the files matching the globs, in out (empty: none).
-function(__px_newest out)
+function(__biga_newest out)
   file(GLOB files LIST_DIRECTORIES true ${ARGN})
   set(best "")
   set(best_time "")
@@ -75,10 +75,10 @@ if(CMAKE_HOST_WIN32)
     return()
   endif()
 
-  __px_newest(dump "${dumps}/${exe_name}.*.dmp")
+  __biga_newest(dump "${dumps}/${exe_name}.*.dmp")
   if(MODE STREQUAL "debug")
     if(NOT dump)
-      message(FATAL_ERROR "no dump of ${exe_name} in ${dumps}: `px crash ${NAME} --dumps on` (admin), then crash it again")
+      message(FATAL_ERROR "no dump of ${exe_name} in ${dumps}: `biga crash ${NAME} --dumps on` (admin), then crash it again")
     endif()
     find_program(windbg NAMES WinDbgX windbg)
     find_program(devenv devenv)
@@ -100,7 +100,7 @@ if(CMAKE_HOST_WIN32)
     return()
   endif()
   # Without a dump: WER's text report (exception code, faulting module).
-  __px_newest(report "$ENV{LOCALAPPDATA}/Microsoft/Windows/WER/ReportArchive/AppCrash_${exe_name}_*"
+  __biga_newest(report "$ENV{LOCALAPPDATA}/Microsoft/Windows/WER/ReportArchive/AppCrash_${exe_name}_*"
     "$ENV{ProgramData}/Microsoft/Windows/WER/ReportArchive/AppCrash_${exe_name}_*")
   if(NOT report)
     message(FATAL_ERROR "no WER report of ${exe_name}")
@@ -112,11 +112,11 @@ if(CMAKE_HOST_WIN32)
   if(dump)
     message("Dump: ${dump} (cdb from the Windows SDK's Debugging Tools prints its stack)")
   else()
-    message("For a stack: `px crash ${NAME} --dumps on` (admin), then crash it again")
+    message("For a stack: `biga crash ${NAME} --dumps on` (admin), then crash it again")
   endif()
 
 elseif(CMAKE_HOST_APPLE)
-  __px_newest(report "$ENV{HOME}/Library/Logs/DiagnosticReports/${exe_name}-*.ips"
+  __biga_newest(report "$ENV{HOME}/Library/Logs/DiagnosticReports/${exe_name}-*.ips"
     "$ENV{HOME}/Library/Logs/DiagnosticReports/${exe_name}_*.crash")
   if(MODE STREQUAL "debug")
     message(FATAL_ERROR "macOS keeps no core dumps by default: run the exe under lldb (`lldb -- ${exe}`)")

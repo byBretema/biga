@@ -1,9 +1,9 @@
-# Warnings of own targets (PX_WARNINGS_AS_ERRORS: as errors). PX_WARNINGS
+# Warnings of own targets (BIGA_WARNINGS_AS_ERRORS: as errors). BIGA_WARNINGS
 # baseline: the common ones only, for code being brought up to strict.
-# PX_EXTRA_WARNINGS, read when each target is made, go last, so they can also
-# turn px's off (-Wno-shadow).
+# BIGA_EXTRA_WARNINGS, read when each target is made, go last, so they can also
+# turn biga's off (-Wno-shadow).
 
-function(__px_setup_warnings project_name)
+function(__biga_setup_warnings project_name)
 
   # Conformance, not warnings.
 
@@ -64,13 +64,13 @@ function(__px_setup_warnings project_name)
     $<$<COMPILE_LANGUAGE:CXX>:-Wuseless-cast>
   )
 
-  if(PX_WARNINGS STREQUAL "baseline")
+  if(BIGA_WARNINGS STREQUAL "baseline")
     set(MSVC_WARNINGS /W4 /permissive-)
     set(COMMON_WARNINGS -Wall -Wextra -Wpedantic)
     set(GCC_WARNINGS "")
   endif()
 
-  if(PX_WARNINGS_AS_ERRORS)
+  if(BIGA_WARNINGS_AS_ERRORS)
     set_target_properties(${project_name} PROPERTIES COMPILE_WARNING_AS_ERROR ON)
   endif()
 
@@ -85,14 +85,14 @@ function(__px_setup_warnings project_name)
   elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(${project_name} PRIVATE ${COMMON_WARNINGS} ${GCC_WARNINGS})
   endif()
-  target_compile_options(${project_name} PRIVATE ${PX_EXTRA_WARNINGS})
+  target_compile_options(${project_name} PRIVATE ${BIGA_EXTRA_WARNINGS})
 
   # Checks from the project's .clang-tidy. Its findings are warnings too. It
   # sees the compiler's flags: GCC-only ones it doesn't know aren't findings.
-  if(__px_clang_tidy)
-    set(tidy "${__px_clang_tidy}" --extra-arg=-Wno-unknown-warning-option
+  if(__biga_clang_tidy)
+    set(tidy "${__biga_clang_tidy}" --extra-arg=-Wno-unknown-warning-option
       --extra-arg=-Wno-unused-command-line-argument)
-    if(PX_WARNINGS_AS_ERRORS)
+    if(BIGA_WARNINGS_AS_ERRORS)
       list(APPEND tidy --warnings-as-errors=*)
     endif()
     set_target_properties(${project_name} PROPERTIES CXX_CLANG_TIDY "${tidy}" C_CLANG_TIDY "${tidy}")

@@ -1,5 +1,5 @@
 # cmake -P copy_dlls.cmake <lock file> <dir> <dll>...: a build step of each exe
-# (__px_copy_runtime_dlls, configs/sanitizers.cmake). Exes linked at once into one
+# (__biga_copy_runtime_dlls, configs/sanitizers.cmake). Exes linked at once into one
 # dir copy the same DLL: on Windows the second fails, "Permission denied".
 math(EXPR last "${CMAKE_ARGC} - 1")
 if(last LESS 5)

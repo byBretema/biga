@@ -2,7 +2,7 @@ name: Windows accented user
 
 # By hand only (`gh workflow run "Windows accented user"`): a user folder with
 # an accent (C:\Users\José), the project outside it. ccache keeps its cache and
-# config there; before 4.11 it crashes on any call, and px must build without
+# config there; before 4.11 it crashes on any call, and biga must build without
 # it (configs/cache.cmake). Run it when that check or ccache changes.
 on:
   workflow_dispatch:

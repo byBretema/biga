@@ -1,4 +1,4 @@
-# Linker (PX_LINKER), a default: the project's or toolchain's choice wins
+# Linker (BIGA_LINKER), a default: the project's or toolchain's choice wins
 # (CMAKE_LINKER_TYPE, -fuse-ld= or --ld-path= in the linker or compiler
 # flags, LDFLAGS). Otherwise auto takes the first of wild, mold, lld that
 # links here, else the compiler's own; a name asks for that one. ELF only:
@@ -11,22 +11,22 @@
 # The flag as written in the linker flags strings (the shell reads them): in
 # double quotes when it holds a space (wild's -B dir in a build dir path, a
 # --ld-path= program).
-function(__px_linker_arg out flag)
+function(__biga_linker_arg out flag)
   if(flag MATCHES "[ \t]")
     set(flag "\"${flag}\"")
   endif()
   set(${out} "${flag}" PARENT_SCOPE)
 endfunction()
 
-# Inherited from a parent px project (its flag in our linker flags): not the
+# Inherited from a parent biga project (its flag in our linker flags): not the
 # project's choice.
 set(__linker_flags_text "${CMAKE_EXE_LINKER_FLAGS} ${CMAKE_SHARED_LINKER_FLAGS} ${CMAKE_MODULE_LINKER_FLAGS}")
 set(__linker_inherited "")
-if(__px_linker_flag)
-  __px_linker_arg(__arg "${__px_linker_flag}")
+if(__biga_linker_flag)
+  __biga_linker_arg(__arg "${__biga_linker_flag}")
   string(FIND "${__linker_flags_text}" "${__arg}" __at)
   if(NOT __at EQUAL -1)
-    set(__linker_inherited "${__px_linker_flag}")
+    set(__linker_inherited "${__biga_linker_flag}")
   endif()
 endif()
 
@@ -45,14 +45,14 @@ elseif(NOT __linker_inherited)
   endforeach()
 endif()
 
-set(__linker_choice "${PX_LINKER}")
+set(__linker_choice "${BIGA_LINKER}")
 if(NOT __linker_choice MATCHES "^(auto|default|wild|mold|lld)$")
-  px_log_fatal("PX_LINKER: auto, default, wild, mold or lld, got '${PX_LINKER}'")
+  biga_log_fatal("BIGA_LINKER: auto, default, wild, mold or lld, got '${BIGA_LINKER}'")
 endif()
 
 # <name>'s flag for this compiler, or "" (why in <why>). Wild with GCC: the
 # -B dir of an `ld` link to it, as wild documents, unless -fuse-ld=wild works.
-function(__px_probe_linker name lto out why)
+function(__biga_probe_linker name lto out why)
   set(${out} "" PARENT_SCOPE)
   set(program_names ${name})
   # Its --version line (GCC prints its own lines first).
@@ -70,7 +70,7 @@ function(__px_probe_linker name lto out why)
   endif()
   # probe 2: the LTO link mixes standards.
   set(key "2;${CMAKE_CXX_COMPILER};${CMAKE_CXX_COMPILER_VERSION};${program};${lto}")
-  if("$CACHE{__px_linker_probe_${name}}" MATCHES "^(.*)\\|(.*)\\|(.*)$" AND CMAKE_MATCH_1 STREQUAL key)
+  if("$CACHE{__biga_linker_probe_${name}}" MATCHES "^(.*)\\|(.*)\\|(.*)$" AND CMAKE_MATCH_1 STREQUAL key)
     set(flag "${CMAKE_MATCH_2}")
     set(reason "${CMAKE_MATCH_3}")
     # A -B dir's `ld` link (wild with GCC) is in the build dir: probed again if gone.
@@ -81,7 +81,7 @@ function(__px_probe_linker name lto out why)
     endif()
   endif()
 
-  set(dir "${CMAKE_BINARY_DIR}/CMakeFiles/px_linker")
+  set(dir "${CMAKE_BINARY_DIR}/CMakeFiles/biga_linker")
   file(MAKE_DIRECTORY "${dir}")
   file(WRITE "${dir}/probe.cpp" "int main() { return 0; }\n")
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -134,32 +134,32 @@ function(__px_probe_linker name lto out why)
     set(reason "${program}")
     break()
   endforeach()
-  set(__px_linker_probe_${name} "${key}|${found}|${reason}" CACHE INTERNAL "")
+  set(__biga_linker_probe_${name} "${key}|${found}|${reason}" CACHE INTERNAL "")
   set(${out} "${found}" PARENT_SCOPE)
   set(${why} "${reason}" PARENT_SCOPE)
 endfunction()
 
-set(__px_linker_flag "")
+set(__biga_linker_flag "")
 if(__linker_user)
   set(__linker_text "set by the project or toolchain (${__linker_user})")
   if(NOT __linker_choice MATCHES "^(auto|default)$")
-    px_log_warning("PX_LINKER=${__linker_choice} is ignored: the linker is ${__linker_text}")
+    biga_log_warning("BIGA_LINKER=${__linker_choice} is ignored: the linker is ${__linker_text}")
   endif()
 elseif(__linker_inherited)
-  set(__px_linker_flag "${__linker_inherited}")
-  set(__linker_text "the parent px project's (${__linker_inherited})")
+  set(__biga_linker_flag "${__linker_inherited}")
+  set(__linker_text "the parent biga project's (${__linker_inherited})")
 elseif(WIN32 OR APPLE)
-  set(__linker_text "the toolchain's (px picks one on ELF platforms only)")
+  set(__linker_text "the toolchain's (biga picks one on ELF platforms only)")
   if(NOT __linker_choice MATCHES "^(auto|default)$")
-    px_log_warning("PX_LINKER=${__linker_choice} is ignored here: px picks the linker on ELF platforms only "
+    biga_log_warning("BIGA_LINKER=${__linker_choice} is ignored here: biga picks the linker on ELF platforms only "
       "(Windows and macOS keep the toolchain's; CMAKE_LINKER_TYPE chooses another)")
   endif()
 elseif(__linker_choice STREQUAL "default")
-  set(__linker_text "the compiler's own (PX_LINKER=default)")
+  set(__linker_text "the compiler's own (BIGA_LINKER=default)")
 else()
   # Probed with LTO when the build may use it (multi-config: Release does).
   set(__linker_lto OFF)
-  if(PX_USE_LTO AND (__px_multi_config OR CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo)$"))
+  if(BIGA_USE_LTO AND (__biga_multi_config OR CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo)$"))
     set(__linker_lto ON)
   endif()
   set(__linker_candidates wild mold lld)
@@ -168,30 +168,30 @@ else()
   endif()
   set(__linker_skipped "")
   foreach(__linker IN LISTS __linker_candidates)
-    __px_probe_linker(${__linker} ${__linker_lto} __flag __why)
+    __biga_probe_linker(${__linker} ${__linker_lto} __flag __why)
     if(__flag)
-      set(__px_linker_flag "${__flag}")
+      set(__biga_linker_flag "${__flag}")
       set(__linker_text "${__linker} (${__why})")
       break()
     endif()
     list(APPEND __linker_skipped "${__linker}: ${__why}")
   endforeach()
   list(JOIN __linker_skipped ", " __linker_skipped)
-  if(NOT __px_linker_flag AND NOT __linker_choice STREQUAL "auto")
-    px_log_fatal("PX_LINKER=${__linker_choice}: ${__linker_skipped}. PX_LINKER=auto takes the first that works, "
+  if(NOT __biga_linker_flag AND NOT __linker_choice STREQUAL "auto")
+    biga_log_fatal("BIGA_LINKER=${__linker_choice}: ${__linker_skipped}. BIGA_LINKER=auto takes the first that works, "
       "default the compiler's own.")
-  elseif(NOT __px_linker_flag)
+  elseif(NOT __biga_linker_flag)
     set(__linker_text "the compiler's own (${__linker_skipped})")
   elseif(__linker_skipped)
     string(APPEND __linker_text ", over ${__linker_skipped}")
   endif()
-  if(__px_linker_flag)
+  if(__biga_linker_flag)
     # The strings, not add_link_options: try_compile checks (CheckLinkerFlag,
     # deps' own) link with it too.
-    __px_linker_arg(__arg "${__px_linker_flag}")
+    __biga_linker_arg(__arg "${__biga_linker_flag}")
     foreach(__kind EXE SHARED MODULE)
       string(APPEND CMAKE_${__kind}_LINKER_FLAGS " ${__arg}")
     endforeach()
   endif()
 endif()
-px_log_status("Linker           -> ${__linker_text}")
+biga_log_status("Linker           -> ${__linker_text}")

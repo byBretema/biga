@@ -1,8 +1,8 @@
 # For dep_store.cmake and dep_store_cases.cmake: made-up repos in WORK, projects
 # that import them, their configure and run.
 find_program(GIT git REQUIRED)
-unset(ENV{PX_DEPS_MIRROR})
-unset(ENV{PX_DEPS_DIR})
+unset(ENV{BIGA_DEPS_MIRROR})
+unset(ENV{BIGA_DEPS_DIR})
 set(store "${WORK}/store")
 set(url "file://${WORK}")
 if(NOT WORK MATCHES "^/")
@@ -85,19 +85,19 @@ function(uses project deps body)
   foreach(dep IN LISTS deps)
     string(REGEX MATCH "^[a-z]+" name "${dep}")
     string(REGEX REPLACE "^[a-z]+" "" args "${dep}")
-    string(APPEND text "px_import_dependency(${name}::${name} REPOSITORY ${url}/${name} TAG${args})\n")
+    string(APPEND text "biga_import_dependency(${name}::${name} REPOSITORY ${url}/${name} TAG${args})\n")
     list(APPEND targets ${name}::${name})
     string(APPEND includes "#include <${name}.hpp>\n")
   endforeach()
   list(JOIN targets " " targets)
   file(WRITE "${WORK}/${project}/cmake/deps.cmake" "${text}")
-  file(WRITE "${WORK}/${project}/projects/app/CMakeLists.txt" "px_make_exe(app DEPS ${targets})\n")
+  file(WRITE "${WORK}/${project}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS ${targets})\n")
   file(WRITE "${WORK}/${project}/projects/app/main.cpp" "${includes}int main() { ${body} }\n")
 endfunction()
 
 function(command_of out project)
-  set(${out} "${CMAKE_COMMAND}" -S "${WORK}/${project}" -B "${WORK}/${project}/.build" -G Ninja "-DPX_DIR=${PX_DIR}"
-    -DCMAKE_BUILD_TYPE=Debug -DPX_DEPS_CACHE=ON "-DPX_DEPS_CACHE_DIR=${store}"
+  set(${out} "${CMAKE_COMMAND}" -S "${WORK}/${project}" -B "${WORK}/${project}/.build" -G Ninja "-DBIGA_DIR=${BIGA_DIR}"
+    -DCMAKE_BUILD_TYPE=Debug -DBIGA_DEPS_CACHE=ON "-DBIGA_DEPS_CACHE_DIR=${store}"
     "-DCMAKE_INSTALL_PREFIX=${WORK}/${project}/.install" PARENT_SCOPE)
 endfunction()
 
@@ -110,8 +110,8 @@ function(configure project)
     message(FATAL_ERROR "configure of ${project}: ${rc}\n${out}")
   endif()
   string(REGEX REPLACE "[ \r\n]+" " " flat "${out}")
-  string(REGEX MATCHALL "px: building [a-z]+" built "${flat}")
-  list(TRANSFORM built REPLACE "px: building " "")
+  string(REGEX MATCHALL "biga: building [a-z]+" built "${flat}")
+  list(TRANSFORM built REPLACE "biga: building " "")
   if(NOT "${built}" STREQUAL "${ARG_BUILDS}")
     message(FATAL_ERROR "${project} built '${built}', expected '${ARG_BUILDS}':\n${out}")
   endif()

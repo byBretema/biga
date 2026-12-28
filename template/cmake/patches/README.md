@@ -1,11 +1,11 @@
 # Dependency patches
 
-Local modifications to third-party dependencies fetched by `px_import_dependency()`
+Local modifications to third-party dependencies fetched by `biga_import_dependency()`
 (`cmake/deps.cmake`), hooked up with the `PATCH` argument: one file, or
 several applied in order (e.g. a diff, then a script adding generated files):
 
 ```cmake
-px_import_dependency(fmt::fmt
+biga_import_dependency(fmt::fmt
   GITHUB      fmtlib/fmt
   TAG         11.1.4
   INCLUDE_DIR include
@@ -17,14 +17,13 @@ px_import_dependency(fmt::fmt
 
 - `<name>.patch` / `<name>.diff`: a git diff, applied with `git apply` at the
   root of the dependency's checkout. Preferred for source changes.
-- `<name>.cmake`: a CMake script, `include()`d in a function scope of its
-  own (its variables don't reach px or the next script) with `${PX_DEP_SOURCE_DIR}`
-  pointing at the checkout (use it: relative paths resolve against your
-  project, not the dep). It is a temporary dir, renamed once the patches
-  ran: files a script writes must not embed it (in a generated
-  `CMakeLists.txt`, use paths relative to it, or `${CMAKE_CURRENT_SOURCE_DIR}`). Use it
-  for changes a diff expresses badly, such as generated or appended content, or a whole `CMakeLists.txt` for a dep
-  without one.
+- `<name>.cmake`: a CMake script, `include()`d in a function scope of its own (its
+  variables don't reach biga or the next script) with `${BIGA_DEP_SOURCE_DIR}` pointing at
+  the checkout (use it: relative paths resolve against your project, not the dep). It is a
+  temporary dir, renamed once the patches ran: files a script writes must not embed it (in
+  a generated `CMakeLists.txt`, use paths relative to it, or
+  `${CMAKE_CURRENT_SOURCE_DIR}`). Use it for changes a diff expresses badly, such as
+  generated or appended content, or a whole `CMakeLists.txt` for a dep without one.
 
 ## Lifecycle
 
@@ -33,7 +32,7 @@ px_import_dependency(fmt::fmt
 - Each patch file's SHA1 is part of what identifies the dependency's sources, so editing
   one re-fetches and re-patches on the next configure. Files a `.cmake` script reads
   aren't, so embed their content in the script.
-- The fetched upstream commit is tagged `px-base`; the patch result is committed
+- The fetched upstream commit is tagged `biga-base`; the patch result is committed
   on top of it, so a patched checkout counts as clean.
 - A failing patch stops configure and leaves the previous source untouched.
 
@@ -46,7 +45,7 @@ diff from upstream (it includes the patches already applied, so it replaces them
 
 ```sh
 git -C .deps/<org>_<repo>-src add -A
-git -C .deps/<org>_<repo>-src diff --cached --binary px-base > cmake/patches/<name>.patch
+git -C .deps/<org>_<repo>-src diff --cached --binary biga-base > cmake/patches/<name>.patch
 ```
 
 For a dependency with submodules, stage inside them too and diff the working
@@ -55,7 +54,7 @@ tree (the patch then holds their changes, applied after they're fetched):
 ```sh
 git -C .deps/<org>_<repo>-src add -A
 git -C .deps/<org>_<repo>-src submodule foreach --recursive git add -A
-git -C .deps/<org>_<repo>-src diff --binary --submodule=diff px-base > cmake/patches/<name>.patch
+git -C .deps/<org>_<repo>-src diff --binary --submodule=diff biga-base > cmake/patches/<name>.patch
 ```
 
 Point the dependency's `PATCH` at the new file alone (dropping the previous ones) and

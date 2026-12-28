@@ -1,1 +1,1 @@
-px_make_lib(kept STATIC INSTALL)
+biga_make_lib(kept STATIC INSTALL)
