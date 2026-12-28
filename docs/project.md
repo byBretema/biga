@@ -37,7 +37,7 @@ These are optional, and biga uses them when it finds them:
 | [uv](https://docs.astral.sh/uv/) | Installing the `biga` command. |
 | ccache or sccache | Faster rebuilds. |
 | wild, mold or lld | Faster links on Linux. |
-| clang-format, clang-tidy | [`biga format`](configuration.md#formatting), [`biga build --tidy`](configuration.md#static-analysis). |
+| clang-format, clang-tidy | [`biga fmt`](configuration.md#formatting), [`biga build --tidy`](configuration.md#static-analysis). |
 | A coverage tool | [`biga coverage`](configuration.md#coverage). |
 
 Linux is the main platform. biga is tested there with GCC and Clang, on Windows
@@ -52,13 +52,15 @@ environment](configuration.md#visual-studios-compiler-environment).
 ```
 CMakeLists.txt        project name, version, and the biga calls
 CMakePresets.json     build presets: biga's (included), then yours
-cmake/biga/             owned by biga, replaced by `biga upgrade`: don't edit it
+cmake/biga/           owned by biga, replaced by `biga upgrade`: don't edit it
 cmake/deps.cmake      the third-party dependencies, one block each
 cmake/deps.lock       the commit of each dependency (written by configure)
 cmake/patches/        your changes to dependencies
+cmake/vendor/         the dependencies' sources, if you want them (biga vendor)
 projects/<name>/      one target per directory: an executable or a library
 tests/*.cpp           one test per file, tests/common/ shared
 tests/test_<name>/    a test with its own files or dependencies
+examples/*.cpp        one program per file, not installed
 vendor/               third-party code you copy in
 .github/workflows/    CI with GCC and Clang
 
@@ -105,6 +107,20 @@ biga self update             # update to the latest release
 biga self update <version>   # or to a given one
 biga docs                    # the topics of these docs, offline
 biga docs migrating          # print one
+```
+
+`Tab` completes its commands, flags, targets and dependencies once your shell loads what
+`biga completions` prints:
+
+```sh
+# bash, in ~/.bashrc
+eval "$(biga completions bash)"
+# zsh, in ~/.zshrc
+eval "$(biga completions zsh)"
+# fish, once (again after biga self update)
+biga completions fish > ~/.config/fish/completions/biga.fish
+# PowerShell, in $PROFILE
+biga completions powershell | Out-String | Invoke-Expression
 ```
 
 To install it with uv directly:
@@ -222,13 +238,13 @@ a parent project's.
 ## Cleaning
 
 ```sh
-biga clean            # builds, installs, .cache/ and compile_commands.json
-biga clean --deps     # fetched dependencies, but those with changes of yours
-biga clean --all      # both
-biga clean --registry # from ~/.biga/registry, the dependencies unused for 90 days: asks which
+biga clean               # builds, installs, .cache/ and compile_commands.json
+biga clean --deps        # fetched dependencies, but those with changes of yours
+biga clean --all         # both
+biga clean --deps-cache  # from ~/.biga/cache, the dependencies unused for 90 days: asks which
 ```
 
-`--registry` cleans what your projects share when dependencies are
+`--deps-cache` cleans what your projects share when dependencies are
 [built once per machine](dependencies.md#build-dependencies-once), so it works in any
 directory, and is never part of `--all`. `--days <n>` changes the 90 days, and `--days 0`
 lists all of it. The list comes with all marked: unmark those to keep. `-y` deletes them

@@ -42,6 +42,15 @@ make_repo(dep
   submodule:third/mid mid
   submodule:docs docs)
 
+# Someone who signs commits and tags, with hooks for every repo: not for the deps'.
+file(MAKE_DIRECTORY "${WORK}/hooks")
+file(WRITE "${WORK}/gitconfig" "[commit]\n\tgpgsign = true\n[tag]\n\tgpgsign = true\n[gpg]\n\tprogram = biga-no-such-gpg\n[core]\n\thooksPath = ${WORK}/hooks\n")
+foreach(hook pre-commit post-checkout)
+  file(WRITE "${WORK}/hooks/${hook}" "#!/bin/sh\necho a hook of the user ran >&2\nexit 1\n")
+  file(CHMOD "${WORK}/hooks/${hook}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+endforeach()
+set(ENV{GIT_CONFIG_GLOBAL} "${WORK}/gitconfig")
+
 set(src "${WORK}/project")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(app)\n")

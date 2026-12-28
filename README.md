@@ -7,7 +7,7 @@ and build it.
 
 biga is a **CMake framework**, a **project template** and a **command line**. It handles:
 
-- **Dependencies**: fetched from git, or found on your system.
+- **Dependencies**, the toppings: fetched from git, or found on your system.
 - **Checks**: strict warnings, sanitizers, clang-tidy and coverage, each one a flag.
 - **Fast builds**: a compiler cache and a fast linker, if you have them.
 - **Shipping**: install rules and packages, already written.

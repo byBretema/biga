@@ -119,8 +119,10 @@ macro(biga_post_project)
   # Objective-C++/C sources are globbed on Apple only (utils/sources.cmake):
   # their languages, when the project has some. File scope only, so here.
   if(APPLE)
-    file(GLOB_RECURSE __objcxx "${PROJECT_SOURCE_DIR}/projects/*.mm" "${PROJECT_SOURCE_DIR}/tests/*.mm")
-    file(GLOB_RECURSE __objc "${PROJECT_SOURCE_DIR}/projects/*.m" "${PROJECT_SOURCE_DIR}/tests/*.m")
+    file(GLOB_RECURSE __objcxx "${PROJECT_SOURCE_DIR}/projects/*.mm" "${PROJECT_SOURCE_DIR}/tests/*.mm"
+      "${PROJECT_SOURCE_DIR}/examples/*.mm")
+    file(GLOB_RECURSE __objc "${PROJECT_SOURCE_DIR}/projects/*.m" "${PROJECT_SOURCE_DIR}/tests/*.m"
+      "${PROJECT_SOURCE_DIR}/examples/*.m")
     if(__objcxx)
       enable_language(OBJCXX)
       biga_log_status("Compiler for Objective-C++ -> ${CMAKE_OBJCXX_COMPILER_ID} ${CMAKE_OBJCXX_COMPILER_VERSION}")

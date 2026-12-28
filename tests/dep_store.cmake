@@ -3,7 +3,7 @@
 # another project and by two that configure at once; one that uses another; what
 # makes a new build (OPTIONS, -D, a patch, a new version of a dep it uses, a changed
 # system file) and what doesn't; those built in the project, and why; CACHE OFF; a
-# build that fails; its install, moved; a package deleted while in use; multi-config; what clean_registry.cmake deletes.
+# build that fails; its install, moved; a package deleted while in use; multi-config; what clean_deps_cache.cmake deletes.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 include("${CMAKE_CURRENT_LIST_DIR}/dep_store_lib.cmake")
@@ -255,7 +255,7 @@ foreach(args "-S;${WORK}/consumer;-B;${WORK}/consumer/build;-G;Ninja;-DCMAKE_BUI
 endforeach()
 file(RENAME "${WORK}/store_away" "${store}")
 
-# clean_registry.cmake: what no project used in 90 days, by dates that a link
+# clean_deps_cache.cmake: what no project used in 90 days, by dates that a link
 # renews. All made old: the archive keeps the time it's told.
 project(dated)
 uses(dated "base v2;plain v1" "return base() - 2 + plain();")
@@ -266,7 +266,7 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${WORK}/old.tar" "--mtime=
   WORKING_DIRECTORY "${store}" COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND "${CMAKE_COMMAND}" -E tar xf "${WORK}/old.tar" WORKING_DIRECTORY "${store}" COMMAND_ERROR_IS_FATAL ANY)
 function(clean days kept_packages kept_sources)
-  execute_process(COMMAND "${CMAKE_COMMAND}" -D "BIGA_DEPS_CACHE_DIR=${store}" -D "DAYS=${days}" -P "${BIGA_DIR}/utils/clean_registry.cmake"
+  execute_process(COMMAND "${CMAKE_COMMAND}" -D "BIGA_DEPS_CACHE_DIR=${store}" -D "DAYS=${days}" -P "${BIGA_DIR}/utils/clean_deps_cache.cmake"
     OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
   set(left "")
   foreach(kind pkg src)

@@ -1,5 +1,5 @@
 # files: what the deps cache (dep_store.cmake) dates the last use of its packages
-# and sources by, for clean_registry.cmake. Included by the configure and, by
+# and sources by, for clean_deps_cache.cmake. Included by the configure and, by
 # <build>/CMakeFiles/biga_deps/used.cmake, after each link of an own target.
 # To the day, so a build rarely has anything to do; and never fails: the cache may
 # be read-only, or that package just deleted (the next build makes it again).

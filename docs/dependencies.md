@@ -331,7 +331,7 @@ their errors. `biga build --deps-warnings` shows them.
 
 Dependencies are fetched once into `.deps/`, and all your build directories use them. They
 are fetched again only when you change the URL, the `TAG` or a patch. Those
-[built once per machine](#build-dependencies-once) are in `~/.biga/registry/src/` instead.
+[built once per machine](#build-dependencies-once) are in `~/.biga/cache/src/` instead.
 
 You can share a directory between projects with `BIGA_DEPS_DIR`. It holds one version of
 each library, so those projects must use the same `TAG` and patches. If they don't, each
@@ -361,13 +361,13 @@ For everyone who builds a project, put `set(BIGA_DEPS_CACHE ON)` before
 The first configure that needs a dependency builds it, which can take minutes, and the
 rest take no time. Two configures at once don't build it twice: the second waits.
 
-They are in `~/.biga/registry`, or in `BIGA_DEPS_CACHE_DIR`: the sources in `src/` and the
+They are in `~/.biga/cache`, or in `BIGA_DEPS_CACHE_DIR`: the sources in `src/` and the
 built ones in `pkg/`. The headers are read-only, as all your projects use them.
 
 Without network, configure works if the sources are already there or in `.deps/`. A `TAG`
 that isn't in `cmake/deps.lock` is then the commit it was last time.
 
-Nothing deletes old ones by itself. `biga clean --registry` lists those that no project
+Nothing deletes old ones by itself. `biga clean --deps-cache` lists those that no project
 has used in 90 days, or in `--days <n>`, for you to unmark the ones to keep, and deletes
 the rest. `-y` deletes them all without asking. A configure counts as a use, and so does a
 build that links something of yours. If a project still needs one, its next build makes it
@@ -381,7 +381,7 @@ project (variables, cache entries, `include_directories()`), of the environment
 `Find*.cmake` or an `-include` of yours). Builds don't replace each other, so two projects
 can use two versions. If a system library that it found changes, that makes another too.
 An optional one that you install later doesn't, until you delete the dependency with `biga
-clean --registry --days 0`. With a multi-config generator (Visual Studio, Xcode, Ninja
+clean --deps-cache --days 0`. With a multi-config generator (Visual Studio, Xcode, Ninja
 Multi-Config), one for each of `CMAKE_CONFIGURATION_TYPES`, at configure: leave there only
 those you use.
 
@@ -393,7 +393,7 @@ target of your project, and all of them after a `link_libraries()` or with a dep
 provider (`cmake-conan`). Configure and `biga tree` say which and why:
 
 ```
--- Cached -> spdlog::spdlog  (/home/me/.biga/registry/pkg/spdlog-a159b70c1fdb697a)
+-- Cached -> spdlog::spdlog  (/home/me/.biga/cache/pkg/spdlog-a159b70c1fdb697a)
 -- From fetch -> foo::foo  (built here, not in the cache: it installs no CMake package)
 ```
 
@@ -737,11 +737,55 @@ file. Everyone then builds the same code, even if a tag moves or `TAG` is a bran
 - **If configure says the lock is stale**, the tag was moved and the server doesn't give
   the old commit any more. Delete the line.
 
+In CI, `biga build --locked` (`-D BIGA_DEPS_LOCKED=ON`) checks that you committed it: if
+a dependency isn't there, configure stops instead of adding it. Lines for other
+dependencies, such as those of another system, are fine. Like the other checks, it stays
+on in that build directory until `--no-locked`.
+
 `-D BIGA_DEPS_LOCK=<file>` uses another file, and `-D BIGA_DEPS_LOCK=` none.
 
 With [biga inside biga](subprojects.md#biga-inside-biga), only the outermost project's
 lock is used, and it lists the dependencies of all of them. If the parent is a plain CMake
 project, biga reads your lock but doesn't change it.
+
+## Without network
+
+If the sources are here, in `.deps/` or [built once per machine](#build-dependencies-once),
+configure works without network.
+
+`biga build --offline` (`-D BIGA_DEPS_OFFLINE=ON`) never tries it: if the sources of a
+dependency aren't here, configure stops and names it. It still uses
+[mirrors](#mirrors) that are directories of your machine. What a dependency downloads
+by itself is up to it: with git, while it configures, it fails; in other ways, or while it
+builds, it still can. Like the other checks, it stays on in that build directory until
+`--no-offline`.
+
+### biga vendor
+
+```sh
+biga vendor                  # or: cmake --preset debug -D BIGA_VENDOR=ON
+git add cmake/vendor
+```
+
+It copies the sources of your dependencies into `cmake/vendor/`. Once you commit them,
+the project builds from a clone without network, even if a library's repository is gone.
+
+- They are the original files, byte by byte. Only `.gitignore` and `.gitattributes` get
+  `.vendored` added to their names, so that your git doesn't apply them.
+- Your patches stay in `cmake/patches/`, and are applied when configure takes the sources
+  from there.
+- Don't edit them: configure stops if they aren't what `biga vendor` wrote, and running it
+  again mends them. For changes, use a [patch](#changing-a-dependency).
+- `biga add`, `biga update` and `biga remove` keep it up to date: commit what they change
+  there. After changing `cmake/deps.cmake` by hand, run `biga vendor` again. Until then,
+  configure fetches what is new, and warns.
+- To stop using it, delete `cmake/vendor/`.
+- It has the dependencies of the system you run it on. Run it on each one if they differ:
+  it keeps the rest.
+- What a dependency downloads by itself isn't there. `biga vendor` names what it gets with
+  CMake's `FetchContent`.
+- biga itself isn't there either. The first configure needs the `biga` command of the
+  project's release, or [another way to load it](project.md#which-biga-a-project-loads).
 
 ## Mirrors
 

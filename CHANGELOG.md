@@ -8,9 +8,38 @@ for its own minor and, from 0.10, the one before it.
 
 Breaking:
 - Everything has the names it keeps: the `biga` command, the `biga_*` functions, the
-  `BIGA_*` options and variables, `cmake/biga/` and `~/.biga/registry`. `biga upgrade`
+  `BIGA_*` options and variables, `cmake/biga/` and `~/.biga/cache`. `biga upgrade`
   doesn't move projects of earlier releases: make a new one with `biga init` and copy
   your `projects/`, `tests/` and `cmake/deps.cmake` into it, with the new names.
+- `biga format` is `biga fmt`.
+- The dependencies built once per machine are in `~/.biga/cache`, not `registry`, and
+  `biga clean --deps-cache` deletes the unused ones, not `--registry`: the name of
+  `biga build --deps-cache`, which turns them on.
+
+Added:
+- `biga completions <shell>` prints what bash, zsh, fish or PowerShell needs to complete
+  biga's commands, flags, targets and dependencies with Tab.
+- `examples/`: each source file is a program, linking what `biga_make_examples(DEPS ...)`
+  says, that isn't installed. `biga new <name> --example` makes one, `biga run <name>`
+  runs it.
+- `biga build --timings` lists the files, links and targets that take longest to build.
+- `--locked` (`BIGA_DEPS_LOCKED`): configure stops if a dependency isn't in
+  `cmake/deps.lock`, instead of adding it. For CI.
+- `--offline` (`BIGA_DEPS_OFFLINE`): configure fetches nothing, and names the dependency
+  whose sources aren't here.
+- `biga vendor` copies the sources of the dependencies into `cmake/vendor/`: once committed,
+  the project builds without network, or if a repository is gone. `biga add`, `biga update`
+  and `biga remove` then keep it up to date.
+- The template's `.clang-tidy` finds more bugs: members left uninitialized, a base class
+  without a virtual destructor, a derived object copied into its base, arguments that look
+  swapped, a missing `std::move` or `std::forward`, coroutines that use what is already gone,
+  one-argument constructors without `explicit` and `atoi`. It leaves out the pedantic checks
+  that newer versions of clang-tidy add. Projects have their own copy: take the new
+  `Checks` and `CheckOptions` from the template's.
+
+Fixed:
+- With git set to sign commits or tags (`commit.gpgsign`, `tag.gpgsign`), or with hooks for
+  every repository (`core.hooksPath`), dependencies couldn't be fetched or patched.
 
 ## 0.15.0
 

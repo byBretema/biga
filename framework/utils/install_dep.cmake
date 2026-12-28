@@ -6,7 +6,7 @@
 # The script with those of its subdirs in place of their include().
 function(__biga_dep_install_code out script)
   if(NOT EXISTS "${script}")
-    message(FATAL_ERROR "biga: ${script} isn't there: a dependency was deleted since the last build (biga clean --registry "
+    message(FATAL_ERROR "biga: ${script} isn't there: a dependency was deleted since the last build (biga clean --deps-cache "
       "deletes what is built once per machine). Build again, then install")
   endif()
   file(READ "${script}" text)

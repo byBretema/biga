@@ -41,17 +41,26 @@
 # resolved to, written on configure. A dep whose URL@TAG matches its line is
 # fetched at that commit, so a moved tag or branch doesn't change the build.
 # `biga update` moves one: a line only dropped keeps sources already in BIGA_DEPS_DIR.
+# BIGA_DEPS_LOCKED: a dep that has no line there stops configure, and the file isn't
+# written. biga's commands that edit deps.cmake pass __BIGA_RELOCK, to write it.
 #-------------------------------------------------------------------------------
 
 include(FetchContent)
 include("${CMAKE_CURRENT_LIST_DIR}/dep_cache.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/deps_graph.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/dep_store.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/vendor.cmake")
 find_package(Git REQUIRED)
 
 # Sources are shared across build dirs (BIGA_DEPS_DIR); build trees are not.
 set(FETCHCONTENT_BASE_DIR "${CMAKE_BINARY_DIR}/_deps")
 set(FETCHCONTENT_QUIET ON)
+
+# The git of a dep's own FetchContent too.
+if(BIGA_DEPS_OFFLINE AND NOT "$ENV{GIT_ALLOW_PROTOCOL}" STREQUAL "file")
+  set(ENV{GIT_ALLOW_PROTOCOL} file)
+  biga_log_status("Offline (BIGA_DEPS_OFFLINE): what a dependency fetches with git while it configures fails too")
+endif()
 
 # Deps are shared and the first import wins, so only the outermost biga
 # project's lock is read, and written only when it's the top-level project.
@@ -179,6 +188,11 @@ function(biga_import_dependency qualified)
     set(ARG_OPTIONS "")
   else()
     __biga_warn_fetched_before(${qualified} ${fetch_id})
+    __biga_check_locked(${qualified} "${url}" "${ARG_TAG}")
+    __biga_check_vendored(${qualified} "${url}" "${ARG_TAG}" "${ARG_SUBMODULES}" ${fetch_id})
+    __biga_source_stamp(source "${url}" "${ARG_TAG}" "${ARG_SUBMODULES}" "")
+    set_property(GLOBAL PROPERTY __biga_vendor_what_${fetch_id} "${source}")
+    set_property(GLOBAL PROPERTY __biga_vendor_source_${fetch_id} "${url}@${ARG_TAG}")
     set_property(GLOBAL PROPERTY __biga_configured_${fetch_id} ${qualified})
     set_property(GLOBAL PROPERTY __biga_tag_${fetch_id} "${ARG_TAG}")
     set_property(GLOBAL PROPERTY __biga_importer_${fetch_id} "${PROJECT_NAME}")
@@ -991,7 +1005,10 @@ function(__biga_sync_source out qualified ns url tag patch submodules fetch_id s
     set(status "From fetch -> ${qualified}")
   endif()
   __biga_mirror_url(fetch_url "${url}")
-  if(NOT fetch_url STREQUAL url)
+  get_property(vendored GLOBAL PROPERTY __biga_from_vendor_${fetch_id})
+  if(vendored)
+    string(APPEND status "  (cmake/vendor/)")
+  elseif(NOT fetch_url STREQUAL url)
     string(APPEND status "  (mirror: ${fetch_url})")
   endif()
   __biga_submodules_note(note "${src}")
@@ -1018,6 +1035,24 @@ function(__biga_locked_commit out source)
 endfunction()
 
 
+function(__biga_check_locked qualified url tag)
+  if(NOT BIGA_DEPS_LOCKED OR DEFINED ENV{__BIGA_RELOCK})
+    return()
+  endif()
+  __biga_locked_commit(commit "${url}@${tag}")
+  if(NOT commit)
+    if(NOT BIGA_DEPS_LOCK)
+      biga_log_fatal("biga_import_dependency(${qualified}): BIGA_DEPS_LOCKED (--locked) needs the lock file, and "
+        "BIGA_DEPS_LOCK is empty, which turns it off")
+    endif()
+    file(RELATIVE_PATH lock "${CMAKE_SOURCE_DIR}" "${BIGA_DEPS_LOCK}")
+    biga_log_fatal("biga_import_dependency(${qualified}): ${url}@${tag} isn't in ${lock}, and "
+      "BIGA_DEPS_LOCKED (--locked) doesn't let configure add it. Configure without it, "
+      "`biga config --no-locked`, and commit ${lock}.")
+  endif()
+endfunction()
+
+
 function(__biga_lock_record qualified source commit)
   set_property(GLOBAL APPEND PROPERTY __biga_lock_out "${qualified} ${source} ${commit}")
 endfunction()
@@ -1027,6 +1062,9 @@ endfunction()
 # their deps after the parent's deps.cmake. Rewritten only when it changes.
 function(__biga_write_lock file)
   set(__biga_deferred ON)
+  if(BIGA_DEPS_LOCKED AND NOT DEFINED ENV{__BIGA_RELOCK})
+    return()
+  endif()
   get_property(lines GLOBAL PROPERTY __biga_lock_out)
   if(NOT lines AND NOT EXISTS "${file}")
     return()
@@ -2261,16 +2299,25 @@ function(__biga_fetch_source out qualified url ref tag patch submodules fetch_id
   __biga_git("${tmp}" init -q)
   __biga_mirror_url(fetch_url "${url}")
   __biga_git("${tmp}" remote add origin "${fetch_url}")
-  __biga_fetch_ref(checkout ${qualified} "${fetch_url}" "${ref}" "${tag}" "${tmp}")
-  __biga_git("${tmp}" checkout -q ${checkout})
-  if(NOT submodules STREQUAL "OFF")
-    __biga_fetch_submodules(${qualified} "${url}" "${submodules}" "${tmp}" ON)
+  __biga_vendored(vendored vendored_commit stale "${url}" "${tag}" "${submodules}" ${fetch_id})
+  set_property(GLOBAL PROPERTY __biga_from_vendor_${fetch_id} "${vendored}")
+  if(vendored)
+    __biga_checkout_vendored("${vendored}" "${tmp}")
+  else()
+    __biga_fetch_ref(checkout ${qualified} "${fetch_url}" "${ref}" "${tag}" "${tmp}")
+    __biga_git("${tmp}" checkout -q ${checkout})
+    if(NOT submodules STREQUAL "OFF")
+      __biga_fetch_submodules(${qualified} "${url}" "${submodules}" "${tmp}" ON)
+    endif()
   endif()
   __biga_git("${tmp}" tag biga-base)
   execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
     WORKING_DIRECTORY "${tmp}"
     OUTPUT_VARIABLE commit
     OUTPUT_STRIP_TRAILING_WHITESPACE)
+  if(vendored)
+    set(commit ${vendored_commit})
+  endif()
 
   __biga_apply_patches("${tmp}" "${patch}" ${fetch_id})
 
@@ -2350,7 +2397,8 @@ function(__biga_fetch_submodules qualified url paths dir fresh)
       list(APPEND config -c "url.${CMAKE_MATCH_2}.insteadOf=${CMAKE_MATCH_1}")
     endif()
   endforeach()
-  set(git ${CMAKE_COMMAND} -E env GIT_TERMINAL_PROMPT=0 "${GIT_EXECUTABLE}" ${config})
+  __biga_git_config(own)
+  set(git ${CMAKE_COMMAND} -E env GIT_TERMINAL_PROMPT=0 "${GIT_EXECUTABLE}" ${own} ${config})
   set(update submodule update --init --recursive --jobs 8)
   if(paths)
     list(PREPEND paths --)
@@ -2401,6 +2449,9 @@ function(__biga_submodules_note out dir)
     WORKING_DIRECTORY "${dir}"
     OUTPUT_VARIABLE lines
     ERROR_QUIET)
+  if(lines STREQUAL "") # from cmake/vendor/: its files, if any, are in the commit
+    return()
+  endif()
   string(REGEX MATCHALL "(^|\n)[ +U]" checked_out "${lines}")
   list(LENGTH checked_out count)
   if(count)
@@ -2454,6 +2505,14 @@ endfunction()
 # its TAG, shallow when the TAG still is that commit, else the TAG's whole
 # history, which must hold it. `out`: what to check out.
 function(__biga_fetch_ref out qualified url ref tag dir)
+  __biga_mirror_url(from "${url}")
+  __biga_offline(offline "${from}")
+  if(offline)
+    file(REMOVE_RECURSE "${dir}")
+    biga_log_fatal("biga_import_dependency(${qualified}): the sources of ${url}@${tag} aren't here, and "
+      "BIGA_DEPS_OFFLINE (--offline) doesn't let configure fetch them. Configure once with "
+      "the network, `biga config --no-offline`.")
+  endif()
   set(git ${CMAKE_COMMAND} -E env GIT_TERMINAL_PROMPT=0 "${GIT_EXECUTABLE}")
   execute_process(COMMAND ${git} fetch -q --depth 1 origin "${ref}"
     WORKING_DIRECTORY "${dir}"
@@ -2513,9 +2572,26 @@ function(__biga_fetch_ref out qualified url ref tag dir)
 endfunction()
 
 
+# The user's git config is for their commits, not for the ones in a dep's checkout:
+# no signing (it would need a key of biga's, or ask for a passphrase), no hooks.
+function(__biga_git_config out)
+  set(${out} -c commit.gpgsign=false -c tag.gpgsign=false -c core.hooksPath=/dev/null PARENT_SCOPE)
+endfunction()
+
+
+# Whether BIGA_DEPS_OFFLINE leaves <url> out of reach: not one of this machine.
+function(__biga_offline out url)
+  set(${out} OFF PARENT_SCOPE)
+  if(BIGA_DEPS_OFFLINE AND NOT url MATCHES "^(file:|[/\\.]|[A-Za-z]:[/\\])")
+    set(${out} ON PARENT_SCOPE)
+  endif()
+endfunction()
+
+
 # On failure deletes `dir` (always a .tmp checkout).
 function(__biga_git dir)
-  execute_process(COMMAND "${GIT_EXECUTABLE}" ${ARGN}
+  __biga_git_config(config)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" ${config} ${ARGN}
     WORKING_DIRECTORY "${dir}"
     RESULT_VARIABLE rc
     ERROR_VARIABLE err)

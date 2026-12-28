@@ -1,5 +1,5 @@
 # cmake [-D CHECK=ON] [-D CLANG_FORMAT=<bin>] -P <biga>/utils/format.cmake
-# clang-format over projects/ and tests/; CHECK fails on unformatted files.
+# clang-format over projects/, tests/ and examples/; CHECK fails on unformatted files.
 #
 # Pin, optional, in .clang-format: `# clang-format-version: 21.1.8` (or 21,
 # 21.1). Releases format differently, so a mismatch warns; an older major
@@ -54,7 +54,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/sources.cmake")
 # Objective-C++/C too, whatever the host: the tree is the same everywhere.
 set(exts ${__biga_source_exts} ${__biga_objc_exts} ${__biga_header_exts} ${__biga_module_exts})
 list(REMOVE_DUPLICATES exts)
-__biga_ext_patterns(patterns "${root}/projects;${root}/tests" ${exts})
+__biga_ext_patterns(patterns "${root}/projects;${root}/tests;${root}/examples" ${exts})
 file(GLOB_RECURSE sources ${patterns})
 if(NOT sources)
   message(STATUS "nothing to format")
@@ -67,7 +67,7 @@ if(CHECK)
     WORKING_DIRECTORY "${root}"
     RESULT_VARIABLE rc)
   if(NOT rc EQUAL 0)
-    message(FATAL_ERROR "unformatted files (above): run `biga format`")
+    message(FATAL_ERROR "unformatted files (above): run `biga fmt`")
   endif()
   message(STATUS "format check passed: ${count} files (clang-format ${version})")
   return()

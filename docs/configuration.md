@@ -35,6 +35,8 @@ change them or use `--fresh`.
 | `--pch` | `BIGA_USE_PCH` | `OFF` | [Precompiled headers](targets.md#precompiled-headers). |
 | `--deps-cache` | `BIGA_DEPS_CACHE` | `OFF` | [Dependencies built once per machine](dependencies.md#build-dependencies-once). |
 | `--deps-warnings` | `BIGA_DEPS_WARNINGS` | `OFF` | Warnings and messages of your dependencies. |
+| `--locked` | `BIGA_DEPS_LOCKED` | `OFF` | Stops if a dependency isn't in the [lock file](dependencies.md#lock-file), for CI. |
+| `--offline` | `BIGA_DEPS_OFFLINE` | `OFF` | [Fetches nothing](dependencies.md#without-network). |
 
 `--no-<flag>` turns one off: `biga build --no-lto`.
 
@@ -77,7 +79,7 @@ checks above are options too.
 | `BIGA_DEPS_BUILD_TYPE` | your build type | Build type of the dependencies: [Deps build as your project](dependencies.md#deps-build-as-your-project). |
 | `BIGA_DEPS_MIRROR` | none | Other servers to fetch from: [Mirrors](dependencies.md#mirrors). Also from the environment. |
 | `BIGA_DEPS_CACHE` | `OFF`, or `$BIGA_DEPS_CACHE` in a new build directory | Build dependencies once per machine: [Build dependencies once](dependencies.md#build-dependencies-once). |
-| `BIGA_DEPS_CACHE_DIR` | `$BIGA_DEPS_CACHE_DIR`, or `~/.biga/registry` | Where they are kept. |
+| `BIGA_DEPS_CACHE_DIR` | `$BIGA_DEPS_CACHE_DIR`, or `~/.biga/cache` | Where they are kept. |
 | `BIGA_DEPS_ONE_COPY` | `ON` | A dependency that downloads a library you import gets yours: [Two versions of one dependency](dependencies.md#two-versions-of-one-dependency). |
 | `BIGA_DEPS_LOCK` | `cmake/deps.lock` | The [lock file](dependencies.md#lock-file). Empty: none. |
 | `BIGA_MSVC_ENV` | `ON` | Windows: finds [Visual Studio's compiler environment](#visual-studios-compiler-environment). |
@@ -260,8 +262,8 @@ MSVC already does the equivalent by default.
 ## Formatting
 
 ```sh
-biga format           # clang-format over projects/ and tests/
-biga format --check   # fails on unformatted files (CI)
+biga fmt            # clang-format over projects/, tests/ and examples/
+biga fmt --check    # fails on unformatted files (CI)
 ```
 
 The style is in `.clang-format`. Its `# clang-format-version: <version>` line says
@@ -278,8 +280,8 @@ biga build --tidy             # clang-tidy on each of your files as it compiles
 biga build --tidy --strict    # its findings are errors (CI)
 ```
 
-The checks are in `.clang-tidy`. Only your code in `projects/` and `tests/` is
-checked. Builds are slower while it is on.
+The checks are in `.clang-tidy`. Only your code in `projects/`, `tests/` and
+`examples/` is checked. Builds are slower while it is on.
 
 To ignore a finding, add `// NOLINT(<check>)` to its line.
 
@@ -322,6 +324,19 @@ biga crash app --dumps on     # Windows, admin shell: keep full dumps (off: --du
 | Linux | `systemd-coredump`, and gdb for `--debug`. |
 | Windows | Nothing for the basic report. For a stack, turn dumps on and install the Windows SDK's Debugging Tools. `--debug` opens the dump in WinDbg or Visual Studio. |
 | macOS | Nothing. There are no core dumps, so `--debug` doesn't work: run the program in `lldb`. |
+
+## What takes long to build
+
+```sh
+biga build --timings                # what is already built
+biga build --clean-first --timings  # building all of it now
+```
+
+It lists the files and links that take longest, and the time of each target's files added
+up, dependencies included. Times are those of the last build of each file: one that came
+from the compiler cache shows how long that took. Only Ninja, the default, records them.
+
+Without `biga`: `cmake -D BUILD_DIR=.build/debug -P <biga>/utils/timings.cmake`.
 
 ## Compiler cache
 
