@@ -81,6 +81,7 @@ checks above are options too.
 | `BIGA_DEPS_CACHE` | `OFF`, or `$BIGA_DEPS_CACHE` in a new build directory | Build dependencies once per machine: [Build dependencies once](dependencies.md#build-dependencies-once). |
 | `BIGA_DEPS_CACHE_DIR` | `$BIGA_DEPS_CACHE_DIR`, or `~/.biga/cache` | Where they are kept. |
 | `BIGA_DEPS_ONE_COPY` | `ON` | A dependency that downloads a library you import gets yours: [Two versions of one dependency](dependencies.md#two-versions-of-one-dependency). |
+| `BIGA_INSTALL_LICENSES` | `ON` | Installs the [licenses of your dependencies](install.md#licenses-of-the-dependencies). |
 | `BIGA_DEPS_LOCK` | `cmake/deps.lock` | The [lock file](dependencies.md#lock-file). Empty: none. |
 | `BIGA_MSVC_ENV` | `ON` | Windows: finds [Visual Studio's compiler environment](#visual-studios-compiler-environment). |
 | `BIGA_DIR` | none | A biga `framework/` directory to use. Also from the environment. |

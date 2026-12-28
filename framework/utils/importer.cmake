@@ -24,6 +24,8 @@
 #   CACHE OFF        with BIGA_DEPS_CACHE: built in the project, as without it, its
 #                    sources in BIGA_DEPS_DIR (to edit or debug them, or when it
 #                    can't be built apart)
+#   DEV              for tests/ and examples/ only: skipped when the project is
+#                    inside another one; projects/ can't use it
 #   DUPLICATE_OK     a copy in each shared lib linking it is fine (no state to
 #                    share): no end-of-configure warning about it
 #
@@ -93,7 +95,7 @@ function(biga_import_dependency qualified)
   if(BIGA_DEPS_CACHE)
     __biga_store_outer()
   endif()
-  cmake_parse_arguments(ARG "DUPLICATE_OK"
+  cmake_parse_arguments(ARG "DUPLICATE_OK;DEV"
     "REPOSITORY;GITHUB;GITLAB;BITBUCKET;CODEBERG;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE;CACHE"
     "OPTIONS;DEFINES;COMPILERS;PATCH;SUBMODULES;INSTALL_HEADERS" ${ARGN})
   set(install_headers OFF)
@@ -143,6 +145,12 @@ function(biga_import_dependency qualified)
   if(missing)
     list(JOIN missing ", " missing)
     biga_log_fatal("biga_import_dependency(${qualified}): needs ${missing}")
+  endif()
+  if(ARG_DEV)
+    __biga_dev_dep(skip ${qualified})
+    if(skip)
+      return()
+    endif()
   endif()
   # Cache entries for the dep's own configure: an if() there sees the text,
   # not the value; target_* calls passing it on still evaluate it.
@@ -390,6 +398,7 @@ function(biga_import_prebuilt qualified)
     set_target_properties(${qualified} PROPERTIES IMPORTED_LOCATION "${ARG_DIR}/${ARG_LIB}")
   endif()
   set_property(TARGET ${qualified} PROPERTY __biga_prebuilt ON)
+  set_property(TARGET ${qualified} PROPERTY __biga_prebuilt_dir "${ARG_DIR}")
   set_property(GLOBAL APPEND PROPERTY __biga_tree_system ${qualified})
   biga_log_status("Prebuilt -> ${qualified} (${ARG_DIR})")
 endfunction()
@@ -397,7 +406,7 @@ endfunction()
 
 #-------------------------------------------------------------------------------
 # biga_find_dependency(<package target> [PACKAGE <name>] [VERSION <min>]
-#                    [COMPONENTS ...] [COMPILERS ...] [OPTIONAL])
+#                    [COMPONENTS ...] [COMPILERS ...] [OPTIONAL] [DEV])
 #
 #   <package target>  the package's own target (Qt6::Widgets, Threads::Threads,
 #                     or without :: as glfw), linked by that name in DEPS
@@ -407,6 +416,7 @@ endfunction()
 #   COMPONENTS        find_package components (Qt6: Widgets)
 #   COMPILERS         minimum versions, <CMAKE_CXX_COMPILER_ID>=<version>
 #   OPTIONAL          not found: skipped, no target (if(TARGET <it>))
+#   DEV               as biga_import_dependency's
 #
 # A system (or vcpkg/Conan) package: found with find_package in the calling
 # directory's scope, so its variables and functions are there as after a
@@ -681,10 +691,43 @@ function(__biga_check_reimport qualified fetch_id options build_type)
 endfunction()
 
 
+# A DEV dep, for tests, examples and tools: skipped when the project is inside
+# another one, which doesn't build them. What the project's own targets may use
+# is checked at both (__biga_check_dev): its author would never see the failure.
+function(__biga_dev_dep out dep)
+  set(${out} OFF PARENT_SCOPE)
+  if(PROJECT_IS_TOP_LEVEL)
+    set_property(GLOBAL APPEND PROPERTY __biga_dev_${PROJECT_NAME} ${dep})
+    return()
+  endif()
+  set_property(GLOBAL APPEND PROPERTY __biga_dev_skipped_${PROJECT_NAME} ${dep})
+  biga_log_status("Not needed here, DEV -> ${dep}")
+  set(${out} ON PARENT_SCOPE)
+endfunction()
+
+
+function(__biga_check_dev target dep)
+  get_property(skipped GLOBAL PROPERTY __biga_dev_skipped_${PROJECT_NAME})
+  if(dep IN_LIST skipped)
+    biga_log_fatal("${target} uses ${dep}, which ${PROJECT_NAME}'s cmake/deps.cmake has as DEV: not there when "
+      "${PROJECT_NAME} is inside another project. Remove DEV, or add the target only if(PROJECT_IS_TOP_LEVEL)")
+  endif()
+  get_property(dev GLOBAL PROPERTY __biga_dev_${PROJECT_NAME})
+  if(dep IN_LIST dev)
+    set(projects "${PROJECT_SOURCE_DIR}/projects")
+    cmake_path(IS_PREFIX projects "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE inside)
+    if(inside)
+      biga_log_fatal("${target} uses ${dep}, which is DEV in cmake/deps.cmake: only for tests/ and examples/. Projects "
+        "that use this one build projects/ without it: remove DEV")
+    endif()
+  endif()
+endfunction()
+
+
 # biga_find_dependency's find_package arguments; empty when the target is
-# already there (a parent biga project found it).
+# already there (a parent biga project found it), or it's DEV and not needed.
 function(__biga_find_dependency_args out target)
-  cmake_parse_arguments(ARG "OPTIONAL" "PACKAGE;VERSION" "COMPONENTS;COMPILERS" ${ARGN})
+  cmake_parse_arguments(ARG "OPTIONAL;DEV" "PACKAGE;VERSION" "COMPONENTS;COMPILERS" ${ARGN})
   set(${out} "" PARENT_SCOPE)
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
@@ -696,6 +739,12 @@ function(__biga_find_dependency_args out target)
   set(package ${CMAKE_MATCH_1})
   if(ARG_PACKAGE)
     set(package ${ARG_PACKAGE})
+  endif()
+  if(ARG_DEV)
+    __biga_dev_dep(skip ${target})
+    if(skip)
+      return()
+    endif()
   endif()
   __biga_check_compilers("biga_find_dependency(${target})" ${ARG_COMPILERS})
   get_property(seen GLOBAL PROPERTY __biga_system_${target} SET)
@@ -715,7 +764,7 @@ endfunction()
 # _VERSION, _DIR, _CONSIDERED_*). The installed config's find_dependency is
 # keyed by the target (__biga_system_<target>, alias resolved).
 function(__biga_register_system target)
-  cmake_parse_arguments(ARG "OPTIONAL" "PACKAGE;VERSION" "COMPONENTS;COMPILERS" ${ARGN})
+  cmake_parse_arguments(ARG "OPTIONAL;DEV" "PACKAGE;VERSION" "COMPONENTS;COMPILERS" ${ARGN})
   string(REGEX REPLACE "::.*" "" ns "${target}")
   set(package ${ns})
   if(ARG_PACKAGE)

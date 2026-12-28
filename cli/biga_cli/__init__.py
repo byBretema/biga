@@ -1668,7 +1668,7 @@ def write_install_options(p, run):
 # What ends an OPTIONS list in biga_import_dependency (framework/utils/importer.cmake).
 IMPORT_KEYWORDS = {"DUPLICATE_OK", "REPOSITORY", "GITHUB", "GITLAB", "BITBUCKET", "CODEBERG", "TAG", "INCLUDE_DIR",
                    "BUILD_TYPE", "PACKAGE", "OPTIONS", "DEFINES", "COMPILERS", "PATCH", "SUBMODULES", "INSTALL_HEADERS",
-                   "CACHE"}
+                   "CACHE", "DEV"}
 
 
 def with_option(text, name, option):
@@ -2149,7 +2149,7 @@ def add_system(p, args):
         if name not in added:
             inside = f", in component {component}" if component not in ("", name.split("::")[-1]) else ""
             added[name] = (info["found"][0], inside)
-            out += block
+            out += block[:-2] + " DEV)\n" if args.dev else block
         if "part" in info and "::" not in package and not args.target and name not in info["part"]:
             more[name] = info["part"]
         elif others:
@@ -2186,12 +2186,13 @@ def add_system(p, args):
         if "biga: maybe: " in line and any(f"biga: maybe: {name} " in line for name in names):
             print(line)
     print("Not fetched: everyone who builds the project needs it installed, your CI too")
-    offer_links(p, names)
+    offer_links(p, names, args.dev)
 
 
-def offer_links(p, names):
+def offer_links(p, names, dev=False):
     for name in names:
-        targets = link_targets(p.root)
+        targets = {n: t for n, t in link_targets(p.root).items()
+                   if not dev or not t.file.is_relative_to(p.root / "projects")}
         changes = choose_links(name, list(targets.values())) if targets and terminal() else {}
         if changes:
             apply_links(p, name, changes)
@@ -2231,7 +2232,8 @@ def cmd_add(p, args, rest):
         rows = [(keyword, value), ("TAG", tag)] + ([("INCLUDE_DIR", include_dir)] if include_dir else []) \
             + ([("OPTIONS", options)] if options else [])
         width = max(len(k) for k, _ in rows)
-        block = f"biga_import_dependency({name}\n" + "".join(f"  {k:{width}}  {v}\n" for k, v in rows) + ")\n"
+        block = (f"biga_import_dependency({name}\n" + "".join(f"  {k:{width}}  {v}\n" for k, v in rows)
+                 + ("  DEV\n" if args.dev else "") + ")\n")
         if unfinished:
             more = f"  # {'OPTIONS':{width}}  <NAME>=<value>\n)\n" if not options else ")\n"
             block = ("# TODO: it doesn't configure yet, `biga config` says why"
@@ -2369,7 +2371,7 @@ def cmd_add(p, args, rest):
         print(f"biga: {name} doesn't build (above); it may need CMake options, its OPTIONS")
     print(f"Added {name} {tag} to cmake/deps.cmake{headers}" + (f", with OPTIONS {options}" if options else ""))
     sync_vendor(p)
-    offer_links(p, [name])
+    offer_links(p, [name], args.dev)
 
 
 class Imported:
@@ -2970,6 +2972,8 @@ def parser():
                         "OpenSSL::SSL, Qt6::Widgets@6.5 (at least)")
     s.add_argument("--all", action="store_true",
                    help="with --system: choose among all the package defines, internal ones too (Qt6::GuiPrivate)")
+    s.add_argument("--dev", action="store_true",
+                   help="only for tests/ and examples/ (DEV): not fetched when the project is inside another one")
     s.add_argument("--target", help="which of its libraries (SDL3::SDL3), when it has several")
     s.add_argument("--include-dir", metavar="DIR", help="its include dir in the repo, when biga can't tell")
     s.add_argument("--keep", action="store_true",

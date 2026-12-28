@@ -61,3 +61,5 @@ Driver setups (`CONTRIBUTING.md`) build in the copies' `.build/<setup>/`:
 - `real-libs.yml` (by hand only): `tests/real_libs.py` on Linux, Windows and macOS, `names` input, logs as artifacts on failure (`include-hidden-files`: they are in `.build/`).
 - `generators.yml` (by hand only): `libs_multi_config*`, `consume_multi_config*` and `dep_store` with `BIGA_TEST_MULTI_GENERATOR` the newest Visual Studio, or Xcode (default: Ninja Multi-Config).
 - macOS (AppleClang, `macos.yml`: pushes to main, tags, by hand; 10 min timeout, never blocks CI or a release as hosted runners are often unavailable): the whole suite, as on Linux (no MSan, no LSan report; sanitizers abort after a report there, so expected-report tests set `abort_on_error=0`).
+- `dep_dev` (`tests/dev_deps.cmake`): `DEV` deps, top level and inside a plain project, their repo gone; `biga add --dev`.
+- `dep_licenses` (`tests/licenses.cmake`): `share/licenses/` by component, cache OFF and ON.
