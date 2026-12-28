@@ -2,6 +2,8 @@
 # Dependencies biga got wrong once; every case runs, and those that fail are listed:
 # - scope: a dep sees none of biga's own variables, and the project's as they are;
 # - lock: the lines of deps imported only in another system stay, others go;
+# - copy: a dep with its own, other copy of another one is warned of, unless it's the
+#   same version, links that one, or no program has both;
 # - space: a REPOSITORY with a space, its lock line read back;
 # - mirror: a submodule from a mirror in the disk;
 # - soname: a prebuilt .so without one, installed;
@@ -104,6 +106,12 @@ file(WRITE "${WORK}/lock/cmake/deps.cmake" "set(V 1.0)\n${with_variable}")
 configure(lock ${ninja} -D OTHER=OFF)
 file(READ "${WORK}/lock/cmake/deps.lock" now)
 check("lock, TAG in a variable" both STREQUAL now)
+file(WRITE "${WORK}/lock/cmake/deps.cmake" "${tiny}if(OTHER)\n  include(cmake/windows.cmake)\nendif()\n")
+file(WRITE "${WORK}/lock/cmake/windows.cmake" "${other}")
+configure(lock ${ninja} -D OTHER=OFF)
+file(READ "${WORK}/lock/cmake/deps.lock" now)
+check("lock, another file" both STREQUAL now)
+file(REMOVE "${WORK}/lock/cmake/windows.cmake")
 file(WRITE "${WORK}/lock/cmake/deps.cmake" "${deps}")
 configure(lock ${ninja} -D OTHER=ON -D BIGA_DEPS_LOCKED=ON)
 check("lock, --locked" rc EQUAL 0)
@@ -111,6 +119,39 @@ file(WRITE "${WORK}/lock/cmake/deps.cmake" "${tiny}# ${other}")
 configure(lock ${ninja} -D BIGA_DEPS_LOCKED=OFF)
 file(READ "${WORK}/lock/cmake/deps.lock" now)
 check("lock, removed" rc EQUAL 0 AND NOT now MATCHES "other::other" AND now MATCHES "tiny::tiny")
+
+# copy
+foreach(kind own same linked)
+  file(WRITE "${WORK}/r/${kind}/inside/fake/fake.hpp" "#ifndef FAKE_HPP_\n#define FAKE_HPP_\n#define FAKE 1\n#endif\n")
+  repo("${WORK}/r/${kind}" ${kind} "option(OWN_FAKE_EXTERNAL \"\" OFF)\noption(OWN_TESTS \"\" OFF)
+if(TARGET fake::fake AND ${kind} STREQUAL linked)\n  target_link_libraries(${kind} PUBLIC fake::fake)\nendif()\n")
+endforeach()
+file(WRITE "${WORK}/r/same/inside/fake/fake.hpp" "#ifndef FAKE_HPP_\n#define FAKE_HPP_\n#define FAKE 2\n#endif\n")
+git("${WORK}/r/same" commit -qam same)
+git("${WORK}/r/same" tag -f 1.0)
+file(WRITE "${WORK}/r/fake/include/fake/fake.hpp" "#ifndef FAKE_HPP_\n#define FAKE_HPP_\n#define FAKE 2\n#endif\n")
+repo("${WORK}/r/fake" fake "target_include_directories(fake PUBLIC \$<BUILD_INTERFACE:\${CMAKE_CURRENT_SOURCE_DIR}/include>)\n")
+foreach(kind own same linked apart)
+  set(link "fake::fake ${kind}::${kind}")
+  set(from ${kind})
+  if(kind STREQUAL "apart")
+    set(link own::own)
+    set(from own)
+  endif()
+  project_with(copy_${kind} "biga_import_dependency(fake::fake REPOSITORY \"file://${WORK}/r/fake\" TAG 1.0 INCLUDE_DIR include)
+biga_import_dependency(${from}::${from} REPOSITORY \"file://${WORK}/r/${from}\" TAG 1.0)\n" "int main() {}\n" "${link}")
+  foreach(mode OFF ON)
+    configure(copy_${kind} ${ninja} -D BIGA_DEPS_CACHE=${mode} "-DBIGA_DEPS_CACHE_DIR=${WORK}/cache")
+    string(REGEX REPLACE "[ \n]+" " " flat "${out}")
+    if(kind STREQUAL "own" AND NOT mode)
+      check("copy, own" rc EQUAL 0 AND flat MATCHES "maybe: own::own uses its own copy of fake::fake .inside/fake., not your 1.0.*OPTIONS: OWN_FAKE_EXTERNAL, and import")
+    elseif(kind STREQUAL "own")
+      check("copy, own, cache" rc EQUAL 0 AND flat MATCHES "own::own uses its own copy of fake::fake")
+    else()
+      check("copy, ${kind}, cache ${mode}" rc EQUAL 0 AND NOT flat MATCHES "its own copy")
+    endif()
+  endforeach()
+endforeach()
 
 # mirror
 repo("${WORK}/r/holder" holder "")

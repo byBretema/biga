@@ -4,6 +4,16 @@ biga follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a biga accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.17.3
+
+Added:
+- A warning when a dependency carries its own copy of another one you import, in another
+  version, and a program gets both: spdlog and fmt. It names the options that may fix it.
+
+Fixed:
+- `cmake/deps.lock` also keeps the lines of dependencies that another file of `cmake/`, or a
+  project inside yours, imports only on another system.
+
 ## 0.17.2
 
 Fixed:

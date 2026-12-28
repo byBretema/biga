@@ -5,7 +5,7 @@
 [project]
 name = "biga-cli"
 # = framework/version.cmake's BIGA_VERSION (`just publish_tag` sets both).
-version = "0.17.2"
+version = "0.17.3"
 description = "biga's command line: makes biga projects and drives their CMake builds"
 requires-python = ">=3.10"
 dependencies = []

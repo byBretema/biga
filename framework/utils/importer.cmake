@@ -1150,14 +1150,20 @@ function(__biga_write_lock file)
   if(NOT lines AND NOT EXISTS "${file}")
     return()
   endif()
-  # Those of another system (if(WIN32)): not imported here, and deps.cmake still has them
-  # (with that TAG, or one in a variable, unknown here).
+  # Those of another system (if(WIN32)): not imported here, and deps.cmake or a file beside
+  # it, of this project or one inside it, still has them (with that TAG, or one in a
+  # variable, unknown here).
   set(text "")
-  if(EXISTS "${CMAKE_SOURCE_DIR}/cmake/deps.cmake")
-    file(READ "${CMAKE_SOURCE_DIR}/cmake/deps.cmake" text)
-    string(REGEX REPLACE "(^|\n)[ \t]*#[^\n]*" "\\1" text "${text}")
-    string(REGEX REPLACE "[][;]" " " text "${text}")
-  endif()
+  get_property(dirs GLOBAL PROPERTY __biga_deps_dirs)
+  foreach(dir IN LISTS dirs)
+    file(GLOB files "${dir}/*.cmake")
+    foreach(each IN LISTS files)
+      file(READ "${each}" more)
+      string(APPEND text "\n${more}")
+    endforeach()
+  endforeach()
+  string(REGEX REPLACE "(^|\n)[ \t]*#[^\n]*" "\\1" text "${text}")
+  string(REGEX REPLACE "[][;]" " " text "${text}")
   get_property(was GLOBAL PROPERTY __biga_lock)
   foreach(line IN LISTS was)
     if(NOT line MATCHES "^([^ ]+) .+@([^@]+) [0-9a-f]+$")
