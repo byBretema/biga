@@ -809,6 +809,22 @@ def cmd_coverage(p, args, rest):
     call(["cmake", "--build", build_dir, "-j", p.jobs(), "--target", "coverage"], cwd=p.root)
 
 
+def by_file(text):
+    """Lines `<file>:<line>: [warning: ]<text>`, each file once. One may have no
+    file or line, or go on in the next ones."""
+    files = {}
+    last = None
+    for line in text.splitlines():
+        found = re.match(r"(\S.*?):(\d+): (?:(?:warning|error): )?(.*)|(?:(\S.*?): )?(?:warning|error): (.*)", line)
+        if found:
+            last = files.setdefault(found[1] or found[4] or "Doxygen", [])
+            last.append((found[2] or "", found[3] if found[1] else found[5]))
+        elif last is not None and line.strip():
+            last.append(("", line.strip()))
+    return "\n".join(f"\n{file}\n" + "\n".join(f"  {number:>4}  {said}" for number, said in found)
+                     for file, found in files.items())
+
+
 def cmd_doc(p, args, rest):
     # framework/utils/doc.cmake: the target and its first page.
     p.configure(always=True)  # a library made or removed since the last one
@@ -816,7 +832,18 @@ def cmd_doc(p, args, rest):
     found = record.read_text(encoding="utf-8").splitlines() if record.is_file() else []
     if not found:
         die("no libraries to document: `biga doc` documents what the headers of the project's libraries have")
-    p.build([found[0], *([f"{found[0]}_undocumented"] if args.undocumented else [])])
+    lists = {title: record.parent / "doc" / name for title, name in
+             (("Without documentation", "missing.txt"), ("Warnings", "warnings.txt"))}
+    try:
+        for file in lists.values():
+            file.unlink(missing_ok=True)  # the last run's
+        p.build([found[0]])
+    finally:  # DOXYGEN_WARN_AS_ERROR: what failed is there
+        if args.show:
+            for title, file in lists.items():
+                if file.is_file():
+                    print(f"\n{title}:\n{by_file(file.read_text(encoding='utf-8', errors='replace'))}", flush=True)
+            print(flush=True)
     page = Path(found[1])
     if not page.is_file():
         print(f"biga: no web in {page.parent}: DOXYGEN_GENERATE_HTML is off")
@@ -3103,8 +3130,8 @@ def parser():
     s = add("doc", cmd_doc, "web of the project's libraries, from the comments in their headers (needs Doxygen; "
             "biga's own docs: biga self docs)", [preset])
     s.add_argument("--open", action="store_true", help="then open it in the browser")
-    s.add_argument("--undocumented", action="store_true",
-                   help="also list what has no comment, in <build>/doc/undocumented.txt")
+    s.add_argument("--show", action="store_true",
+                   help="print what has no comment and Doxygen's warnings, by file")
     add("install", cmd_install, "install tree into the preset's installDir (.install/<preset>/)", [build])
     add("package", cmd_package, "CPack archive of the install tree (<build>/packages/)", [build])
 

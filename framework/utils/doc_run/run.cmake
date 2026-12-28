@@ -1,18 +1,17 @@
-# cmake -D WORK=<build>/biga_doc -D GENERATOR=<g> -D MAKE_PROGRAM=<path> [-D UNDOCUMENTED=ON] -P run.cmake
-# Runs Doxygen on what configure left in WORK (utils/doc.cmake). Its warnings, and
-# biga's, go to <build>/doc/warnings.txt: the console says how many. UNDOCUMENTED:
-# <build>/doc/undocumented.txt, a line per class, function... without a comment.
+# cmake -D WORK=<build>/biga_doc -D GENERATOR=<g> -D MAKE_PROGRAM=<path> -P run.cmake
+# Runs Doxygen on what configure left in WORK (utils/doc.cmake): the web, and
+# <build>/doc/missing.txt, a line per class, function... without a comment. The web's
+# warnings, and biga's, go to <build>/doc/warnings.txt. The console says how many.
 cmake_minimum_required(VERSION 3.28)
 include("${WORK}/settings.cmake")
-set(kind web)
-if(UNDOCUMENTED)
-  set(kind undocumented)
-endif()
-set(dir "${WORK}/${kind}") # one each: both may run at once
+set(dir "${WORK}/run")
+set(warnings "${BIGA_DOC_BUILD}/doc/warnings.txt")
+set(missing "${BIGA_DOC_BUILD}/doc/missing.txt")
+file(REMOVE "${warnings}" "${missing}" "${dir}/web.log" "${dir}/missing.log")
 
-# CMake's FindDoxygen writes the Doxyfile, and only in a project.
+# CMake's FindDoxygen writes the Doxyfiles, and only in a project.
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}" -B "${dir}" -G "${GENERATOR}"
-    "-DCMAKE_MAKE_PROGRAM=${MAKE_PROGRAM}" "-DWORK=${WORK}" "-DUNDOCUMENTED=${UNDOCUMENTED}" --no-warn-unused-cli
+    "-DCMAKE_MAKE_PROGRAM=${MAKE_PROGRAM}" "-DWORK=${WORK}" --no-warn-unused-cli
   OUTPUT_VARIABLE out RESULT_VARIABLE rc)
 if(rc)
   message(FATAL_ERROR "Doxygen's options couldn't be written:\n${out}")
@@ -23,53 +22,50 @@ if(NOT doxygen)
     "`winget install DimitriVanHeesch.Doxygen`, or https://www.doxygen.nl/download.html")
 endif()
 
-set(log "${dir}/warnings.log")
-file(REMOVE "${log}")
-if(NOT UNDOCUMENTED)
-  # Doxygen leaves the pages of what is gone. In the build dir only: elsewhere it may not be all its.
-  cmake_path(IS_PREFIX BIGA_DOC_BUILD "${BIGA_DOC_HTML}" NORMALIZE inside)
-  if(inside)
-    file(REMOVE_RECURSE "${BIGA_DOC_HTML}")
+# Doxygen leaves the pages of what is gone. In the build dir only: elsewhere it may not be all its.
+cmake_path(IS_PREFIX BIGA_DOC_BUILD "${BIGA_DOC_HTML}" NORMALIZE inside)
+if(inside)
+  file(REMOVE_RECURSE "${BIGA_DOC_HTML}")
+endif()
+# Both at once: two COMMANDs are a pipe. The web is the last, whose output is seen;
+# the other one is quiet, and Doxygen doesn't read its input.
+execute_process(COMMAND "${doxygen}" "${dir}/Doxyfile.missing" COMMAND "${doxygen}" "${dir}/Doxyfile.web"
+  WORKING_DIRECTORY "${BIGA_DOC_ROOT}" RESULTS_VARIABLE results)
+
+# report(<file> <text> <count> <one> <many>): nothing when there's nothing to say.
+function(report file text count one many)
+  if(count EQUAL 0)
+    return()
   endif()
-endif()
-execute_process(COMMAND "${doxygen}" "${dir}/Doxyfile.doc" WORKING_DIRECTORY "${BIGA_DOC_ROOT}" RESULT_VARIABLE rc)
-if(NOT UNDOCUMENTED)
-  file(READ "${dir}/notes.txt" text)
-  if(EXISTS "${log}")
-    file(READ "${log}" more)
-    string(APPEND text "${more}")
+  file(WRITE "${file}" "${text}")
+  if(count EQUAL 1)
+    set(many "${one}")
   endif()
-  string(REPLACE "${BIGA_DOC_ROOT}/" "" text "${text}")
-  set(list "${BIGA_DOC_BUILD}/doc/warnings.txt")
-  file(REMOVE "${list}")
-  if(text)
-    file(WRITE "${list}" "${text}")
-    # Some take several lines.
-    string(REGEX MATCHALL "(warning|error): " count "${text}")
-    list(LENGTH count count)
-    set(s s)
-    if(count EQUAL 1)
-      set(s "")
-    endif()
-    message("${count} warning${s}: ${list}")
-  endif()
+  message("${count} ${many}: ${file}")
+endfunction()
+
+file(READ "${dir}/notes.txt" text)
+if(EXISTS "${dir}/web.log")
+  file(READ "${dir}/web.log" more)
+  string(APPEND text "${more}")
 endif()
-if(rc)
-  message(FATAL_ERROR "Doxygen failed (${rc})")
-endif()
-if(NOT UNDOCUMENTED)
-  return()
-endif()
+string(REPLACE "${BIGA_DOC_ROOT}/" "" text "${text}")
+# Some take several lines.
+string(REGEX MATCHALL "(warning|error): " found "${text}")
+list(LENGTH found count)
+report("${warnings}" "${text}" ${count} warning warnings)
 
 set(lines "")
-if(EXISTS "${log}")
-  file(READ "${log}" text)
+set(count 0)
+if(EXISTS "${dir}/missing.log")
+  file(READ "${dir}/missing.log" text)
   # A list would split at the ; and [ of a declaration.
   string(REPLACE ";" "," text "${text}")
   string(REPLACE "[" "<:" text "${text}")
   string(REPLACE "]" ":>" text "${text}")
   string(REGEX MATCHALL "[^\n]+ is not documented\\.[\r\n]" found "${text}")
   list(SORT found COMPARE NATURAL)
+  list(LENGTH found count)
   foreach(line IN LISTS found)
     string(STRIP "${line}" line)
     string(REPLACE "${BIGA_DOC_ROOT}/" "" line "${line}")
@@ -79,12 +75,10 @@ if(EXISTS "${log}")
     string(APPEND lines "${line}\n")
   endforeach()
 endif()
-set(list "${BIGA_DOC_BUILD}/doc/undocumented.txt")
-file(WRITE "${list}" "${lines}")
-string(REGEX MATCHALL "\n" count "${lines}")
-list(LENGTH count count)
-if(count EQUAL 0)
-  message("Everything is documented")
-else()
-  message("${count} without documentation: ${list}")
-endif()
+report("${missing}" "${lines}" ${count} "without documentation" "without documentation")
+
+foreach(rc IN LISTS results)
+  if(rc)
+    message(FATAL_ERROR "Doxygen failed (${rc})")
+  endif()
+endforeach()

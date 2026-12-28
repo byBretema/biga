@@ -1,9 +1,8 @@
 # The web of the public headers of the project's libs, with Doxygen (`biga doc`):
-#   <project>_doc               <build>/doc/html/
-#   <project>_doc_undocumented  <build>/doc/undocumented.txt, what has no comment
-# Neither is in `all`. Top-level project with libs only. Configure only writes what
-# they need, <build>/biga_doc/settings.cmake: Doxygen is looked for, and asked for
-# its options, when one runs (doc_run/). Options: the project's cmake/doxygen.cmake
+#   <project>_doc  <build>/doc/: html/, warnings.txt, missing.txt (what has no comment)
+# Not in `all`. Top-level project with libs only. Configure only writes what
+# it needs, <build>/biga_doc/settings.cmake: Doxygen is looked for, and asked for
+# its options, when it runs (doc_run/). Options: the project's cmake/doxygen.cmake
 # (DOXYGEN_<option>, CMake's FindDoxygen), then its own variables, then biga's.
 
 include_guard(DIRECTORY)
@@ -99,8 +98,6 @@ function(__biga_doc_targets project)
   set(run "${CMAKE_COMMAND}" -D "WORK=${work}" -D "GENERATOR=${CMAKE_GENERATOR}" -D "MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}")
   add_custom_target(${doc} COMMAND ${run} -P "${__biga_base_dir}/utils/doc_run/run.cmake"
     COMMENT "Documentation of ${project}" VERBATIM)
-  add_custom_target(${doc}_undocumented COMMAND ${run} -D UNDOCUMENTED=ON -P "${__biga_base_dir}/utils/doc_run/run.cmake"
-    COMMENT "What has no documentation in ${project}" VERBATIM)
 
   # For `biga doc`: the target, the page to open.
   file(CONFIGURE OUTPUT "${record}" CONTENT "${doc}\n${BIGA_DOC_HTML}/index${DOXYGEN_HTML_FILE_EXTENSION}\n" @ONLY)

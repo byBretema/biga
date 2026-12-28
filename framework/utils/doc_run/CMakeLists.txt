@@ -1,5 +1,5 @@
-# Writes Doxyfile.doc, for run.cmake: the project's options and biga's, those
-# the installed Doxygen has. doxygen.txt: its path, empty without one. notes.txt:
+# Writes Doxyfile.web and Doxyfile.missing, for run.cmake: the project's options and
+# biga's, those the installed Doxygen has. doxygen.txt: its path, empty without one. notes.txt:
 # what isn't done as asked, for the file of warnings.
 cmake_minimum_required(VERSION 3.28)
 project(doc LANGUAGES NONE)
@@ -47,7 +47,7 @@ default(EXPAND_ONLY_PREDEF YES)
 # First: Doxygen takes the first that matches. files.dox: no .build/ among the files.
 list(PREPEND DOXYGEN_STRIP_FROM_PATH "${WORK}")
 if("${DOXYGEN_WARN_LOGFILE}" STREQUAL "")
-  set(DOXYGEN_WARN_LOGFILE "${CMAKE_BINARY_DIR}/warnings.log") # run.cmake says how many
+  set(DOXYGEN_WARN_LOGFILE "${CMAKE_BINARY_DIR}/web.log") # run.cmake says how many
 endif()
 
 # doxygen_add_docs writes INPUT from its arguments: the project's are more of them.
@@ -59,20 +59,22 @@ endif()
 list(APPEND inputs ${BIGA_DOC_HEADERS} "${WORK}/files.dox")
 list(REMOVE_DUPLICATES inputs)
 
-if(UNDOCUMENTED)
+doxygen_add_docs(web ${inputs} WORKING_DIRECTORY "${BIGA_DOC_ROOT}")
+
+function(missing)
   # EXTRACT_ALL turns these warnings off: a run of their own, that writes nothing else.
-  set(DOXYGEN_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/out")
+  set(DOXYGEN_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/missing")
   set(DOXYGEN_EXTRACT_ALL NO)
   set(DOXYGEN_WARNINGS YES)
   set(DOXYGEN_WARN_IF_UNDOCUMENTED YES)
   set(DOXYGEN_WARN_AS_ERROR NO)
   set(DOXYGEN_WARN_FORMAT "$file:$line: $text")
-  set(DOXYGEN_WARN_LOGFILE "${CMAKE_BINARY_DIR}/warnings.log")
+  set(DOXYGEN_WARN_LOGFILE "${CMAKE_BINARY_DIR}/missing.log")
   set(DOXYGEN_GENERATE_TAGFILE "")
   foreach(format HTML LATEX RTF MAN XML DOCBOOK SQLITE3 PERLMOD)
     set(DOXYGEN_GENERATE_${format} NO)
   endforeach()
   set(DOXYGEN_GENERATE_AUTOGEN_DEF YES) # one small file: Doxygen complains without any format
-endif()
-
-doxygen_add_docs(doc ${inputs} WORKING_DIRECTORY "${BIGA_DOC_ROOT}")
+  doxygen_add_docs(missing ${inputs} WORKING_DIRECTORY "${BIGA_DOC_ROOT}")
+endfunction()
+missing()

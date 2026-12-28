@@ -11,8 +11,9 @@ Breaking:
 
 Added:
 - `biga doc` makes a web of your libraries with Doxygen, from the comments in their
-  headers: `--open` opens it, and `--undocumented` lists what has no comment. Each header's
-  page says how to include it. Without `biga`, it's the `<project>_doc` target.
+  headers. Each header's page says how to include it. It also writes what has no comment
+  and Doxygen's warnings to files, and says how many there are: `--show` prints them, by
+  file. `--open` opens the web. Without `biga`, it's the `<project>_doc` target.
 - `cmake/doxygen.cmake`, in the template: every option of Doxygen, with its value and what
   it does, to change there. Projects made before don't have it, nor need it: `biga init
   --force` in the project adds it.

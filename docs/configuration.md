@@ -315,9 +315,9 @@ the template has.
 ## Documentation
 
 ```sh
-biga doc                  # a web of your libraries, in <build>/doc/html/
-biga doc --open           # and open it in the browser
-biga doc --undocumented   # and list what has no comment
+biga doc          # a web of your libraries, in <build>/doc/html/
+biga doc --open   # and open it in the browser
+biga doc --show   # and print what has no comment, and the warnings
 ```
 
 It needs [Doxygen](https://www.doxygen.nl/download.html): `apt install doxygen`,
@@ -336,11 +336,13 @@ nothing to document.
 int sum(int a, int b);
 ```
 
-`--undocumented` writes the list to `<build>/doc/undocumented.txt`, a line each with its
-file and line.
+It also writes two lists, next to the web, and the console says how many each has:
 
-Mistakes in the comments, such as a `@param` that doesn't exist, go to
-`<build>/doc/warnings.txt`, and the console says how many there are.
+- `<build>/doc/missing.txt`: the classes, functions... without a comment.
+- `<build>/doc/warnings.txt`: mistakes, such as a `@param` that doesn't exist.
+
+`--show` prints them, by file. To make `biga doc` fail when Doxygen has warnings, as a CI
+may want: `set(DOXYGEN_WARN_AS_ERROR FAIL_ON_WARNINGS)`, in the file below.
 
 All of Doxygen's options are in `cmake/doxygen.cmake`, commented out, each with its value
 and what it does. To change one, take off its `#`:
@@ -351,8 +353,8 @@ set(DOXYGEN_HAVE_DOT YES)
 ```
 
 The file has the options of Doxygen 1.18, and works with any version. If yours doesn't have
-one that you turned on, `biga doc` leaves it out and says so in `<build>/doc/warnings.txt`. A newer option can be added by
-hand, as `DOXYGEN_<option>`.
+one that you turned on, `biga doc` leaves it out and says so in `warnings.txt`. A newer
+option can be added by hand, as `DOXYGEN_<option>`.
 
 `set(DOXYGEN_INPUT docs)` adds the Markdown pages in `docs/`, which the links in your
 `README.md` may need.
@@ -360,8 +362,8 @@ hand, as `DOXYGEN_<option>`.
 A project made with an earlier biga doesn't have the file, and works without it. To add
 it, run `biga init --force` in the project: it keeps your files.
 
-Without `biga`: `cmake --build --preset debug --target <project>_doc`, or
-`<project>_doc_undocumented`. If you have a library named `doc`, they start with `biga_`.
+Without `biga`: `cmake --build --preset debug --target <project>_doc`. If you
+have a library named `doc`, it's `biga_<project>_doc`.
 
 ## Crashes
 
