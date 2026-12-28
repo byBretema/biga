@@ -158,22 +158,28 @@ The `biga` command only starts things. What builds your project is CMake, with y
 
 ## Next to other languages' tools
 
-If you come from Cargo or Go, this is where things are:
+If you come from Cargo or Go, this is where things are (–: nothing we know of in the tool
+itself):
 
 | | biga (C++) | Cargo (Rust) | Go | Zig | Odin | npm (Node) |
 |---|---|---|---|---|---|---|
 | New project | `init`, `new` | `new`, `init` | `mod init` | `init` | by hand | `init` |
-| Build, run, test | `build`, `run`, `test` | `build`, `run`, `test` | `build`, `run`, `test` | `build`; `run` and `test`, steps you write | `build`, `run`, `test` | the scripts you write |
+| Build, run, test | `build`, `run`, `test` | `build`, `run`, `test` | `build`, `run`, `test` | `build`; `run` and `test` are steps in `build.zig` | `build`, `run`, `test` | the scripts you write |
 | Add a dependency | `add` | `add` | `get` | `fetch --save` | copy it: no package manager, on purpose | `install` |
-| They come from | git, your system, vcpkg, Conan | crates.io, git | the repository, through a proxy | a URL | wherever you copy it from | npmjs.com, git |
+| They come from | git, your system, vcpkg, Conan | crates.io, git | the repository, through a proxy | a URL, git | wherever you copy it from | npmjs.com, git |
 | Same versions for all | `deps.lock`: commits | `Cargo.lock` | `go.mod`, `go.sum` | hashes in `build.zig.zon` | the copy | `package-lock.json` |
-| Sources in your repo | `vendor` | `vendor` | `mod vendor` | no | always | no |
-| Format, lint | `fmt`, `build --tidy` | `fmt`, `clippy` | `fmt`, `vet` | `fmt`; no lint | no format; `check -vet` | other packages |
-| Memory and race checks | `--asan`, `--tsan`... | nightly only | `-race`, `-asan`... | races, C code | `-sanitize` | no |
-| Coverage | `coverage` | a compiler flag, and LLVM's tools | `test -cover` | no | no | an option of Node |
-| Publish | a git tag; `package` for archives | `publish` | a git tag | no | no | `publish` |
+| Sources in your repo | `vendor` | `vendor` | `mod vendor` | – | always | – |
+| Format, lint | `fmt`, `build --tidy` | `fmt`, `clippy` | `fmt`, `vet` | `fmt` | `check -vet` | other packages |
+| Memory and race checks | `--asan`, `--tsan`... | nightly only | `-race`, `-asan`... | races, C code | `-sanitize` | – |
+| Coverage | `coverage` | a compiler flag, and LLVM's tools | `test -cover` | – | – | an option of Node |
+| Publish | a git tag; `package` for archives | `publish` | a git tag | a URL | – | `publish` |
 | The compiler | yours: GCC, Clang, MSVC | rustup's | its own | its own | its own | Node |
 | The project's file | CMake, a line per target | TOML | `go.mod` | Zig code | none | JSON |
+
+The rest are close to one of these. `uv` (Python) and `dotnet` add packages from PyPI and
+nuget.org as Cargo does from crates.io, and `uv` leaves the tests to another tool. Swift's
+package manager takes dependencies from git, as biga does, and has sanitizers and coverage
+as flags.
 
 ### Why some things aren't automatic
 
