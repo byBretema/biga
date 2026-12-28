@@ -201,6 +201,9 @@ fmt::fmt 12.2.1
   itself. Its version isn't locked. To lock it, import it before that dependency. If an
   installed library uses that dependency, add the import to the library's `DEPS` too:
   otherwise it isn't installed.
+- `--json` gives scripts the same, tests included: each target and dependency has an
+  `id`, and `uses` lists the ones it uses. `declared` is whether your `cmake/deps.cmake`
+  has it. `biga list --json` gives the targets and the presets alone.
 - What was already drawn says `(above)`. Tests appear only with `--who`, or when you name
   one.
 

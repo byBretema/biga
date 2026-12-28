@@ -4,6 +4,13 @@ biga follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a biga accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.17.1
+
+Added:
+- `biga list --json` and `biga tree --json`, for scripts and editors.
+- `biga build --timings` also draws the build in an HTML page: what ran when, and what
+  ran with everything else waiting for it.
+
 ## 0.17.0
 
 Added:

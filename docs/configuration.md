@@ -337,7 +337,14 @@ It lists the files and links that take longest, and the time of each target's fi
 up, dependencies included. Times are those of the last build of each file: one that came
 from the compiler cache shows how long that took. Only Ninja, the default, records them.
 
-Without `biga`: `cmake -D BUILD_DIR=.build/debug -P <biga>/utils/timings.cmake`.
+It also draws what this build ran in `<build>/biga_timings.html`, a page to open in the
+browser. Each row is one more step at the same time, so the gaps show when the build
+could do nothing else. The table under it says how long each step ran alone, with
+everything else waiting or done: what makes the whole build longer. For a chart of the
+whole project, use `--clean-first`.
+
+Without `biga`: `cmake -D BUILD_DIR=.build/debug -P <biga>/utils/timings.cmake`. For the
+chart too, copy `.build/debug/.ninja_log` before the build and add `-D BEFORE=<the copy>`.
 
 ## Compiler cache
 
