@@ -40,6 +40,28 @@ endif()
 execute_process(COMMAND "${doxygen}" "${dir}/Doxyfile.missing" COMMAND "${doxygen}" "${dir}/Doxyfile.web"
   WORKING_DIRECTORY "${BIGA_DOC_ROOT}" RESULTS_VARIABLE results)
 
+# The images of an <img> in a Markdown page. Not over a file that a web outside the build dir has.
+function(image from to)
+  if(EXISTS "${BIGA_DOC_HTML}/index${DOXYGEN_HTML_FILE_EXTENSION}" AND (inside OR NOT EXISTS "${BIGA_DOC_HTML}/${to}"))
+    cmake_path(GET to PARENT_PATH parent)
+    file(MAKE_DIRECTORY "${BIGA_DOC_HTML}/${parent}")
+    file(COPY_FILE "${from}" "${BIGA_DOC_HTML}/${to}" ONLY_IF_DIFFERENT)
+  endif()
+endfunction()
+include("${dir}/images.cmake")
+
+# biga's look in one color: without what Doxygen has for a system in the other one.
+string(TOUPPER "${DOXYGEN_HTML_COLORSTYLE}" style)
+if(EXISTS "${dir}/graph.css" AND style MATCHES "^(LIGHT|DARK)$" AND EXISTS "${BIGA_DOC_HTML}/doxygen.css")
+  set(other dark)
+  if(style STREQUAL "DARK")
+    set(other light)
+  endif()
+  file(READ "${BIGA_DOC_HTML}/doxygen.css" text)
+  string(REPLACE "(prefers-color-scheme: ${other})" "not all" text "${text}")
+  file(WRITE "${BIGA_DOC_HTML}/doxygen.css" "${text}")
+endif()
+
 # Graphviz's diagrams, with biga's look (graph.css: when it's on). Doxygen's own have a .md5
 # next to them, a comment's @dot its name. It keeps the ones that didn't change: the colors of before go out first.
 set(css "")
@@ -109,6 +131,9 @@ if(NOT "${DOXYGEN_WARN_LOGFILE}" STREQUAL "") # the project's own file, too; -: 
     file(WRITE "${DOXYGEN_WARN_LOGFILE}" "${text}")
   endif()
 endif()
+if(text MATCHES "_formula" AND NOT DOXYGEN_USE_MATHJAX)
+  message("Formulas need LaTeX installed, or set(DOXYGEN_USE_MATHJAX YES) in cmake/doxygen.cmake")
+endif()
 # Some take several lines.
 string(REGEX MATCHALL "(warning|error): " found "${text}")
 list(LENGTH found count)
@@ -127,6 +152,7 @@ if(EXISTS "${dir}/missing.log")
   string(REPLACE "]" "${close}" text "${text}")
   string(REGEX MATCHALL "[^\n]+ is not documented\\.[\r\n]" found "${text}")
   list(SORT found COMPARE NATURAL)
+  list(REMOVE_DUPLICATES found) # 1.9.8 says some twice
   list(LENGTH found count)
   foreach(line IN LISTS found)
     string(STRIP "${line}" line)
@@ -142,6 +168,10 @@ report("${missing}" "${lines}" ${count} "without documentation" "without documen
 
 foreach(rc IN LISTS results)
   if(rc)
-    message(FATAL_ERROR "Doxygen failed (${rc})")
+    set(why "")
+    if(EXISTS "${warnings}")
+      set(why ": ${warnings}")
+    endif()
+    message(FATAL_ERROR "Doxygen failed (${rc})${why}")
   endif()
 endforeach()

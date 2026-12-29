@@ -328,7 +328,7 @@ It needs [Doxygen](https://www.doxygen.nl/download.html): `apt install doxygen`,
 for it, so the rest takes the same time with it or without it.
 
 The web has the public headers of your libraries, with or without comments, and the
-project's `README.md` as its first page. The page of each header says how to include it.
+project's `README.md` as its first page, empty without one. The page of each header says how to include it.
 Programs, plugins, tests, dependencies, [`EXCLUDE`d files](targets.md#which-files-are-compiled)
 and [legacy directories](migrating.md) aren't in it. A project without libraries has
 nothing to document.
@@ -344,8 +344,9 @@ It also writes two lists, next to the web, and the console says how many each ha
 - `<build>/doc/missing.txt`: the classes, functions... without a comment.
 - `<build>/doc/warnings.txt`: mistakes, such as a `@param` that doesn't exist.
 
-`--show` prints them, by file. To make `biga doc` fail when Doxygen has warnings, as a CI
-may want: `set(DOXYGEN_WARN_AS_ERROR FAIL_ON_WARNINGS)`, in the file below.
+`--show` prints them, by file. To make it fail when Doxygen has warnings, as a CI may want:
+`set(DOXYGEN_WARN_AS_ERROR FAIL_ON_WARNINGS)`, in the file below, and `biga doc --show`, so
+that the log has them.
 
 All of Doxygen's options are in `cmake/doxygen.cmake`, commented out, each with its value
 and what it does. To change one, take off its `#`:
@@ -361,7 +362,7 @@ option can be added by hand, as `DOXYGEN_<option>`.
 
 The look is the [Catppuccin](https://catppuccin.com) theme, light (Latte) or dark (Mocha) as
 your system, with a button to change it. It needs Doxygen 1.9.5 or newer: an older one keeps its own look.
-The diagrams have it too, Graphviz's (`DOXYGEN_HAVE_DOT`) as well.
+The diagrams have it too, Graphviz's (`DOXYGEN_HAVE_DOT`) as well, but not your CSS.
 To change something in the pages, add your CSS after biga's:
 
 ```cmake
@@ -370,13 +371,16 @@ set(DOXYGEN_HTML_EXTRA_STYLESHEET biga.css docs/web.css)
 
 ```css
 /* docs/web.css */
-html:root { --accent: var(--ctp-peach); }
+html:root { --accent: var(--ctp-red); }
 ```
 
 `set(DOXYGEN_HTML_EXTRA_STYLESHEET "")` goes back to Doxygen's look.
 
 `set(DOXYGEN_INPUT docs)` adds the Markdown pages in `docs/`, which the links in your
 `README.md` may need.
+
+Formulas (`@f$ x^2 @f$`) need LaTeX installed, or `set(DOXYGEN_USE_MATHJAX YES)`: the
+browser draws them, with a script from the internet.
 
 A project made with an earlier biga doesn't have the file, and works without it. To add
 it, run `biga init --force` in the project: it keeps your files.

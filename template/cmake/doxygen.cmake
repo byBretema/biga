@@ -13,6 +13,12 @@
 # What has no comment is shown too: a web that is useful from the first day (Doxygen's: NO)
 # set(DOXYGEN_EXTRACT_ALL YES)
 
+# The first sentence of a /// or /** comment is what the lists show, without @brief (Doxygen's: NO)
+# set(DOXYGEN_JAVADOC_AUTOBRIEF YES)
+
+# The same for //! and /*! (Doxygen's: NO)
+# set(DOXYGEN_QT_AUTOBRIEF YES)
+
 # The #include on a class's page: Doxygen can't tell the path to include it by, which is on the header's own page (Doxygen's: YES)
 # set(DOXYGEN_SHOW_HEADERFILE NO)
 
@@ -38,7 +44,7 @@
 # set(DOXYGEN_EXPAND_ONLY_PREDEF YES)
 
 # CSS files added to Doxygen's. biga.css is biga's look: add yours after it to change
-# something, as another color with `html:root { --accent: var(--ctp-peach); }`. "" is Doxygen's look
+# something, as another color with `html:root { --accent: var(--ctp-red); }`. "" is Doxygen's look
 # set(DOXYGEN_HTML_EXTRA_STYLESHEET biga.css)
 
 # LIGHT, DARK, AUTO_LIGHT or AUTO_DARK (the system's, else that one) or TOGGLE (a button) (Doxygen's: AUTO_LIGHT)
@@ -115,14 +121,8 @@
 # Short names for the pages, that don't say what they are
 # set(DOXYGEN_SHORT_NAMES NO)
 
-# The first sentence of a /** comment is its brief description, without @brief
-# set(DOXYGEN_JAVADOC_AUTOBRIEF NO)
-
 # A /******* line starts a comment for Doxygen too
 # set(DOXYGEN_JAVADOC_BANNER NO)
-
-# The first sentence of a /*! comment is its brief description, without \brief
-# set(DOXYGEN_QT_AUTOBRIEF NO)
 
 # Several lines of /// are a brief description, not a detailed one
 # set(DOXYGEN_MULTILINE_CPP_IS_BRIEF NO)
@@ -413,7 +413,7 @@
 # In its subdirectories too
 # set(DOXYGEN_EXAMPLE_RECURSIVE NO)
 
-# Where @image looks for images
+# Where @image looks for images. Those of the Markdown pages are found by their path
 # set(DOXYGEN_IMAGE_PATH "")
 
 # Command that each file goes through before it's read

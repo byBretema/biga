@@ -252,6 +252,32 @@ if(doxygen)
   file(WRITE "${src}/CMakeLists.txt" "${project}")
   file(WRITE "${src}/projects/core/shape.hpp" "${header}")
 
+  # The first sentence of a comment in the lists; an image of the README, by its path there.
+  file(WRITE "${src}/projects/core/sum.hpp" "#pragma once\n/// Adds two numbers.\n/// @param a the first one\n/// @param b the other\nstruct Sum { int a, b; };\n")
+  file(WRITE "${src}/docs/img/pic.svg" "<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n")
+  file(WRITE "${src}/README.md" "# Read me first\n\nSee [the guide](docs/guide.md).\n\n![A picture](docs/img/pic.svg)\n\n<p align=\"center\"><img src=\"docs/logo.svg\" width=\"9\"></p>\n")
+  file(WRITE "${src}/docs/logo.svg" "<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n")
+  doc(OK "")
+  page(classes annotated)
+  expect("${classes}" "Sum[^A-Z]*Adds two numbers")
+  if(NOT EXISTS "${build}/doc/html/pic.svg" OR NOT EXISTS "${build}/doc/html/docs/logo.svg")
+    message(FATAL_ERROR "the README's image isn't in the web")
+  endif()
+  file(REMOVE "${src}/projects/core/sum.hpp")
+  file(WRITE "${src}/README.md" "# Read me first\n\nSee [the guide](docs/guide.md).\n")
+
+  # One color, whatever the system has.
+  if(version VERSION_GREATER_EQUAL 1.9.5)
+    foreach(style LIGHT DARK)
+      doc(OK "set(DOXYGEN_HTML_COLORSTYLE ${style})")
+      file(READ "${build}/doc/html/doxygen.css" css)
+      expect("${css}" "--page-background-color:")
+      if(css MATCHES "prefers-color-scheme")
+        message(FATAL_ERROR "HTML_COLORSTYLE ${style}: Doxygen's part follows the system")
+      endif()
+    endforeach()
+  endif()
+
   # The build dir itself as the web's: nothing of it is deleted.
   file(WRITE "${build}/precious" "")
   doc(OK "set(DOXYGEN_OUTPUT_DIRECTORY \"${build}\")" "set(DOXYGEN_HTML_OUTPUT .)")
@@ -333,7 +359,7 @@ if(doxygen)
   file(WRITE "${src}/cmake/doxygen.cmake" "${options}")
   run(OK "${CMAKE_COMMAND}" --build --preset debug --target myproj_doc)
   file(READ "${build}/biga_doc/run/Doxyfile.web" with)
-  foreach(name EXTRACT_ALL SHOW_HEADERFILE SHOW_INCLUDE_FILES QUIET WARN_IF_UNDOCUMENTED RECURSIVE GENERATE_LATEX MACRO_EXPANSION
+  foreach(name EXTRACT_ALL JAVADOC_AUTOBRIEF QT_AUTOBRIEF SHOW_HEADERFILE SHOW_INCLUDE_FILES QUIET WARN_IF_UNDOCUMENTED RECURSIVE GENERATE_LATEX MACRO_EXPANSION
       EXPAND_ONLY_PREDEF BUILTIN_STL_SUPPORT HAVE_DOT PREDEFINED STRIP_FROM_PATH OUTPUT_DIRECTORY PROJECT_NAME PROJECT_NUMBER
       WARN_LOGFILE WARN_FORMAT INPUT USE_MDFILE_AS_MAINPAGE HTML_EXTRA_STYLESHEET HTML_COLORSTYLE GENERATE_TREEVIEW DOT_IMAGE_FORMAT DOT_NODE_ATTR)
     string(REGEX MATCH "\n${name} [^\n]*" a "${without}")

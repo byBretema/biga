@@ -140,22 +140,22 @@ html:root {
   --code-flow-keyword-color: var(--ctp-mauve);
   --code-comment-color: var(--ctp-comment);
   --code-preprocessor-color: var(--ctp-macro);
-  --code-string-literal-color: var(--ctp-green);
-  --code-char-literal-color: var(--ctp-teal);
+  --code-string-literal-color: var(--ctp-string);
+  --code-char-literal-color: var(--ctp-char);
   --code-xml-cdata-color: var(--ctp-text);
   --code-vhdl-digit-color: var(--ctp-peach);
   --code-vhdl-char-color: var(--ctp-teal);
   --code-vhdl-keyword-color: var(--ctp-mauve);
   --code-vhdl-logic-color: var(--ctp-red);
-  --code-link-color: var(--ctp-blue);
-  --code-external-link-color: var(--ctp-blue);
+  --code-link-color: var(--ctp-type);
+  --code-external-link-color: var(--ctp-type);
   --fragment-foreground-color: var(--ctp-text);
   --fragment-background-color: var(--ctp-mantle);
   --fragment-border-color: var(--ctp-surface0);
   --fragment-lineno-border-color: var(--ctp-surface0);
   --fragment-lineno-background-color: transparent;
-  --fragment-lineno-foreground-color: var(--ctp-overlay1);
-  --fragment-lineno-link-fg-color: var(--ctp-overlay1);
+  --fragment-lineno-foreground-color: var(--ctp-number);
+  --fragment-lineno-link-fg-color: var(--ctp-number);
   --fragment-lineno-link-bg-color: transparent;
   --fragment-lineno-link-hover-fg-color: var(--accent);
   --fragment-lineno-link-hover-bg-color: transparent;
@@ -241,7 +241,7 @@ hr { border: 0; border-top: 1px solid var(--ctp-surface0); height: 0; }
 .sm-dox ul { border: 1px solid var(--ctp-surface1); border-radius: var(--radius); box-shadow: var(--tooltip-shadow); }
 div.header { background: transparent; border-bottom: 0; }
 div.headertitle { padding: 24px 32px 0; }
-div.headertitle > .title, .headertitle .title { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 0; line-height: 1.25; }
+div.headertitle > .title, .headertitle .title { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 0; line-height: 1.25; overflow-wrap: anywhere; }
 div.summary { width: auto; max-width: 45%; padding: 8px 16px; font-size: 13px; line-height: 1.6; }
 
 /* The tree, and 1.10's contents of the page: only what is open has the accent. */
@@ -251,14 +251,14 @@ div.summary { width: auto; max-width: 45%; padding: 8px 16px; font-size: 13px; l
 #nav-tree .label, ul.page-outline div.item { font-size: 13px; }
 #nav-tree .item { line-height: 26px; height: 26px; }
 #nav-tree .arrow { color: var(--ctp-overlay1); }
-#nav-tree .selected { background: color-mix(in srgb, var(--accent) 14%, transparent) !important; border-radius: 0 6px 6px 0; }
-#nav-tree .selected a { color: var(--accent); font-weight: 600; }
+#nav-tree .selected { background: color-mix(in srgb, var(--accent) 14%, transparent) !important; border-radius: 0 6px 6px 0; box-shadow: inset 3px 0 0 var(--accent); }
+#nav-tree .selected a { color: var(--ctp-text); font-weight: 600; }
 #nav-sync { opacity: 0.5; }
 ul.page-outline li.vis { background: transparent; }
 ul.page-outline li.vis > div.item > a, ul.page-outline li.vis > .item a { color: var(--accent); }
 .ui-resizable-e { width: 4px; background-color: var(--ctp-surface0); }
 #nav-path ul { height: auto; min-height: 30px; background: var(--ctp-mantle); }
-li.footer { opacity: 0.75; }
+li.footer { font-size: 12px; }
 li.footer img.footer { filter: grayscale(1); }
 
 /* Code */
@@ -330,6 +330,18 @@ dl.invariant, dl.pre, dl.post { --mark: var(--ctp-mauve); }
 dl.warning dd, dl.attention dd, dl.important dd, dl.note dd, dl.remark dd, dl.deprecated dd, dl.bug dd,
 dl.invariant dd, dl.pre dd, dl.post dd, dl.todo dd, dl.test dd { margin: 0; }
 
+/* What is wide scrolls in its place, the page doesn't. */
+.contents img { max-width: 100%; height: auto; }
+.contents img[usemap] { max-width: none; }
+.memitem { display: block !important; }
+.memtitle { overflow-wrap: anywhere; }
+.memproto, div.dyncontent, div.dotgraph { overflow-x: auto; }
+table.markdownTable, table.doxtable { display: block; width: fit-content; max-width: 100%; overflow-x: auto; }
+/* Types: as wide as they are, up to a part of the page. */
+.memItemLeft, .memTemplItemLeft { white-space: normal; }
+.memItemRight, .memTemplItemRight { width: 78% !important; overflow-wrap: anywhere; }
+.mdescRight { width: auto; }
+
 /* Lists of classes and files */
 div.directory { border: 0; margin: 10px 0; }
 .directory table { width: 100%; }
@@ -347,6 +359,7 @@ html.light-mode iframe, html.dark-mode iframe { color-scheme: light dark; }
 @media (prefers-color-scheme: dark) { html.light-mode iframe { filter: invert(1) hue-rotate(180deg); } }
 div.dynheader { margin-top: 12px; }
 #MSearchBox { border-radius: 6px; }
+#MSearchBox:focus-within, .sm-dox a:focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 1px; }
 #MSearchResultsWindow, #MSearchSelectWindow { border-radius: var(--radius); }
 
 /* A phone: the menu has the same as the tree. */
@@ -357,5 +370,11 @@ div.dynheader { margin-top: 12px; }
   div.summary { display: none; }
   div.contents { margin: 16px 16px 40px; }
   div.headertitle { padding: 16px 16px 0; }
-  .contents, .memproto, .memberdecls { overflow-wrap: anywhere; }
+  .contents { overflow-wrap: break-word; }
+  /* The type of a member over its name. */
+  .memberdecls tr[class^="memitem"] > td, .memberdecls tr[class^="memdesc"] > td, .memberdecls tr[class^="memtemplate"] > td {
+    display: block; width: auto; text-align: left; overflow-wrap: anywhere;
+  }
+  .memberdecls tr[class^="memitem"] > td + td { border-top: 0 !important; padding-top: 0; }
+  .memberdecls .mdescLeft, .memberdecls .memItemLeft:empty { display: none !important; }
 }
