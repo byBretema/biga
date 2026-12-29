@@ -5,6 +5,44 @@ set(latte    8839ef  d20f39  ea76cb  fe640b  df8e1d  40a02b  179299  1e66f5  4c4
 set(mocha    cba6f7  f38ba8  f5c2e7  fab387  f9e2af  a6e3a1  94e2d5  89b4fa  cdd6f4  bac2de  7f849c  585b70  45475a  313244  1e1e2e  181825  9399b2  eba0ac  f9e2af  f5c2e7 a6e3a1 94e2d5 7f849c)
 
 
+# The --accent of the project's CSS, for the diagrams: a document apart, where its CSS isn't.
+# One for each palette: a rule or a @media of dark or light sets its own, any other both. One
+# made of variables that aren't biga's is left out: the diagram doesn't have them.
+function(biga_doc_accent light dark)
+  set(accent_light "var(--ctp-mauve)")
+  set(accent_dark "var(--ctp-mauve)")
+  string(ASCII 1 end)
+  foreach(file IN LISTS DOXYGEN_HTML_EXTRA_STYLESHEET)
+    cmake_path(ABSOLUTE_PATH file BASE_DIRECTORY "${BIGA_DOC_ROOT}" NORMALIZE)
+    if(NOT EXISTS "${file}" OR IS_DIRECTORY "${file}")
+      continue() # biga.css
+    endif()
+    file(READ "${file}" css)
+    string(REGEX REPLACE "/[*]([^*]|[*]+[^*/])*[*]+/" "" css "${css}")
+    string(REPLACE ";" "${end}" css "${css}") # else a list
+    string(REGEX REPLACE "[][]" "|" css "${css}")
+    string(REGEX MATCHALL "(@media[^{}]*{)?[^{}]*{[^{}]*--accent[ \t\r\n]*:[^${end}{}]+" rules "${css}")
+    foreach(rule IN LISTS rules)
+      string(REGEX MATCH "^(.*){[^{}]*--accent[ \t\r\n]*:([^${end}{}]+)$" rule "${rule}")
+      set(selector "${CMAKE_MATCH_1}")
+      string(STRIP "${CMAKE_MATCH_2}" value)
+      string(REPLACE "var(--ctp-" "" others "${value}")
+      if(others MATCHES "var\\(")
+        continue()
+      endif()
+      if(NOT selector MATCHES "dark-mode|scheme: *dark")
+        set(accent_light "${value}")
+      endif()
+      if(NOT selector MATCHES "light-mode|scheme: *light")
+        set(accent_dark "${value}")
+      endif()
+    endforeach()
+  endforeach()
+  set(${light} "${accent_light}" PARENT_SCOPE)
+  set(${dark} "${accent_dark}" PARENT_SCOPE)
+endfunction()
+
+
 # Writes the palettes that HTML_COLORSTYLE asks for, then <from>. graph.css goes in
 # another document, each diagram, that knows the page's colors by the media query only.
 function(biga_doc_theme file from)
@@ -16,6 +54,11 @@ function(biga_doc_theme file from)
   endforeach()
   string(PREPEND latte_css "  color-scheme: light;\n  --picture-blend: multiply;\n  --picture-filter: hue-rotate(40deg);\n")
   string(PREPEND mocha_css "  color-scheme: dark;\n  --picture-blend: screen;\n  --picture-filter: invert(0.88) hue-rotate(220deg);\n")
+  if(from STREQUAL "graph.css")
+    biga_doc_accent(light dark)
+    string(APPEND latte_css "  --accent: ${light};\n")
+    string(APPEND mocha_css "  --accent: ${dark};\n")
+  endif()
   string(TOUPPER "${DOXYGEN_HTML_COLORSTYLE}" DOXYGEN_HTML_COLORSTYLE) # as Doxygen reads it
   set(dark "@media (prefers-color-scheme: dark)")
   if(DOXYGEN_HTML_COLORSTYLE STREQUAL "LIGHT")

@@ -362,7 +362,7 @@ option can be added by hand, as `DOXYGEN_<option>`.
 
 The look is the [Catppuccin](https://catppuccin.com) theme, light (Latte) or dark (Mocha) as
 your system, with a button to change it. It needs Doxygen 1.9.5 or newer: an older one keeps its own look.
-The diagrams have it too, Graphviz's (`DOXYGEN_HAVE_DOT`) as well, but not your CSS.
+The diagrams have it too, Graphviz's (`DOXYGEN_HAVE_DOT`) as well: of your CSS, they take the `--accent`.
 To change something in the pages, add your CSS after biga's:
 
 ```cmake

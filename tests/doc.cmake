@@ -298,6 +298,29 @@ if(doxygen)
     endif()
   endforeach()
 
+  # The project's --accent in the diagrams: one for both, one for the dark, one they can't know.
+  if(dot AND version VERSION_GREATER_EQUAL 1.9.5)
+    set(both "/* --accent: gray; */\nhtml:root { color: red; --accent: var(--ctp-red); }\n")
+    foreach(case
+        "|var(--ctp-red)|var(--ctp-red)"
+        "html.dark-mode { --accent: #abcdef }|var(--ctp-red)|#abcdef"
+        "@media (prefers-color-scheme: dark) { html:root { --accent: teal; } }|var(--ctp-red)|teal"
+        "html:root { --accent: var(--mine); }|var(--ctp-red)|var(--ctp-red)")
+      string(REPLACE "|" ";" case "${case}")
+      list(POP_BACK case dark light)
+      file(WRITE "${src}/docs/web.css" "${both}${case}\n")
+      doc(OK "set(DOXYGEN_HAVE_DOT YES)" "set(DOXYGEN_HTML_EXTRA_STYLESHEET biga.css docs/web.css)")
+      file(GLOB diagrams "${build}/doc/html/*__incl.svg")
+      list(GET diagrams 0 file)
+      file(READ "${file}" text)
+      string(REGEX MATCHALL "--accent: [^\n]*" found "${text}")
+      string(REPLACE ";" "" found "${found}")
+      if(NOT found STREQUAL "--accent: ${light}--accent: ${dark}")
+        message(FATAL_ERROR "the diagrams have '${found}' with:\n${both}${case}")
+      endif()
+    endforeach()
+  endif()
+
   # A web in the project's docs/: biga's colors once in its diagrams, not in others' files.
   if(dot AND version VERSION_GREATER_EQUAL 1.9.5)
     file(WRITE "${src}/web/html/mine.svg" "<svg>\n<g id=\"graph0\" class=\"graph\"></g></svg>\n")

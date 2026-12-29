@@ -3,9 +3,9 @@ text { fill: var(--ctp-text); font-family: Helvetica, Arial, sans-serif; }
 polygon, path, polyline { stroke-linejoin: round; }
 .graph > polygon { fill: transparent; stroke: none; }
 .node polygon, .node path { fill: var(--ctp-mantle); stroke: var(--ctp-surface2); }
-.node a:hover polygon, .node a:hover path { stroke: var(--ctp-mauve); }
+.node a:hover polygon, .node a:hover path { stroke: var(--accent); }
 /* The page's own class or file. */
-.node [fill="#999999"] { fill: var(--ctp-surface0); stroke: var(--ctp-mauve); }
+.node [fill="#999999"] { fill: var(--ctp-surface0); stroke: var(--accent); }
 /* Not documented; cut short. */
 .node [stroke="#999999"] { stroke-dasharray: 3, 2; }
 .node [stroke="red"], .node [stroke="#ff0000"] { stroke: var(--ctp-red); }
