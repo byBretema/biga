@@ -9,6 +9,8 @@ for its own minor and, from 0.10, the one before it.
 Changed:
 - Configuring prints about half: no value that is the default, title without lines or empty
   line. `--log-level=VERBOSE` shows every value.
+- It says every option that the build dir keeps and isn't the default: `--no-lto`, `--deps-cache`,
+  `--locked` and others said nothing.
 
 ## 0.18.0
 
