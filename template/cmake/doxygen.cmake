@@ -22,7 +22,7 @@
 # Doxygen doesn't say each step, so its warnings are seen (Doxygen's: NO)
 # set(DOXYGEN_QUIET YES)
 
-# Warn of what has no comment (without EXTRACT_ALL): `biga doc --undocumented` lists it, in a file (Doxygen's: YES)
+# Warn of what has no comment (without EXTRACT_ALL): `biga doc` lists it, in a file (Doxygen's: YES)
 # set(DOXYGEN_WARN_IF_UNDOCUMENTED NO)
 
 # The subdirectories of those in INPUT too (Doxygen's: NO)
@@ -36,6 +36,19 @@
 
 # Only those in PREDEFINED and EXPAND_AS_DEFINED (Doxygen's: NO)
 # set(DOXYGEN_EXPAND_ONLY_PREDEF YES)
+
+# CSS files added to Doxygen's. biga.css is biga's look: add yours after it to change
+# something, as another color with `html:root { --accent: var(--ctp-peach); }`. "" is Doxygen's look
+# set(DOXYGEN_HTML_EXTRA_STYLESHEET biga.css)
+
+# LIGHT, DARK, AUTO_LIGHT or AUTO_DARK (the system's, else that one) or TOGGLE (a button) (Doxygen's: AUTO_LIGHT)
+# set(DOXYGEN_HTML_COLORSTYLE TOGGLE)
+
+# Diagrams of Graphviz (HAVE_DOT): only svg has biga's look. png, jpg, gif... (Doxygen's: png)
+# set(DOXYGEN_DOT_IMAGE_FORMAT svg)
+
+# Look of their boxes, as dot attributes (Doxygen's: "shape=box,height=0.2,width=0.4")
+# set(DOXYGEN_DOT_NODE_ATTR "shape=box,height=0.35,width=0.6")
 
 
 # --- Project ---
@@ -484,14 +497,9 @@
 # Your own CSS in place of Doxygen's: better HTML_EXTRA_STYLESHEET
 # set(DOXYGEN_HTML_STYLESHEET "")
 
-# CSS files added to Doxygen's
-# set(DOXYGEN_HTML_EXTRA_STYLESHEET "")
 
 # Files copied into the web
 # set(DOXYGEN_HTML_EXTRA_FILES "")
-
-# LIGHT, DARK, AUTO_LIGHT or AUTO_DARK (the system's, else that one) or TOGGLE (a button)
-# set(DOXYGEN_HTML_COLORSTYLE AUTO_LIGHT)
 
 # Colour, in degrees of the wheel: 0 red, 120 green, 220 blue
 # set(DOXYGEN_HTML_COLORSTYLE_HUE 220)
@@ -883,9 +891,6 @@
 # Look of the arrows, as dot attributes
 # set(DOXYGEN_DOT_EDGE_ATTR "labelfontname=Helvetica,labelfontsize=10")
 
-# Look of the boxes, as dot attributes
-# set(DOXYGEN_DOT_NODE_ATTR "shape=box,height=0.2,width=0.4")
-
 # Where the font of the diagrams is
 # set(DOXYGEN_DOT_FONTPATH "")
 
@@ -936,9 +941,6 @@
 
 # Levels of subdirectories in that diagram: 1 to 25
 # set(DOXYGEN_DIR_GRAPH_MAX_DEPTH 1)
-
-# png, svg, jpg, gif...
-# set(DOXYGEN_DOT_IMAGE_FORMAT png)
 
 # Diagrams that zoom and move (with DOT_IMAGE_FORMAT svg)
 # set(DOXYGEN_INTERACTIVE_SVG NO)

@@ -63,4 +63,4 @@ Driver setups (`CONTRIBUTING.md`) build in the copies' `.build/<setup>/`:
 - macOS (AppleClang, `macos.yml`: pushes to main, tags, by hand; 10 min timeout, never blocks CI or a release as hosted runners are often unavailable): the whole suite, as on Linux (no MSan, no LSan report; sanitizers abort after a report there, so expected-report tests set `abort_on_error=0`).
 - `dep_dev` (`tests/dev_deps.cmake`): `DEV` deps, top level and inside a plain project, their repo gone; `biga add --dev`.
 - `dep_licenses` (`tests/licenses.cmake`): `share/licenses/` by component, cache OFF and ON.
-- `project_doc` (`tests/doc.cmake`): `biga doc`'s web and list, the template's `cmake/doxygen.cmake`; without Doxygen (Windows and macOS CI), only that it says so.
+- `project_doc` (`tests/doc.cmake`): `biga doc`'s web, its look and list, the template's `cmake/doxygen.cmake`; without Doxygen (Windows and macOS CI), only that it says so.

@@ -14,6 +14,7 @@ Added:
   headers. Each header's page says how to include it. It also writes what has no comment
   and Doxygen's warnings to files, and says how many there are: `--show` prints them, by
   file. `--open` opens the web. Without `biga`, it's the `<project>_doc` target.
+- The web's look: the Catppuccin theme, light or dark, without Doxygen's relief. The diagrams too.
 - `cmake/doxygen.cmake`, in the template: every option of Doxygen, with its value and what
   it does, to change there. Projects made before don't have it, nor need it: `biga init
   --force` in the project adds it.

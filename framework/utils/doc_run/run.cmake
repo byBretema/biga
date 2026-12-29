@@ -32,6 +32,27 @@ endif()
 execute_process(COMMAND "${doxygen}" "${dir}/Doxyfile.missing" COMMAND "${doxygen}" "${dir}/Doxyfile.web"
   WORKING_DIRECTORY "${BIGA_DOC_ROOT}" RESULTS_VARIABLE results)
 
+# Graphviz's diagrams, with biga's look.
+if(EXISTS "${BIGA_DOC_HTML}/biga.css")
+  file(READ "${dir}/graph.css" css)
+  file(GLOB_RECURSE diagrams "${BIGA_DOC_HTML}/*.svg")
+  foreach(file IN LISTS diagrams)
+    file(READ "${file}" text)
+    string(FIND "${text}" "class=\"graph\"" graph)
+    string(FIND "${text}" "<svg" at)
+    if(graph EQUAL -1 OR at EQUAL -1)
+      continue()
+    endif()
+    string(SUBSTRING "${text}" 0 ${at} before)
+    string(SUBSTRING "${text}" ${at} -1 text)
+    string(FIND "${text}" ">" at)
+    math(EXPR at "${at} + 1")
+    string(SUBSTRING "${text}" 0 ${at} tag)
+    string(SUBSTRING "${text}" ${at} -1 text)
+    file(WRITE "${file}" "${before}${tag}\n<style>\n${css}</style>${text}")
+  endforeach()
+endif()
+
 # report(<file> <text> <count> <one> <many>): nothing when there's nothing to say.
 function(report file text count one many)
   if(count EQUAL 0)

@@ -44,6 +44,21 @@ default(SHOW_HEADERFILE NO)
 default(SHOW_INCLUDE_FILES NO)
 default(MACRO_EXPANSION YES)
 default(EXPAND_ONLY_PREDEF YES)
+# biga's look: `biga.css` in HTML_EXTRA_STYLESHEET, which a project can take out or add to.
+# It sets the variables of Doxygen's CSS, there since 1.9.5: an older one keeps its own look.
+default(HTML_COLORSTYLE TOGGLE)
+default(GENERATE_TREEVIEW YES)
+default(DOT_IMAGE_FORMAT svg)
+default(DOT_NODE_ATTR "shape=box,height=0.35,width=0.6")
+default(HTML_EXTRA_STYLESHEET biga.css)
+if(DOXYGEN_VERSION VERSION_LESS 1.9.5)
+  list(REMOVE_ITEM DOXYGEN_HTML_EXTRA_STYLESHEET biga.css)
+elseif("biga.css" IN_LIST DOXYGEN_HTML_EXTRA_STYLESHEET)
+  include("${CMAKE_CURRENT_LIST_DIR}/palette.cmake")
+  biga_doc_theme("${CMAKE_BINARY_DIR}/biga.css" theme.css)
+  biga_doc_theme("${CMAKE_BINARY_DIR}/graph.css" graph.css) # run.cmake puts it in the diagrams
+  list(TRANSFORM DOXYGEN_HTML_EXTRA_STYLESHEET REPLACE "^biga[.]css$" "${CMAKE_BINARY_DIR}/biga.css")
+endif()
 # First: Doxygen takes the first that matches. files.dox: no .build/ among the files.
 list(PREPEND DOXYGEN_STRIP_FROM_PATH "${WORK}")
 if("${DOXYGEN_WARN_LOGFILE}" STREQUAL "")

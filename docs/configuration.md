@@ -356,6 +356,22 @@ The file has the options of Doxygen 1.18, and works with any version. If yours d
 one that you turned on, `biga doc` leaves it out and says so in `warnings.txt`. A newer
 option can be added by hand, as `DOXYGEN_<option>`.
 
+The look is the [Catppuccin](https://catppuccin.com) theme, light (Latte) or dark (Mocha) as
+your system, with a button to change it. It needs Doxygen 1.9.5 or newer: an older one keeps its own look.
+The diagrams have it too, Graphviz's (`DOXYGEN_HAVE_DOT`) as well.
+To change something in the pages, add your CSS after biga's:
+
+```cmake
+set(DOXYGEN_HTML_EXTRA_STYLESHEET biga.css docs/web.css)
+```
+
+```css
+/* docs/web.css */
+html:root { --accent: var(--ctp-peach); }
+```
+
+`set(DOXYGEN_HTML_EXTRA_STYLESHEET "")` goes back to Doxygen's look.
+
 `set(DOXYGEN_INPUT docs)` adds the Markdown pages in `docs/`, which the links in your
 `README.md` may need.
 
