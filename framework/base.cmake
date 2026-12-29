@@ -185,7 +185,8 @@ macro(biga_post_project)
 
   # Made here, so it exists in a project without targets too (the template's CI).
   if(NOT TARGET verify_headers)
-    add_custom_target(verify_headers)
+    file(WRITE "${CMAKE_BINARY_DIR}/biga_verify.txt" "")
+    add_custom_target(verify_headers COMMAND ${CMAKE_COMMAND} -E cat "${CMAKE_BINARY_DIR}/biga_verify.txt" VERBATIM)
   endif()
 
   # Testing on for every dir added from here (projects/, legacy dirs, tests/),

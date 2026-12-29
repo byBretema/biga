@@ -4,6 +4,38 @@ biga follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a biga accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.19.0
+
+From moving two known libraries, spdlog and SFML, to biga (`reviews/`).
+
+Breaking:
+- `BIGA_CXX_STANDARD` is the standard your targets compile with, not the oldest one: with 17,
+  a compiler whose default is newer now uses C++17. A dependency that needs a newer one still
+  raises it.
+- A library with its own `Export.hpp`, in any case, stops configure, as `export.hpp` did:
+  Windows and macOS take one for the other. `EXPORTS OWN` allows it.
+- `biga_find_dependency` stops when the package's find module makes the target but says that it
+  found nothing. With `OPTIONAL` it warns: check `<package>_FOUND`.
+
+Added:
+- `biga_make_lib(... EXPORTS OWN)` keeps the code's own export macro, and `EXPORTS ALL` exports
+  everything. Neither generates `export.hpp`.
+- `PRIVATE_HEADERS`: headers that aren't installed. `verify_headers` fails if a public one
+  includes one.
+- `INCLUDE_PREFIX`: a published library moved to biga keeps the includes of its users. Only for
+  that: see "Migrating a project".
+- `biga_make_test(... ARGS ...)`: the test program's arguments.
+- `biga_setup_export(PKGCONFIG)`: a `.pc` file for each installed library.
+- `biga migrate-check <old library> <new library>`: the symbols the new one no longer exports.
+- `verify_headers` says how many headers of each library it checked, and which it can't.
+
+Fixed:
+- `find_package(<project> COMPONENTS <library>)` failed. Each library is a component.
+- The package of a static library lacked the dependencies that its dependencies use, or looked
+  for them too late.
+- The package didn't have the project's own `Find<name>.cmake` files, which it uses.
+- The configure log's library names have the build type's suffix (`DEBUG_POSTFIX`).
+
 ## 0.18.1
 
 Changed:

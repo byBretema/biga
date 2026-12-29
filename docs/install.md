@@ -30,6 +30,30 @@ biga_setup_export(COMPATIBILITY SameMinorVersion)
 It takes CMake's modes: `SameMajorVersion` (the default), `SameMinorVersion`,
 `AnyNewerVersion` and `ExactVersion`.
 
+Each library is also a component. `find_package(myproj REQUIRED COMPONENTS util)` stops if
+the package has no `util`, and lists the ones it has.
+
+## Using it without CMake
+
+Other build systems find libraries with `pkg-config`. This installs a `.pc` file for each
+of your libraries, in `lib/pkgconfig/`:
+
+```cmake
+biga_setup_export(PKGCONFIG)
+```
+
+```sh
+export PKG_CONFIG_PATH=<install tree>/lib/pkgconfig
+c++ main.cpp $(pkg-config --cflags --libs myproj_util)
+```
+
+- Each one is named like the library's file, without `lib` and the extension.
+- It lists all the user must link, with the libraries the package bundles. `--static` isn't
+  needed.
+- The install tree can be moved.
+- System packages found with `biga_find_dependency()` are written as they were on your
+  machine. Build the package on a system like the user's.
+
 ## What is installed
 
 Every executable and library in `projects/`, with two exceptions:
@@ -108,7 +132,9 @@ A project with only executables gets no package even without `NO_PACKAGE`.
 - If the consumer already loaded another version of a compiled dependency,
   configure stops and names both versions.
 - Packages found with [`biga_find_dependency()`](dependencies.md#system-packages)
-  aren't bundled. The package looks for them again on the consumer's machine.
+  aren't bundled. The package looks for them again on the consumer's machine. If you found
+  one with a `Find<name>.cmake` of your own, in `CMAKE_MODULE_PATH`, it goes in the package.
+- A dependency that your dependencies use, and you don't, is bundled too.
 - For packages you found with a plain `find_package()`, say so:
   `biga_setup_export(PACKAGES Qt6)`.
 

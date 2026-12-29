@@ -604,6 +604,10 @@ biga_make_exe(app DEPS Qt6::Widgets Qt6::Network OpenSSL::SSL)
 | `DEV` | Only your `tests/` and `examples/` use it: [Only for tests](#only-for-tests). |
 | `OPTIONAL` | If it isn't found, go on without the target. Check with `if(TARGET ...)`. |
 
+A `Find<package>.cmake` of your own works too. Add its directory to `CMAKE_MODULE_PATH` in
+`cmake/deps.cmake`. It must set `<package>_FOUND`, as `find_package_handle_standard_args`
+does.
+
 If the package isn't found, configure stops and shows the versions it saw. If the
 package is there but the target isn't, it lists the package's targets. Usually a
 component is missing.

@@ -49,7 +49,11 @@ If you create a directory by hand, add it to `projects/CMakeLists.txt`:
 | `INSTALL` | libraries | Installed even if only `NO_INSTALL` targets use it. |
 | `VERSION <x.y.z>`, `VERSION OFF` | `SHARED` | Its own version, or none: [Version of SHARED libraries](#version-of-shared-libraries). |
 | `DUPLICATE_OK` | `STATIC` | No warning about its copies: [One copy per shared lib](#one-copy-per-shared-lib). |
+| `EXPORTS OWN`, `EXPORTS ALL` | `SHARED`, `STATIC` | The code has its own export macro, or none: [Code with its own way to export](#code-with-its-own-way-to-export). |
+| `PRIVATE_HEADERS` | `SHARED`, `STATIC` | Headers that aren't for the library's users: [Private headers](#private-headers). |
 | `LEGACY_INCLUDES` | libraries | Old include paths keep working: [Old include paths](#old-include-paths). |
+| `INCLUDE_PREFIX` | installed libraries | Only for a published library you move to biga: [Includes your users already write](migrating.md#includes-your-users-already-write). |
+| `ARGS` | `biga_make_test` | The test program's arguments: [Tests](#tests). |
 | `INTERNALS_OF` | `biga_make_test` | A library's unexported code: [Testing unexported code](#testing-unexported-code). |
 
 ## Linking
@@ -129,6 +133,20 @@ without conflict.
 Inside the library, relative includes (`"vec.hpp"`) and includes from its own
 directory (`"geo/vec.hpp"`) work too.
 
+### Private headers
+
+Every header of a library is installed, and must compile on its own. Say which ones are
+only for the library's own code:
+
+```cmake
+biga_make_lib(util SHARED PRIVATE_HEADERS detail *Impl.hpp)
+```
+
+It takes the same patterns as `EXCLUDE`: files, or a directory. Your project's targets can
+still include them, but they aren't installed, `biga doc` leaves them out, and
+[`verify_headers`](#checking-includes) doesn't compile them. It fails if a public header
+includes one, because users of the installed library don't have it.
+
 ## Exporting symbols
 
 A SHARED library exports only what you mark with its macro,
@@ -146,17 +164,28 @@ empty, so changing the kind needs no code change.
 An `undefined reference` to one of your own functions usually means it isn't
 marked.
 
-### Code without export macros
+### Code with its own way to export
 
-Code written only for Linux often has no such macros. Set this after
-`biga_post_project()` to export everything:
+In a new library, use biga's macro. Existing code may already have an answer, and `EXPORTS`
+keeps it. With either value biga doesn't generate `export.hpp`, so your library can have a
+header with that name.
+
+| | Use it when | What is exported |
+|---|---|---|
+| `EXPORTS OWN` | The code has its own export macro. | What that macro marks. |
+| `EXPORTS ALL` | The code has no macro, such as code written only for Linux. | Everything. |
 
 ```cmake
-set(CMAKE_CXX_VISIBILITY_PRESET default)
-set(CMAKE_VISIBILITY_INLINES_HIDDEN OFF)
+biga_make_lib(Audio SHARED EXPORTS OWN)
+set_target_properties(${BIGA_TARGET} PROPERTIES DEFINE_SYMBOL AUDIO_EXPORTS)
 ```
 
-Windows DLLs still export only what is marked.
+`DEFINE_SYMBOL` is what the code's macro looks for while the library itself is built. If
+the macro needs another definition in a STATIC library, add it with
+`target_compile_definitions(${BIGA_TARGET} PUBLIC AUDIO_STATIC)`.
+
+With `EXPORTS ALL`, Windows DLLs export all functions, but not global variables: those
+still need a macro.
 
 ### Singletons in headers
 
@@ -251,6 +280,9 @@ slow to load or changes how tests behave, give its tests their own directory (be
 
 `geo.cpp` and `test_geo.cpp` both make a test named `test_geo`.
 
+A test program that needs arguments gets them with `ARGS`, in its own directory (below):
+`biga_make_test(test_net ARGS --port 8080 DEPS myproj::net)`.
+
 **Shared code** goes in `tests/common/`. It is compiled once, linked by each test,
 and included as `"common/<file>"`.
 
@@ -335,10 +367,15 @@ biga build verify_headers
 It isn't part of a normal build. The template's CI runs it. It fails on:
 
 - A public header that doesn't compile on its own. It is missing an include.
+- A public header that includes one of the library's [private headers](#private-headers).
 - A `../` include that leaves the target's directory, such as
   `"../util/detail.hpp"` in `projects/app/`. It skips `DEPS`, so nothing gets
   linked. List the library and include `"myproj/util/detail.hpp"`. In tests, share
   files through `tests/common/`.
+
+At the end it says how many public headers of each library it checked. It also says which
+ones it can't check: those in an include directory you added with
+`target_include_directories`.
 
 It also says, without failing, when a dependency of a shared or static library is in the
 wrong list:
@@ -360,7 +397,7 @@ under `#if 0` still counts.
 
 | | How to change it |
 |---|---|
-| C++23 | `set(BIGA_CXX_STANDARD 20)` before `biga_post_project()` |
+| C++23, exactly | `set(BIGA_CXX_STANDARD 20)` before `biga_post_project()` |
 | Strict warnings | `biga build --warnings baseline`, or [`BIGA_EXTRA_WARNINGS`](configuration.md#customizing) |
 | Hardening against memory bugs | `biga build --no-hardening`: [Hardening](configuration.md#hardening) |
 | LTO in release and profile builds, except in STATIC libraries | `biga build --no-lto`, or `LTO OFF` |

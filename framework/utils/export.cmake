@@ -1,21 +1,23 @@
-# biga_setup_export([PACKAGES <find_package names>...] [NO_PACKAGE])
+# biga_setup_export([PACKAGES <find_package names>...] [COMPATIBILITY <mode>] [PKGCONFIG] [NO_PACKAGE])
 #
 # Install rules of every biga_make_* target but NO_INSTALL ones (and the libs
 # only those link, unless INSTALL), and of the deps they need, and, when there
 # are libs, a package for find_package(<PROJECT_NAME>). PACKAGES: system
 # packages installed targets need. NO_PACKAGE (an app whose libs are its
 # own): what runs only, so no package, no headers, no STATIC or HEADER_ONLY
-# libs, and of the deps only the SHARED ones. Top-level project only.
+# libs, and of the deps only the SHARED ones. PKGCONFIG: a .pc file per lib too
+# (utils/pkgconfig.cmake). Top-level project only.
 #
 # Two install components: Runtime (exes, SHARED and MODULE libs, runtime files)
 # and Development (headers, STATIC and import libs, the unversioned libx.so
 # symlink, the package). A plain install has both.
 
 include_guard(DIRECTORY)
+include(${CMAKE_CURRENT_LIST_DIR}/pkgconfig.cmake)
 
 
 function(biga_setup_export)
-  cmake_parse_arguments(ARG "NO_PACKAGE" "COMPATIBILITY" "PACKAGES" ${ARGN})
+  cmake_parse_arguments(ARG "NO_PACKAGE;PKGCONFIG" "COMPATIBILITY" "PACKAGES" ${ARGN})
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
     biga_log_fatal("biga_setup_export(): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
@@ -26,6 +28,9 @@ function(biga_setup_export)
   elseif(NOT ARG_COMPATIBILITY MATCHES "^(AnyNewerVersion|SameMajorVersion|SameMinorVersion|ExactVersion)$")
     biga_log_fatal("biga_setup_export(COMPATIBILITY): AnyNewerVersion, SameMajorVersion, SameMinorVersion or "
       "ExactVersion, got '${ARG_COMPATIBILITY}'")
+  endif()
+  if(ARG_NO_PACKAGE AND ARG_PKGCONFIG)
+    biga_log_fatal("biga_setup_export(): PKGCONFIG is for who builds with the installed libs, and NO_PACKAGE installs none")
   endif()
   if(NOT PROJECT_IS_TOP_LEVEL)
     __biga_install_nested_runtime()
@@ -43,6 +48,14 @@ function(biga_setup_export)
   get_property(targets GLOBAL PROPERTY __biga_export_${ns})
   __biga_drop_no_install(targets ${ARG_NO_PACKAGE} ${targets})
   if(ARG_NO_PACKAGE)
+    foreach(target IN LISTS targets)
+      get_target_property(own_prefix ${target} __biga_own_prefix)
+      if(own_prefix)
+        get_target_property(site ${target} __biga_call_site)
+        biga_log_fatal("${target} (${site}): INCLUDE_PREFIX keeps the includes of an installed lib's users, and "
+          "biga_setup_export(NO_PACKAGE) installs no headers. Drop it, and include its headers as ${ns}/<name>/<path>")
+      endif()
+    endforeach()
     __biga_drop_link_only(targets ${targets})
   endif()
   # vendor/ is the build tree's: an installed interface can't carry it.
@@ -98,16 +111,21 @@ function(biga_setup_export)
   endforeach()
 
   set(find_deps "")
+  set(modules "")
   foreach(dep IN LISTS ARG_PACKAGES)
     string(APPEND find_deps "find_dependency(${dep})\n")
+    string(REGEX MATCH "^[^ ]+" package "${dep}")
+    __biga_find_module_files(found ${package})
+    list(APPEND modules ${found})
   endforeach()
   __biga_install_deps(${export_set} "${ARG_NO_PACKAGE}" code dep_names ${targets})
   __biga_install_prebuilt(${targets})
   __biga_install_licenses(${targets})
   string(APPEND find_deps "${code}")
   if(NOT ARG_NO_PACKAGE)
-    __biga_system_find_code(code ${targets})
+    __biga_system_find_code(code found ${targets})
     string(APPEND find_deps "${code}")
+    list(APPEND modules ${found})
   endif()
   string(JOIN ", " names ${names})
   if(dep_names)
@@ -123,8 +141,11 @@ function(biga_setup_export)
     return()
   endif()
 
-  __biga_install_package("${find_deps}" "${export_modules}" ${ARG_COMPATIBILITY} ${targets})
+  __biga_install_package("${find_deps}" "${modules}" "${export_modules}" ${ARG_COMPATIBILITY} ${targets})
   biga_log_status("Export generated (${ns} :: ${names})")
+  if(ARG_PKGCONFIG)
+    __biga_install_pkgconfig(${targets})
+  endif()
   __biga_setup_package("${dep_names}")
 endfunction()
 
@@ -204,8 +225,9 @@ endfunction()
 
 
 # The package find_package(<project>) reads: its targets, what they need
-# (find_deps, code), its version.
-function(__biga_install_package find_deps export_modules compatibility)
+# (find_deps, code), its version. find_modules: the project's own Find<x>.cmake
+# files find_deps uses, which who installs it doesn't have.
+function(__biga_install_package find_deps find_modules export_modules compatibility)
   set(targets ${ARGN})
   set(ns "${PROJECT_NAME}")
   set(export_set "${ns}-targets")
@@ -232,6 +254,16 @@ function(__biga_install_package find_deps export_modules compatibility)
     install(EXPORT ${export_set} NAMESPACE ${ns}:: DESTINATION ${cmake_dest} COMPONENT Development ${module_info})
   endif()
 
+  set(libs "")
+  foreach(target IN LISTS targets)
+    get_target_property(type ${target} TYPE)
+    get_target_property(name ${target} EXPORT_NAME)
+    if(name AND NOT type MATCHES "^(EXECUTABLE|MODULE_LIBRARY)$")
+      list(APPEND libs ${name})
+    endif()
+  endforeach()
+  list(JOIN libs ", " libs)
+
   set(content "@PACKAGE_INIT@\n\n")
   if(export_modules)
     string(APPEND content "if(CMAKE_VERSION VERSION_LESS 3.29)\n"
@@ -239,11 +271,31 @@ function(__biga_install_package find_deps export_modules compatibility)
       "    \"this is CMake \${CMAKE_VERSION}\")\n"
       "endif()\n\n")
   endif()
+  if(find_modules)
+    list(REMOVE_DUPLICATES find_modules)
+    install(FILES ${find_modules} DESTINATION "${cmake_dest}/modules" COMPONENT Development)
+    # Put back after the last find_dependency: one that isn't found returns
+    # before that, and leaves the dir in the list.
+    string(APPEND content "set(__${ns}_module_path \"\${CMAKE_MODULE_PATH}\")\n"
+      "list(APPEND CMAKE_MODULE_PATH \"\${CMAKE_CURRENT_LIST_DIR}/modules\")\n")
+  endif()
   if(find_deps)
     string(APPEND content "include(CMakeFindDependencyMacro)\n${find_deps}")
   endif()
+  if(find_modules)
+    string(APPEND content "set(CMAKE_MODULE_PATH \"\${__${ns}_module_path}\")\nunset(__${ns}_module_path)\n")
+  endif()
   string(APPEND content
     "include(\"\${CMAKE_CURRENT_LIST_DIR}/${export_set}.cmake\")\n"
+    "\n# find_package(${ns} COMPONENTS <libs>): each lib is a component.\n"
+    "foreach(__${ns}_lib IN LISTS ${ns}_FIND_COMPONENTS)\n"
+    "  if(TARGET ${ns}::\${__${ns}_lib})\n"
+    "    set(${ns}_\${__${ns}_lib}_FOUND TRUE)\n"
+    "  elseif(${ns}_FIND_REQUIRED_\${__${ns}_lib})\n"
+    "    string(APPEND ${ns}_NOT_FOUND_MESSAGE \"${ns} has no lib \${__${ns}_lib}. It has: ${libs}. \")\n"
+    "  endif()\n"
+    "endforeach()\n"
+    "unset(__${ns}_lib)\n"
     "check_required_components(${ns})\n")
   file(WRITE "${config}.in" "${content}")
 
@@ -297,8 +349,8 @@ function(__biga_install_nested_package project)
   endforeach()
   __biga_install_deps(${project}-targets OFF code dep_names ${targets})
   __biga_install_prebuilt(${targets})
-  __biga_system_find_code(system ${targets})
-  __biga_install_package("${code}${system}" "${export_modules}" ${compatibility} ${targets})
+  __biga_system_find_code(system modules ${targets})
+  __biga_install_package("${code}${system}" "${modules}" "${export_modules}" ${compatibility} ${targets})
   list(JOIN names ", " names)
   biga_log_status("Package bundled -> ${project} :: ${names}")
 endfunction()
@@ -515,6 +567,10 @@ function(__biga_install_headers target prefix)
   get_target_property(dir ${target} SOURCE_DIR)
   # A lib without headers: an empty list unsets the property.
   get_property(headers TARGET ${target} PROPERTY __biga_headers)
+  get_property(private_headers TARGET ${target} PROPERTY __biga_private_headers)
+  if(private_headers)
+    list(REMOVE_ITEM headers ${private_headers})
+  endif()
   foreach(header IN LISTS headers)
     file(RELATIVE_PATH rel "${dir}" "${header}")
     get_filename_component(sub "${rel}" DIRECTORY)
@@ -733,23 +789,7 @@ function(__biga_needed_deps out_interface out_runtime runtime_only)
     list(FILTER interface INCLUDE REGEX "^__biga_dep_")
   endif()
   __biga_link_closure(linked "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" INSTALL_INTERFACE ${ARGN})
-  # Their packages look for those of the cached deps they use: before them.
-  set(used "")
-  foreach(item IN LISTS interface)
-    get_target_property(stored ${item} __biga_dep_stored)
-    if(stored)
-      get_target_property(real ${item} __biga_dep_real)
-      __biga_link_closure(more "INTERFACE_LINK_LIBRARIES" BUILD_INTERFACE ${real})
-      foreach(target IN LISTS more)
-        __biga_store_wrapper_of(wrapper ${target})
-        if(wrapper AND NOT wrapper IN_LIST interface)
-          list(PREPEND used ${wrapper})
-        endif()
-      endforeach()
-    endif()
-  endforeach()
-  list(PREPEND interface ${used})
-  list(REMOVE_DUPLICATES interface)
+  __biga_sort_deps(interface ${interface})
   set(runtime "")
   foreach(item IN LISTS linked)
     get_target_property(type ${item} TYPE)
@@ -763,6 +803,85 @@ function(__biga_needed_deps out_interface out_runtime runtime_only)
   endforeach()
   set(${out_interface} ${interface} PARENT_SCOPE)
   set(${out_runtime} ${runtime} PARENT_SCOPE)
+endfunction()
+
+
+# These wrappers and those of the deps they use (Vorbis: Ogg), which no target of
+# the project may name, each after what its own package looks for.
+function(__biga_sort_deps out)
+  set_property(GLOBAL PROPERTY __biga_sorted "")
+  set_property(GLOBAL PROPERTY __biga_visited "")
+  foreach(wrapper IN LISTS ARGN)
+    __biga_sort_dep(${wrapper} "${ARGN}")
+  endforeach()
+  get_property(sorted GLOBAL PROPERTY __biga_sorted)
+  set(${out} ${sorted} PARENT_SCOPE)
+endfunction()
+
+
+function(__biga_sort_dep wrapper asked)
+  get_property(visited GLOBAL PROPERTY __biga_visited)
+  if(wrapper IN_LIST visited)
+    return()
+  endif()
+  set_property(GLOBAL APPEND PROPERTY __biga_visited ${wrapper})
+  get_target_property(real ${wrapper} __biga_dep_real)
+  if(real)
+    # A package has all its dep's libs: what any of them uses goes before it, if
+    # it's asked for. What this one uses, always.
+    get_target_property(script ${wrapper} __biga_dep_install_script)
+    foreach(other IN LISTS asked ITEMS ${wrapper})
+      get_target_property(other_real ${other} __biga_dep_real)
+      get_target_property(other_script ${other} __biga_dep_install_script)
+      if(NOT other_real OR NOT other_script STREQUAL script)
+        continue()
+      endif()
+      __biga_link_closure(used "INTERFACE_LINK_LIBRARIES" BUILD_INTERFACE ${other_real})
+      foreach(target IN LISTS used)
+        __biga_wrapper_of(needed ${target})
+        if(needed)
+          get_target_property(needed_script ${needed} __biga_dep_install_script)
+          if(NOT needed_script STREQUAL script)
+            __biga_sort_dep(${needed} "${asked}")
+          endif()
+        endif()
+      endforeach()
+    endforeach()
+  endif()
+  set_property(GLOBAL APPEND PROPERTY __biga_sorted ${wrapper})
+endfunction()
+
+
+# The import a dep's target belongs to: its own, a cached one's, or one of
+# another target of the same dep. Empty for a system library or the project's.
+function(__biga_wrapper_of out target)
+  get_property(wrapper GLOBAL PROPERTY __biga_dep_of_${target})
+  if(NOT wrapper)
+    __biga_store_wrapper_of(wrapper ${target})
+  endif()
+  if(NOT wrapper)
+    get_target_property(imported ${target} IMPORTED)
+    if(NOT imported)
+      get_target_property(dir ${target} SOURCE_DIR)
+      get_property(names GLOBAL PROPERTY __biga_dep_names)
+      foreach(name IN LISTS names)
+        __biga_dep_wrapper(other ${name})
+        if(NOT TARGET ${other})
+          continue()
+        endif()
+        get_target_property(source ${other} __biga_dep_source)
+        get_target_property(real ${other} __biga_dep_real)
+        if(real AND source)
+          cmake_path(IS_PREFIX source "${dir}" NORMALIZE inside)
+          if(inside)
+            set(wrapper ${other})
+            break()
+          endif()
+        endif()
+      endforeach()
+    endif()
+  endif()
+  set(${out} "${wrapper}" PARENT_SCOPE)
 endfunction()
 
 
@@ -1331,10 +1450,49 @@ function(__biga_find_dependency_code out wrapper)
 endfunction()
 
 
+# The Find<package>.cmake of CMAKE_MODULE_PATH, and the files beside it that it
+# includes or finds with: a package that uses it takes them along. Empty when
+# the package has its own config, or the module is CMake's.
+function(__biga_find_module_files out package)
+  set(files "")
+  set(pending Find${package})
+  if("${${package}_DIR}" MATCHES "[^ ]" AND NOT "${${package}_DIR}" MATCHES "-NOTFOUND$")
+    set(pending "")
+  endif()
+  while(pending)
+    list(POP_FRONT pending name)
+    foreach(dir IN LISTS CMAKE_MODULE_PATH)
+      set(file "${dir}/${name}.cmake")
+      cmake_path(IS_PREFIX CMAKE_ROOT "${dir}" NORMALIZE cmakes)
+      if(cmakes OR NOT EXISTS "${file}")
+        continue()
+      endif()
+      cmake_path(NORMAL_PATH file)
+      if(NOT file IN_LIST files)
+        list(APPEND files "${file}")
+        file(READ "${file}" text)
+        string(REGEX REPLACE "#[^\n]*" "" text "${text}")
+        string(REGEX MATCHALL "(include|find_package|find_dependency)[ \t]*\\([ \t\n]*[A-Za-z0-9_]+" calls "${text}")
+        foreach(call IN LISTS calls)
+          string(REGEX REPLACE "^.*[^A-Za-z0-9_]" "" name "${call}")
+          if(NOT call MATCHES "^include")
+            string(PREPEND name Find)
+          endif()
+          list(APPEND pending ${name})
+        endforeach()
+      endif()
+      break()
+    endforeach()
+  endwhile()
+  set(${out} "${files}" PARENT_SCOPE)
+endfunction()
+
+
 # find_dependency for the biga_find_dependency packages installed targets'
 # interfaces link (static libs' $<LINK_ONLY:> too): one per package, its
-# highest VERSION, every component asked for.
-function(__biga_system_find_code out)
+# highest VERSION, every component asked for. out_modules: the project's own
+# Find<package>.cmake files it needs.
+function(__biga_system_find_code out out_modules)
   __biga_link_closure(linked "INTERFACE_LINK_LIBRARIES" BUILD_INTERFACE ${ARGN})
   set(packages "")
   foreach(item IN LISTS linked)
@@ -1359,7 +1517,10 @@ function(__biga_system_find_code out)
     list(APPEND components_${key} ${components})
   endforeach()
   set(code "")
+  set(modules "")
   foreach(package IN LISTS packages)
+    get_property(found GLOBAL PROPERTY __biga_find_modules_${package})
+    list(APPEND modules ${found})
     string(MAKE_C_IDENTIFIER "${package}" key)
     set(args "${package}")
     if(version_${key})
@@ -1377,6 +1538,7 @@ function(__biga_system_find_code out)
     biga_log_status("System packages -> ${packages} (find_dependency in the package config)")
   endif()
   set(${out} "${code}" PARENT_SCOPE)
+  set(${out_modules} "${modules}" PARENT_SCOPE)
 endfunction()
 
 

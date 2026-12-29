@@ -181,7 +181,7 @@ biga_post_project()
 
 | What | Where |
 |---|---|
-| `BIGA_CXX_STANDARD` | Before `biga_post_project()`. |
+| `BIGA_CXX_STANDARD`: the C++ standard your targets compile with. A target whose dependency needs a newer one uses that. For a newer one in one target, `set_target_properties(${BIGA_TARGET} PROPERTIES CXX_STANDARD 23)` after its `biga_make_*` | Before `biga_post_project()`. |
 | Your default for a `BIGA_*` option | Before `biga_post_project()`. `-D` and `biga` flags still win. Set later, it has no effect, and configure warns. |
 | `BIGA_EXTRA_WARNINGS`: flags added after biga's, so they can also turn one off | Before the targets it is for: in the root, or in one target's `CMakeLists.txt` before its `biga_make_*`. |
 | `CMAKE_RUNTIME_OUTPUT_DIRECTORY`, `CMAKE_LIBRARY_OUTPUT_DIRECTORY`, `CMAKE_ARCHIVE_OUTPUT_DIRECTORY` | Before `biga_post_project()`. |

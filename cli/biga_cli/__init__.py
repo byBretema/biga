@@ -2834,8 +2834,63 @@ def by_dir(listed, every):
     return out
 
 
+def exported(lib):
+    """The symbols a shared lib exports: {demangled name: weak}."""
+    if not lib.is_file():
+        die(f"no {lib}")
+    if lib.suffix.lower() == ".dll":
+        tool = shutil.which("dumpbin") or die("no dumpbin in PATH: run this in a Visual Studio developer prompt")
+        cmd = [tool, "/nologo", "/exports", lib]
+        # ordinal, hint, RVA, name; of a C++ name, demangled after it.
+        line_re = re.compile(r"^\s+\d+\s+[0-9A-F]+\s+(?:[0-9A-F]{8}\s+)?(\S+)(?: = .*)?$")
+    else:
+        tool = shutil.which("nm") or shutil.which("llvm-nm") or die("no nm or llvm-nm in PATH, which list a library's symbols")
+        cmd = [tool, *(["-gU"] if sys.platform == "darwin" else ["-D", "--defined-only"]), "--demangle", lib]
+        line_re = re.compile(r"^[0-9a-f]*\s+(\S)\s+(.+)$")
+    done = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if done.returncode:
+        die(f"{lib}: {done.stderr.strip() or done.stdout.strip()}")
+    symbols = {}
+    for line in done.stdout.splitlines():
+        found = line_re.match(line)
+        if not found:
+            continue
+        if lib.suffix.lower() == ".dll":
+            symbols[found[1]] = False
+        elif found[1] not in "UA":
+            # Without its version (name@@LIB_1).
+            symbols[re.sub(r"@@?[^@ ]+$", "", found[2])] = found[1] in "WVwv"
+    return symbols
+
+
+def check_symbols(old, new):
+    """What the old shared lib exports and the new one doesn't."""
+    before, after = exported(old), exported(new)
+    if not before:
+        die(f"{old} exports nothing: is it a shared library?")
+    lost = sorted(name for name in before if name not in after)
+    # The standard library's templates: any program has its own.
+    own = re.compile(r"^(?:[\w ]+ for )?(?:[\w:<>*& ,]+ )?(?:std|__gnu_cxx|__cxxabi\w*)::")
+    ours = [name for name in lost if not (before[name] and own.match(name))]
+    strong = [name for name in ours if not before[name]]
+    weak = [name for name in ours if before[name]]
+    print(f"biga: {len(before) - len(lost)} symbols of {old.name} in {new.name}, {f'{len(ours)} missing' if ours else 'nothing missing'}")
+    if strong:
+        print("No longer exported (who uses them doesn't link):")
+        for name in strong:
+            print(f"  {name}")
+    if weak:
+        print("Inline functions and templates no longer exported (fine if their code is in a header: "
+              "its users have their own copy; not if it's an `extern template`):")
+        for name in weak:
+            print(f"  {name}")
+    if ours:
+        print("Mark them with the library's export macro, or see EXPORTS in `biga self docs targets`.")
+        sys.exit(1)
+
+
 def cmd_migrate_check(p, args, rest):
-    """Pairs each source of the new build with the old build's of the same name
+    """Two libs are check_symbols', before a project is looked for. Pairs each source of the new build with the old build's of the same name
     whose path ends the same way (longest common tail first): layouts move. Among
     several files of one name, the name alone pairs nothing: they are listed."""
     new_db = p.root / "compile_commands.json"
@@ -3234,9 +3289,10 @@ def parser():
     s.add_argument("--days", type=int, metavar="N", help="with --deps-cache: days without use (default 90; 0: all)")
     s.add_argument("-y", "--yes", action="store_true", help="with --deps-cache: delete them all, without asking which")
 
-    add("migrate-check", cmd_migrate_check,
-        "compare the sources this build compiles with an old build's compile_commands.json").add_argument(
-        "old", help="the old build's compile_commands.json")
+    s = add("migrate-check", cmd_migrate_check,
+            "compare the sources this build compiles with an old build's, or the symbols of an old and a new shared library")
+    s.add_argument("old", help="the old build's compile_commands.json, or its shared library")
+    s.add_argument("new", nargs="?", help="with an old library: this build's (.build/<preset>/lib/...)")
     add("upgrade", cmd_upgrade, "update the project's cmake/biga/ to this biga's release (newer biga: biga self update; dependencies: biga update)")
     add("user", cmd_user, "personal presets: cmake/presets/users/<name>.json (committed), "
         "included by this machine's CMakeUserPresets.json").add_argument("name", help="your name, as the file's")
@@ -3486,6 +3542,9 @@ def main():
             die("--days: a number of days, 0 or more, with --deps-cache")
         if args.command == "clean" and args.yes and not args.deps_cache:
             die("--yes: with --deps-cache only, the rest asks nothing")
+        if args.command == "migrate-check" and args.new:
+            # Two files: any directory will do.
+            return check_symbols(Path(args.old), Path(args.new))
         if args.command == "clean" and args.deps_cache:
             args.days = 90 if args.days is None else args.days
             clean_deps_cache(args)

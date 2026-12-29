@@ -633,6 +633,15 @@ add_test(NAME target_cases
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/target_cases" -P "${CMAKE_CURRENT_SOURCE_DIR}/target_cases.cmake")
 set_tests_properties(target_cases PROPERTIES PASS_REGULAR_EXPRESSION "target cases: checked")
 
+# An installed library's package, for who uses it, and what a migrated one keeps.
+add_test(NAME library_users
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework" -D "BIGA=${biga_cli}"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/library_users" -P "${CMAKE_CURRENT_SOURCE_DIR}/library_users.cmake")
+set_tests_properties(library_users PROPERTIES PASS_REGULAR_EXPRESSION "library users: checked")
+if(biga_cli)
+  set_tests_properties(library_users PROPERTIES FIXTURES_REQUIRED biga_cli)
+endif()
+
 # A dep installing more than the project uses.
 add_test(NAME dep_install_unused
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"

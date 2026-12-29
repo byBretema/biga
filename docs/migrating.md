@@ -13,7 +13,8 @@ the configure log after each step: they name most problems.
 3. Declare third-party libraries: [Dependencies](#dependencies).
 4. Fix the includes: [Includes and names](#includes-and-names).
 5. Build with `biga build`, and compare with the old build:
-   `biga migrate-check <old build>/compile_commands.json`.
+   `biga migrate-check <old build>/compile_commands.json`. For a shared library that others
+   use, compare [its symbols](#comparing-a-librarys-symbols) too.
 6. Check what is installed: [Install](#install).
 
 You can also do it [a target at a time](#a-target-at-a-time).
@@ -23,9 +24,11 @@ You can also do it [a target at a time](#a-target-at-a-time).
 | Before | With biga |
 |---|---|
 | Headers included by any path that worked | `"<project>/<lib>/<path>"`. |
+| Headers that only the library uses, installed or not | `PRIVATE_HEADERS`: [Private headers](targets.md#private-headers). |
 | `../` includes into another target | List the library in `DEPS`. `biga build verify_headers` finds them all. |
 | Includes that came from another target | Each target lists what it uses. |
-| Every symbol exported (Linux) | Only what has the `<PROJECT>_<NAME>_API` macro: [Exporting symbols](targets.md#exporting-symbols). |
+| Every symbol exported (Linux) | Only what has the `<PROJECT>_<NAME>_API` macro: [Exporting symbols](targets.md#exporting-symbols). To keep exporting everything, `EXPORTS ALL`. |
+| Tests that `add_test` runs with arguments | `ARGS`: [Tests](targets.md#tests). |
 | `Q_OBJECT` classes in headers that several targets include | In a SHARED library: [Qt](targets.md#q_object-in-a-librarys-headers). |
 | Files missing from the source lists | They are compiled now. `EXCLUDE` them. |
 | Tests that compile an app's `.cpp` files again | Move the app's code to a library, keep a small `main.cpp`, and link the library. For unexported code, see [Testing unexported code](targets.md#testing-unexported-code). |
@@ -33,14 +36,31 @@ You can also do it [a target at a time](#a-target-at-a-time).
 
 ### Existing export macros
 
-If the code already has an export macro, keep its header and point it to biga's:
+If the code already has an export macro, there are two ways:
 
-```cpp
-#include "myproj/core/export.hpp"
-#define CORE_EXPORT MYPROJ_CORE_API  // was: #ifdef CORE_LIBRARY ... Q_DECL_EXPORT
+- Keep it as it is, with `EXPORTS OWN`:
+  [Code with its own way to export](targets.md#code-with-its-own-way-to-export). Best for a
+  library that others already use.
+- Point it to biga's macro, which also covers static builds:
+
+  ```cpp
+  #include "myproj/core/export.hpp"
+  #define CORE_EXPORT MYPROJ_CORE_API  // was: #ifdef CORE_LIBRARY ... Q_DECL_EXPORT
+  ```
+
+  Then don't set the old definition (`CORE_LIBRARY`) in the build.
+
+### Comparing a library's symbols
+
+A symbol that is no longer exported breaks programs that use your library, and your own
+build may not notice. Give `migrate-check` the old library and the new one:
+
+```sh
+biga migrate-check <old build>/libcore.so .build/release/lib/libmyproj_core.so
 ```
 
-Don't set the old definition (`CORE_LIBRARY`) in the build.
+It lists what the new one lacks, and exits with 1 if there is something. Build both with
+the same compiler and build type. It needs `nm` (`dumpbin` on Windows).
 
 ### Paths that break at run time
 
@@ -82,6 +102,38 @@ Library headers are included as `"<project>/<lib>/<path>"`. While you change the
 `LEGACY_INCLUDES` on the library keeps the old paths working:
 [Old include paths](targets.md#old-include-paths).
 
+### Includes your users already write
+
+If you publish the library, its users have `#include <foo/bar.h>` in their code. They can't
+change it, so `LEGACY_INCLUDES`, which only works in your build, is not enough.
+`INCLUDE_PREFIX` says what goes before the header's path, in the build and once installed:
+
+```cmake
+biga_make_lib(core SHARED INCLUDE_PREFIX foo)    # projects/core/bar.h is <foo/bar.h>
+```
+
+Many libraries have a header per module above its directory: `<foo/net.hpp>` includes
+`<foo/net/socket.hpp>` and the rest. Give both the same shape in the library's directory,
+and they come with the same target:
+
+```
+projects/net/CMakeLists.txt     biga_make_lib(net SHARED INCLUDE_PREFIX foo)
+projects/net/net.hpp            <foo/net.hpp>
+projects/net/net/socket.hpp     <foo/net/socket.hpp>
+```
+
+A header can only be in one library. If two of them share all their headers, such as a
+compiled and a header-only version, put the headers in a third one that both have in `DEPS`.
+
+**Use it only for this.** It replaces `<project>/<lib>/`, which tells the reader which
+library a header is from, and which keeps two libraries from having the same path. New
+libraries, and code with no users outside the project, don't need it. biga helps to keep it
+rare:
+
+- Configure stops if the library isn't installed (`NO_INSTALL`, `NO_PACKAGE`), or if two
+  libraries end with a header in the same path.
+- The configure log shows it next to the library, every time.
+
 Library files are named `lib<project>_<name>`. If something finds one by name, such as a
 deploy script, change it: [File names](targets.md#file-names-of-other-libraries). A
 library that the app loads at run time is a `MODULE`: [Plugins](targets.md#plugins).
@@ -114,16 +166,19 @@ the configure log, which lists what is installed and what isn't.
 - A library for other projects that only an internal tool uses here needs `INSTALL`.
 - An app that ships no headers needs `biga_setup_export(NO_PACKAGE)`.
 
+- If the old build installed `pkg-config` files, `biga_setup_export(PKGCONFIG)` makes them:
+  [Using it without CMake](install.md#using-it-without-cmake).
+
 See [What is installed](install.md#what-is-installed).
 
 ## Defaults that change behaviour
 
 | biga's default | To change it |
 |---|---|
-| Hidden symbols | [Code without export macros](targets.md#code-without-export-macros). |
+| Hidden symbols | `EXPORTS OWN` or `EXPORTS ALL`: [Code with its own way to export](targets.md#code-with-its-own-way-to-export). |
 | Strict warnings | `set(BIGA_WARNINGS baseline)` before `biga_post_project()`. `biga build --warnings strict` still checks everything. |
 | LTO in release and profile. It can show old bugs, such as types defined twice (`-Wodr`). | `LTO OFF` on a target. |
-| C++23 | `set(BIGA_CXX_STANDARD <n>)` before `biga_post_project()`. |
+| C++23. The standard is exact, not a minimum: code that says C++11 but uses something newer stops compiling. | `set(BIGA_CXX_STANDARD <n>)` before `biga_post_project()`. |
 | No precompiled headers. Code that needs them fails with missing includes. | `PCH` on the target and `set(BIGA_USE_PCH ON)` before `biga_post_project()`, until you fix the includes. `verify_headers` still reports them. |
 
 ### Output directories

@@ -7,6 +7,23 @@ The migrated code is in the private repository `biga-migrations`, `spdlog/`.
 One of its three tests can't pass with biga (finding 1), and three defaults had to be undone by hand
 (findings 2 to 4). Following `docs/migrating.md` to the letter breaks every user of the library.
 
+## After biga 0.19.0
+
+What changed in biga after this review, checked on spdlog itself:
+
+| Finding | Now |
+|---|---|
+| 1 | Open: `spdlog-cmake-tweakme` still fails |
+| 2 | `INCLUDE_PREFIX`. Not used here: two libraries share all the headers, which would need a third one |
+| 3 | Fixed: the compile commands say `-std=c++11` |
+| 4, 8 | `EXPORTS ALL`: no `export.hpp`, and every symbol exported. `biga migrate-check` compares two libraries |
+| 5 | `verify_headers` says that 109 headers in `include/` aren't checked |
+| 6 | `ARGS --order decl` |
+| 7 | `biga_setup_export(PKGCONFIG)`. Not used here: spdlog's own files are kept |
+| 9 | Open: spdlog's code |
+
+The rest of this page is the review as it was, with biga 0.18.1.
+
 ## Findings
 
 ### High

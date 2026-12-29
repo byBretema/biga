@@ -7,6 +7,25 @@ for it. The migrated code is in the private repository `biga-migrations`, `SFML/
 the tests' includes). The build itself went well. The installed package didn't: as biga generates it, SFML's
 users can't use it, static or shared (findings 1 to 4).
 
+## After biga 0.19.0
+
+What changed in biga after this review, checked on SFML itself, which no longer needs its workarounds:
+
+| Finding | Now |
+|---|---|
+| 1, 2, 3 | Fixed. SFML's own external consumer builds with no edited package: shared, static, and static with system dependencies |
+| 4 | `PRIVATE_HEADERS`: the 41 are no longer installed, and `verify_headers` passes (104 headers) |
+| 5 | A project's `Export.hpp` stops configure, unless `EXPORTS OWN` keeps it: biga then has no `export.hpp` |
+| 6 | Fixed |
+| 7, 8 | Open |
+| 9 | `INCLUDE_PREFIX SFML`, with `Graphics.hpp` above `Graphics/` in the library's directory. No `include/` left |
+| 10 | Fixed |
+| 11 to 13 | Open |
+| New | Open: configuring with `SFML_USE_SYSTEM_DEPS=ON` drops Vorbis's and Mbed TLS's lines from `cmake/deps.lock`. biga keeps the lines of imports not made this time, but looks for their names in `cmake/deps.cmake`, and these are written in a `foreach` (`Vorbis::${lib}`) |
+| pkg-config | `biga_setup_export(PKGCONFIG)`. Links shared and static. Static ones are named `sfml-*` too; SFML's own are `sfml-*-s` |
+
+The rest of this page is the review as it was, with biga 0.18.1.
+
 ## Findings
 
 ### High

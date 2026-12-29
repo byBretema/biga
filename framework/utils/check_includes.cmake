@@ -3,7 +3,8 @@
 # reached around its DEPS, which links nothing and breaks when either moves.
 # FILES: one a line. Commented out ones don't count, #if 0 ones do.
 # DEPS (a lib's, else empty; __biga_verify_deps): says, without failing, which of
-# its DEPS no public header includes, and which PRIVATE_DEPS one does.
+# its DEPS no public header includes, and which PRIVATE_DEPS one does. Fails on a
+# public header that includes one of its PRIVATE_HEADERS, which isn't installed.
 # Run by verify_headers (__biga_verify_includes).
 cmake_minimum_required(VERSION 3.28)
 
@@ -51,15 +52,22 @@ endforeach()
 # that is a macro or in an #if, an import, a macOS framework): a "maybe", with why.
 set(advice "")
 set(maybe "")
+set(leaked "")
 if(DEPS)
   file(STRINGS "${DEPS}" lines ENCODING UTF-8)
   set(headers "")
   set(deps "")
+  set(hidden "")
+  set(root "")
   foreach(line IN LISTS lines)
     string(REPLACE "|" ";" fields "${line}")
     list(POP_FRONT fields key value)
     if(key STREQUAL "name")
       set(name "${value}")
+    elseif(key STREQUAL "root")
+      set(root "${value}")
+    elseif(key STREQUAL "hidden")
+      list(APPEND hidden "${value}")
     elseif(key STREQUAL "header")
       list(APPEND headers "${value}")
     elseif(key AND NOT "${fields}" STREQUAL "")
@@ -98,6 +106,23 @@ if(DEPS)
         set(doubt "${file} includes a macro, ${macro}")
       else()
         set(include "${CMAKE_MATCH_1}")
+        cmake_path(GET header PARENT_PATH here)
+        if(hidden)
+          foreach(base IN ITEMS "${here}" "${DIR}" "${root}")
+            cmake_path(ABSOLUTE_PATH include BASE_DIRECTORY "${base}" NORMALIZE OUTPUT_VARIABLE path)
+            if(NOT EXISTS "${path}" OR IS_DIRECTORY "${path}")
+              continue()
+            endif()
+            if(base STREQUAL root) # a stub: the header it includes
+              file(STRINGS "${path}" path LIMIT_COUNT 1 ENCODING UTF-8)
+              string(REGEX REPLACE "^.*\"(.*)\"$" "\\1" path "${path}")
+            endif()
+            if(path IN_LIST hidden)
+              string(APPEND leaked "\n  ${file} includes ${include}")
+            endif()
+            break()
+          endforeach()
+        endif()
         set(private "")
         set(reached OFF)
         foreach(dep IN LISTS deps)
@@ -113,7 +138,6 @@ if(DEPS)
             endif()
           endforeach()
         endforeach()
-        cmake_path(GET header PARENT_PATH here)
         if(NOT private OR reached OR EXISTS "${here}/${include}")
           continue()
         endif()
@@ -158,6 +182,11 @@ if(advice OR maybe)
   message(NOTICE "${said}")
 endif()
 
+if(leaked)
+  message(FATAL_ERROR "Public headers of ${name} that include one of its PRIVATE_HEADERS, which isn't installed: "
+    "who uses the installed library can't compile them.${leaked}\n"
+    "Include it in the .cpp files, or take it out of PRIVATE_HEADERS.")
+endif()
 if(found)
   message(FATAL_ERROR "Includes leaving ${DIR}:${found}\n"
     "A lib's header is \"${PROJECT}/<lib>/<path>\", for targets with ${PROJECT}::<lib> in DEPS; "
