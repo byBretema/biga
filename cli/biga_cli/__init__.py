@@ -1643,14 +1643,16 @@ def export_hint(p, run, tried=None):
             "(biga self docs install)")
 
 
-def wanted_standard(run):
+def wanted_standard(p, run):
     """The OPTIONS for a dependency that stopped at its C++ standard, "" if it
     didn't: they get the compiler's default (C++14 in Visual Studio), not the project's."""
     error = " ".join(configure_error(run).split())
     if not re.search(r"\bc\+\+ ?(?:>=?|<=?|(?:standard )?version|standard)? ?\d[\dxyz]\b|cxx_std(?:_\d\d|andard)", error, re.I):
         return ""
+    # The log: a biga before 0.18.1, which doesn't keep it.
     m = re.search(r"C\+\+ standard +-> (\d+)", run.stdout)
-    return f"CMAKE_CXX_STANDARD={m[1]}" if m else ""
+    standard = m[1] if m else p.configured("__biga_cxx_standard")
+    return f"CMAKE_CXX_STANDARD={standard}" if standard else ""
 
 
 def missing_packages(run):
@@ -2483,12 +2485,12 @@ def cmd_add(p, args, rest):
             return run, probe.is_file() and probe.read_text(encoding="utf-8").splitlines()
 
         run, lines = look("")
-        options = wanted_standard(run) if lines and "fetched" in lines else ""
+        options = wanted_standard(p, run) if lines and "fetched" in lines else ""
         if options:
             print(f"biga: it stops at its C++ standard, the compiler's default: trying OPTIONS {options}", flush=True)
             again = look(options)
             # Or past that, at something else.
-            if again[1] and ("fetched" not in again[1] or not wanted_standard(again[0])):
+            if again[1] and ("fetched" not in again[1] or not wanted_standard(p, again[0])):
                 run, lines = again
             else:
                 options = ""

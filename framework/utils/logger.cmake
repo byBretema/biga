@@ -16,8 +16,28 @@ macro(biga_log_ln)
 endmacro()
 
 function(biga_log_status)
-  __biga_log_msg(STATUS ${ARGN})
+  __biga_log_line(STATUS ${ARGN})
 endfunction()
+
+# What has the value it has by default: seen with --log-level=VERBOSE only.
+function(__biga_log_default)
+  __biga_log_line(VERBOSE ${ARGN})
+endfunction()
+
+# A line, after the title it's under (biga_log_header) when it's the first there.
+function(__biga_log_line level)
+  __biga_log_shown(shown ${level})
+  if(NOT shown)
+    return()
+  endif()
+  get_property(title GLOBAL PROPERTY __biga_log_title)
+  if(NOT "${title}" STREQUAL "")
+    message("[ ${title} ]")
+    set_property(GLOBAL PROPERTY __biga_log_title "")
+  endif()
+  __biga_log_msg(${level} ${ARGN})
+endfunction()
+
 # Behaviour gates: <out> is ON for a project written for a biga older than
 # <version> (x.y, the release that changed the behaviour), which keeps the old
 # one. Off without biga_pre_project(). Read in the project's directories,
@@ -88,11 +108,25 @@ function(biga_log_fatal)
   __biga_log_msg(FATAL_ERROR ${ARGN})
 endfunction()
 
-macro(biga_log_header)
-  biga_log_ln()
-  message("[ ${ARGN} ]")
-  biga_log_ln()
-endmacro()
+# A title, printed with the first line under it: none without lines. Not that of a biga
+# project whose log is hidden (a dependency): the next line of this one would get it.
+function(biga_log_header)
+  __biga_log_shown(shown STATUS)
+  if(shown)
+    set_property(GLOBAL PROPERTY __biga_log_title "${ARGN}")
+  endif()
+endfunction()
+
+function(__biga_log_shown out level)
+  cmake_language(GET_MESSAGE_LOG_LEVEL shown)
+  set(levels ERROR WARNING NOTICE STATUS VERBOSE DEBUG TRACE)
+  list(FIND levels "${shown}" shown)
+  list(FIND levels "${level}" needed)
+  set(${out} ON PARENT_SCOPE)
+  if(needed GREATER shown)
+    set(${out} OFF PARENT_SCOPE)
+  endif()
+endfunction()
 
 # Around project(): its checks' lines hidden. Restored as it was, unset
 # included, so --log-level still decides.

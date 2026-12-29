@@ -4,6 +4,14 @@ biga follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a biga accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.18.1
+
+Changed:
+- Configuring prints about half: no value that is the default, title without lines or empty
+  line. `--log-level=VERBOSE` shows every value.
+- It says every option that the build dir keeps and isn't the default: `--no-lto`, `--deps-cache`,
+  `--locked` and others said nothing.
+
 ## 0.18.0
 
 Breaking:

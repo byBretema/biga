@@ -306,7 +306,7 @@ endfunction()
 
 # Macro: enable_testing() must run in the caller's scope.
 macro(biga_setup_testing)
-  biga_log_header("Testing enabled")
+  biga_log_header("Tests")
   enable_testing()
   if(BIGA_ENABLE_COVERAGE)
     cmake_language(DEFER CALL __biga_coverage_target)
@@ -1322,7 +1322,7 @@ function(__biga_targets_summary project)
   if(shared GREATER 1 AND NOT MSVC)
     list(REMOVE_DUPLICATES visibility)
     if(visibility STREQUAL "hidden, inlines hidden")
-      biga_log_status("Visibility -> hidden, inline functions too: each shared lib has its own copy of an "
+      __biga_log_default("Visibility -> hidden, inline functions too: each shared lib has its own copy of an "
         "inline function's static locals (a singleton defined in a header). Define such a function "
         "in one lib's .cpp, exported (docs/targets.md)")
     else()
@@ -1360,7 +1360,6 @@ function(__biga_legacy_summary project)
   if(target_count EQUAL 1)
     set(target_word target)
   endif()
-  biga_log_ln()
   biga_log_status("Legacy -> ${dir_count} ${dir_word}, ${target_count} ${target_word} outside biga "
     "(biga migrate-check, biga list for the order to convert them in)")
 endfunction()
