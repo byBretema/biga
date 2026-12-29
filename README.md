@@ -1,11 +1,12 @@
 # biga
 
+> *biga* (BEE-ga) is the starter that pizza dough is made from.
+
 **Write C++, not CMake boilerplate.** Put code in a directory, say what it uses,
 and build it.
 
-*biga* (BEE-ga) is the starter that pizza dough is made from.
-
-biga is a **CMake framework**, a **project template** and a **command line**. It handles:
+biga is a **pure CMake framework**, so your IDE opens its projects as any other, with a
+small **command line** on top that makes the daily steps short. It handles:
 
 - **Dependencies**, the toppings: fetched from git, or found on your system.
 - **Checks**: strict warnings, sanitizers, clang-tidy and coverage, each one a flag.
@@ -90,7 +91,7 @@ hello
    └─ fmt::fmt 12.2.1
 ```
 
-`biga tree --who fmt` turns it around: what uses it.
+`biga tree --who fmt` turns it around: who uses it.
 
 For a CI or a plane, `--locked` accepts only what the lock file has, `--offline` downloads
 nothing, and `biga vendor` keeps the sources in your repo.
@@ -121,7 +122,7 @@ biga build --deps-cache    # each dependency built once per machine, for all you
 ```sh
 biga run hello --release              # or --profile, --preset debug
 biga build --clang                    # or --gcc, --msvc: a build of its own
-biga run hello -- --input data.txt    # what goes after -- is for your program
+biga run hello -- --input data.txt    # after -- is for your program
 ```
 
 ### Ship it
@@ -172,7 +173,7 @@ itself):
 | Format, lint | `fmt`, `build --tidy` | `fmt`, `clippy` | `fmt`, `vet` | `fmt` | `check -vet` | other packages |
 | Memory and race checks | `--asan`, `--tsan`... | nightly only | `-race`, `-asan`... | races, C code | `-sanitize` | – |
 | Coverage | `coverage` | a compiler flag, and LLVM's tools | `test -cover` | – | – | an option of Node |
-| Publish | a git tag; `package` for archives | `publish` | a git tag | a URL | – | `publish` |
+| Publish | no command yet: push a git tag, others `add` it | `publish` | a git tag | a URL | – | `publish` |
 | The compiler | yours: GCC, Clang, MSVC | rustup's | its own | its own | its own | Node |
 | The project's file | CMake, a line per target | TOML | `go.mod` | Zig code | none | JSON |
 
@@ -200,7 +201,8 @@ code. This is what biga does about it:
   [warns you](docs/dependencies.md#two-versions-of-one-dependency) if another
   dependency wants a different one. Which one is right is up to you.
 - **There's no `biga add json`.** C++ has several package collections and none is the
-  standard one, so you say the repository: `biga add nlohmann/json`.
+  standard one, so you say the repository: `biga add nlohmann/json`. That's GitHub;
+  GitLab, Bitbucket, Codeberg and any git URL [work too](docs/dependencies.md#biga-add).
 - **Libraries have options.** Each has its own build files, with its own switches for
   tests, codecs or how it's linked. biga turns off what it knows it can, such as tests,
   and leaves the rest to you, in [`OPTIONS`](docs/dependencies.md#options).
