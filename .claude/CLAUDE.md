@@ -13,6 +13,8 @@ C++ project template: CMake wrapper managing deps, opinionated defaults. Project
 
 Detail loads with matching files; read it first when a task needs it without touching them: `.claude/rules/api.md` (deps, target keywords, runtime files, install/package/coverage), `cli.md` (biga commands), `tests.md` (fixtures, what each test checks, CI), `cmake.md`, `cpp.md` (conventions).
 
+Pending work, and what was decided against: `.claude/pending.md`; read it before proposing features.
+
 ## Verify
 - `just [preset=<preset>] [asan=true ...] test [<fixture>...]` (root justfile; = `cmake -S tests -B .build/tests -D BIGA_TEST_PRESET=<preset> -D "BIGA_TEST_CHECKS=-DBIGA_WARNINGS_AS_ERRORS=ON;..." && ctest --test-dir .build/tests -j 4`), with defaults (strict) and `asan=true ubsan=true`.
 - Read the configure log (sections `Toolchain`, `Dependencies`, `Export`); a value that is the default is only there with `--log-level=VERBOSE` (`__biga_log_default`), a title only with a line under it (`__biga_log_line`).
