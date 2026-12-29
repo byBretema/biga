@@ -61,9 +61,17 @@ elseif("biga.css" IN_LIST DOXYGEN_HTML_EXTRA_STYLESHEET)
 endif()
 # First: Doxygen takes the first that matches. files.dox: no .build/ among the files.
 list(PREPEND DOXYGEN_STRIP_FROM_PATH "${WORK}")
-if("${DOXYGEN_WARN_LOGFILE}" STREQUAL "")
-  set(DOXYGEN_WARN_LOGFILE "${CMAKE_BINARY_DIR}/web.log") # run.cmake says how many
-endif()
+set(DOXYGEN_WARN_LOGFILE "${CMAKE_BINARY_DIR}/web.log") # run.cmake says how many, and writes the project's
+
+# Lists that CMake's FindDoxygen takes for one value, and would write with their ;.
+foreach(name INPUT_FILE_ENCODING AUTOLINK_IGNORE_WORDS EXTERNAL_TOOL_PATH PLANTUMLFILE_DIRS MERMAIDFILE_DIRS)
+  if(DEFINED DOXYGEN_${name} AND NOT DOXYGEN_${name} STREQUAL ""
+      AND NOT "DOXYGEN_${name}" IN_LIST DOXYGEN_VERBATIM_VARS)
+    list(TRANSFORM DOXYGEN_${name} REPLACE "^([^\"].*)$" "\"\\1\"")
+    list(JOIN DOXYGEN_${name} " " DOXYGEN_${name})
+    list(APPEND DOXYGEN_VERBATIM_VARS DOXYGEN_${name})
+  endif()
+endforeach()
 
 # doxygen_add_docs writes INPUT from its arguments: the project's are more of them.
 set(inputs ${DOXYGEN_INPUT})
@@ -80,6 +88,7 @@ function(missing)
   # EXTRACT_ALL turns these warnings off: a run of their own, that writes nothing else.
   set(DOXYGEN_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/missing")
   set(DOXYGEN_EXTRACT_ALL NO)
+  set(DOXYGEN_QUIET YES) # nobody reads its output: a full pipe would stop it
   set(DOXYGEN_WARNINGS YES)
   set(DOXYGEN_WARN_IF_UNDOCUMENTED YES)
   set(DOXYGEN_WARN_AS_ERROR NO)

@@ -370,7 +370,7 @@
 # How a warning names another place
 # set(DOXYGEN_WARN_LINE_FORMAT "at line $line of file $file")
 
-# File for the warnings, in place of the console
+# Another file for the warnings: a relative path is from the project's root
 # set(DOXYGEN_WARN_LOGFILE "")
 
 

@@ -16,6 +16,7 @@ function(biga_doc_theme file from)
   endforeach()
   string(PREPEND latte_css "  color-scheme: light;\n  --picture-blend: multiply;\n  --picture-filter: hue-rotate(40deg);\n")
   string(PREPEND mocha_css "  color-scheme: dark;\n  --picture-blend: screen;\n  --picture-filter: invert(0.88) hue-rotate(220deg);\n")
+  string(TOUPPER "${DOXYGEN_HTML_COLORSTYLE}" DOXYGEN_HTML_COLORSTYLE) # as Doxygen reads it
   set(dark "@media (prefers-color-scheme: dark)")
   if(DOXYGEN_HTML_COLORSTYLE STREQUAL "LIGHT")
     set(css "html:root {\n${latte_css}}\n")

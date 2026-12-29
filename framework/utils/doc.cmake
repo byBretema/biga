@@ -58,6 +58,8 @@ function(__biga_doc_targets project)
   endif()
 
   # Those of the file: a name Doxygen doesn't have is said.
+  # The glob: one added later is seen without configuring by hand.
+  file(GLOB unused CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/cmake/doxygen.cmake" "${PROJECT_SOURCE_DIR}/README.md")
   get_cmake_property(before VARIABLES)
   include("${PROJECT_SOURCE_DIR}/cmake/doxygen.cmake" OPTIONAL)
   get_cmake_property(after VARIABLES)
@@ -79,8 +81,16 @@ function(__biga_doc_targets project)
 
   # The variables as they are; not what a find_package(Doxygen) of the project's found.
   set(work "${CMAKE_BINARY_DIR}/biga_doc")
-  cmake_path(ABSOLUTE_PATH DOXYGEN_OUTPUT_DIRECTORY BASE_DIRECTORY "${PROJECT_SOURCE_DIR}" NORMALIZE OUTPUT_VARIABLE out)
-  set(BIGA_DOC_HTML "${out}/${DOXYGEN_HTML_OUTPUT}")
+  # A relative path is the project's; what is empty, as Doxygen takes it.
+  cmake_path(ABSOLUTE_PATH DOXYGEN_OUTPUT_DIRECTORY BASE_DIRECTORY "${PROJECT_SOURCE_DIR}" NORMALIZE)
+  if(DOXYGEN_HTML_OUTPUT STREQUAL "")
+    set(DOXYGEN_HTML_OUTPUT html)
+  endif()
+  if(DOXYGEN_HTML_FILE_EXTENSION STREQUAL "")
+    set(DOXYGEN_HTML_FILE_EXTENSION .html)
+  endif()
+  cmake_path(ABSOLUTE_PATH DOXYGEN_HTML_OUTPUT BASE_DIRECTORY "${DOXYGEN_OUTPUT_DIRECTORY}" NORMALIZE OUTPUT_VARIABLE BIGA_DOC_HTML)
+  string(REGEX REPLACE "(.)/$" "\\1" BIGA_DOC_HTML "${BIGA_DOC_HTML}")
   set(BIGA_DOC_HEADERS "${headers}")
   set(BIGA_DOC_FROM_FILE "${from_file}")
   set(BIGA_DOC_ROOT "${PROJECT_SOURCE_DIR}")
@@ -104,9 +114,10 @@ function(__biga_doc_targets project)
 endfunction()
 
 
-# biga's value of DOXYGEN_<name>, unless the project set one.
-macro(__biga_doc_default name value)
+# biga's value of DOXYGEN_<name>, unless the project set one. Not a macro: a \ or a $ of
+# the project's description would be read as code.
+function(__biga_doc_default name value)
   if(NOT DEFINED DOXYGEN_${name})
-    set(DOXYGEN_${name} "${value}")
+    set(DOXYGEN_${name} "${value}" PARENT_SCOPE)
   endif()
-endmacro()
+endfunction()
