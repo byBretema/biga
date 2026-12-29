@@ -65,7 +65,7 @@ biga link utils tests
 biga test --asan
 ```
 
-From here, `biga -h` lists every command and `biga docs` prints the docs.
+From here, `biga -h` lists every command and `biga self docs` prints the docs.
 
 ## What you can do
 
@@ -109,6 +109,15 @@ biga crash hello              # why it crashed last, from what the system record
 Out-of-range access to a `std::vector` stops a debug build even without them. biga remembers
 the checks and the preset: the next `biga build` has the same until you change them
 (`--no-asan`).
+
+### Document it
+
+```sh
+biga doc --open    # a web of your libraries, from the comments in their headers
+```
+
+It needs [Doxygen](https://www.doxygen.nl/download.html), and has its own look, light and
+dark. It also lists what has no comment yet.
 
 ### Build faster
 
@@ -172,6 +181,7 @@ If you come from Cargo or Go, this is where things are:
 | Format, lint | `fmt`, `build --tidy` | `fmt`, `clippy` | `fmt`, `vet` | `fmt` | `check -vet` | other packages |
 | Memory and race checks | `--asan`, `--tsan`... | nightly only | `-race`, `-asan`... | races, C code | `-sanitize` | – |
 | Coverage | `coverage` | a compiler flag, and LLVM's tools | `test -cover` | – | – | an option of Node |
+| Documentation | `doc`, with Doxygen | `doc` | `doc` | `-femit-docs` | `doc` | other packages |
 | Publish | no command yet: push a git tag, others `add` it | `publish` | a git tag | a URL | – | `publish` |
 | The compiler | yours: GCC, Clang, MSVC | rustup's | its own | its own | its own | Node |
 | The project's file | CMake, a line per target | TOML | `go.mod` | Zig code | none | JSON |

@@ -104,10 +104,10 @@ if(uv_exe)
   add_test(NAME biga_cli_no_command COMMAND ${biga_cli})
   set_tests_properties(biga_cli_no_command PROPERTIES FIXTURES_REQUIRED biga_cli WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
     PASS_REGULAR_EXPRESSION "^usage: biga [^\n]*<command>.*  user ")
-  # biga docs, outside any project: the topics, then one (from the checkout,
+  # biga self docs, outside any project: the topics, then one (from the checkout,
   # editable); the built wheel ships them.
-  add_test(NAME biga_cli_docs_list COMMAND ${biga_cli} docs)
-  add_test(NAME biga_cli_docs COMMAND ${biga_cli} docs migrating)
+  add_test(NAME biga_cli_docs_list COMMAND ${biga_cli} self docs)
+  add_test(NAME biga_cli_docs COMMAND ${biga_cli} self docs migrating)
   set_tests_properties(biga_cli_docs_list PROPERTIES FIXTURES_REQUIRED biga_cli WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
     PASS_REGULAR_EXPRESSION "^  start +Quick start \\(the README\\)\n.* migrating +Migrating a project\n")
   set_tests_properties(biga_cli_docs PROPERTIES FIXTURES_REQUIRED biga_cli WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
@@ -545,6 +545,14 @@ add_test(NAME dep_licenses
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_licenses" -P "${CMAKE_CURRENT_SOURCE_DIR}/licenses.cmake")
 set_tests_properties(dep_licenses PROPERTIES PASS_REGULAR_EXPRESSION "licenses: checked")
+
+add_test(NAME project_doc
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/project_doc" -D "BIGA=${biga_cli}" -P "${CMAKE_CURRENT_SOURCE_DIR}/doc.cmake")
+set_tests_properties(project_doc PROPERTIES PASS_REGULAR_EXPRESSION "biga doc: checked")
+if(biga_cli)
+  set_tests_properties(project_doc PROPERTIES FIXTURES_REQUIRED biga_cli)
+endif()
 
 add_test(NAME dep_vendor
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"

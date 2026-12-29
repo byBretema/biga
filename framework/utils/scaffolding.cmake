@@ -59,6 +59,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/logger.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/sources.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/export.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/licenses.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/doc.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/legacy.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/cxx_modules.cmake)
 
@@ -882,6 +883,7 @@ function(__biga_lib_headers target name kind)
 
   target_include_directories(${target} ${scope} "$<BUILD_INTERFACE:${root}>")
   set_property(TARGET ${target} PROPERTY __biga_include_prefix "${prefix}")
+  set_property(TARGET ${target} PROPERTY __biga_doc_dir "${dir}")
 
   # Each public header compiled on its own (target verify_headers); also gives
   # header-only libs compile_commands entries (clangd flags).
@@ -1257,6 +1259,7 @@ function(__biga_targets_summary project)
   __biga_check_lto(${project})
   __biga_write_target_list(${project})
   __biga_write_tree(${project})
+  __biga_doc_targets(${project})
   get_property(targets GLOBAL PROPERTY __biga_export_${project})
   set(lines "")
   set(shared 0)

@@ -868,6 +868,53 @@ def cmd_coverage(p, args, rest):
     call(["cmake", "--build", build_dir, "-j", p.jobs(), "--target", "coverage"], cwd=p.root)
 
 
+def by_file(text):
+    """Lines `<file>:<line>: [warning: ]<text>`, each file once. One may have no
+    file or line, or go on in the next ones."""
+    files = {}
+    last = None
+    for line in text.splitlines():
+        found = re.match(r"(\S.*?):(\d+): (?:(?:warning|error): )?(.*)|(?:(\S.*?): )?(?:warning|error): (.*)", line)
+        if found:
+            last = files.setdefault(found[1] or found[4] or "Doxygen", [])
+            last.append((found[2] or "", found[3] if found[1] else found[5]))
+        elif last is not None and line.strip():
+            last.append(("", line.strip()))
+    return "\n".join(f"\n{file}\n" + "\n".join(f"  {number:>4}  {said}" for number, said in found)
+                     for file, found in files.items())
+
+
+def cmd_doc(p, args, rest):
+    # framework/utils/doc.cmake: the target and its first page.
+    p.configure(always=True)  # a library made or removed since the last one
+    record = Path(p.active[1]) / "biga_doc.txt"
+    found = record.read_text(encoding="utf-8").splitlines() if record.is_file() else []
+    if not found:
+        die("no libraries to document: `biga doc` documents what the headers of the project's libraries have")
+    lists = {title: record.parent / "doc" / name for title, name in
+             (("Without documentation", "missing.txt"), ("Warnings", "warnings.txt"))}
+    try:
+        for file in lists.values():
+            file.unlink(missing_ok=True)  # the last run's
+        p.build([found[0]])
+    finally:  # DOXYGEN_WARN_AS_ERROR: what failed is there
+        if args.show:
+            for title, file in lists.items():
+                if file.is_file():
+                    print(f"\n{title}:\n{by_file(file.read_text(encoding='utf-8', errors='replace'))}", flush=True)
+            print(flush=True)
+    page = Path(found[1])
+    if not page.is_file():
+        print(f"biga: no web in {page.parent}: DOXYGEN_GENERATE_HTML is off")
+        return
+    print(f"biga: documentation in {page}")
+    if not args.open:
+        return
+    import webbrowser
+    if not webbrowser.open(page.as_uri()):
+        die("there's no browser to open it with")
+
+
 def cmd_install(p, args, rest):
     p.build(["install"])
 
@@ -1593,7 +1640,7 @@ def export_hint(p, run, tried=None):
             f"{turn_on}"
             "  in a SHARED library, PRIVATE_DEPS: biga link <dependency> <library> --private\n"
             "  in an app that shares no library: biga_setup_export(NO_PACKAGE)\n"
-            "(biga docs install)")
+            "(biga self docs install)")
 
 
 def wanted_standard(run):
@@ -2163,7 +2210,7 @@ def system_block(spec, info, known, asked, every):
         part = f" with {target}" if target and package in known else ""
         die(f"CMake finds no package {package}{part}" + (f": did you mean {near}?" if near else
             ": is it installed, with its development files? From vcpkg or Conan, the preset needs their toolchain file "
-            '(biga docs dependencies, "vcpkg and Conan")'))
+            '(biga self docs dependencies, "vcpkg and Conan")'))
     # What to ask about: every library of its own, those named as it first. Only with
     # --all, or by name: a package generator's own pieces and, if it has others, what
     # the packages it uses define. Shown last, and no reason to ask: those with nothing
@@ -2364,7 +2411,7 @@ def cmd_add(p, args, rest):
                   r"(?:\.git)?\"?[\s)]", declared, re.I)
     if m:
         die(f"{value} is already in cmake/deps.cmake: `biga update` changes its version; or import another "
-            'of its targets by hand (biga docs dependencies, "Naming a dependency")')
+            'of its targets by hand (biga self docs dependencies, "Naming a dependency")')
     tag = dep_tag(url, repo, version, p.setting("BIGA_DEPS_MIRROR"))
     print(f"biga: {value} {tag}: fetching and configuring", flush=True)
 
@@ -2859,7 +2906,7 @@ def cmd_migrate_check(p, args, rest):
         sys.exit(1)
 
 
-def cmd_docs(args):
+def cmd_self_docs(args):
     """This biga's own docs: offline, and of the installed release."""
     # The README's quick start first, as `start`.
     topics = {"start": README} if README.is_file() else {}
@@ -2873,8 +2920,8 @@ def cmd_docs(args):
         return
     if args.topic not in topics:
         close = difflib.get_close_matches(args.topic, topics, n=1)
-        hint = f"did you mean `biga docs {close[0]}`? " if close else ""
-        die(f"no docs topic '{args.topic}': {hint}(biga docs lists them)")
+        hint = f"did you mean `biga self docs {close[0]}`? " if close else ""
+        die(f"no docs topic '{args.topic}': {hint}(biga self docs lists them)")
     sys.stdout.write(topics[args.topic].read_text(encoding="utf-8"))
 
 
@@ -2952,7 +2999,7 @@ def cmd_init(args):
     if own_root:
         # Its CMakeLists.txt isn't biga's yet: biga new/run would fail.
         print(f"Added biga v{VERSION} to {dest}. Its CMakeLists.txt is its own: biga builds once it loads biga "
-              f"(as {TEMPLATE / 'CMakeLists.txt'}); `biga docs migrating` moves a project over, "
+              f"(as {TEMPLATE / 'CMakeLists.txt'}); `biga self docs migrating` moves a project over, "
               "biga_add_legacy() a dir at a time.")
         return
     print(f"Created {name} (biga v{VERSION}) in {dest}. Next:")
@@ -3168,6 +3215,11 @@ def parser():
     add("test", cmd_test, "build and run the given tests, or all: biga test [<tests>] [-- <ctest args>]",
         [build]).add_argument("tests", nargs="*")
     add("coverage", cmd_coverage, "coverage of projects/ by the tests: summary and HTML report", [coverage])
+    s = add("doc", cmd_doc, "web of the project's libraries, from the comments in their headers (needs Doxygen; "
+            "biga's own docs: biga self docs)", [preset])
+    s.add_argument("--open", action="store_true", help="then open it in the browser")
+    s.add_argument("--show", action="store_true",
+                   help="print what has no comment and Doxygen's warnings, by file")
     add("install", cmd_install, "install tree into the preset's installDir (.install/<preset>/)", [build])
     add("package", cmd_package, "CPack archive of the install tree (<build>/packages/)", [build])
 
@@ -3196,20 +3248,19 @@ def parser():
     mode.add_argument("--debug", action="store_true", help="open it in a debugger (Linux, Windows with dumps on)")
     mode.add_argument("--dumps", choices=["on", "off"], help="Windows: WER full dumps of the target (admin shell)")
 
-    s = sub.add_parser("docs", help="this biga's docs: biga docs lists the topics, biga docs <topic> prints one",
-                       description="This biga's docs, offline: biga docs lists the topics, biga docs <topic> prints one.")
-    s.add_argument("topic", nargs="?", help="a topic (migrating, targets, ...)")
-
     s = sub.add_parser("completions", help="print the script that completes biga's commands, flags and targets with Tab: "
-                       "biga docs project says where it goes",
+                       "biga self docs project says where it goes",
                        description="Print the script that completes biga's commands, flags and targets with Tab.")
     s.add_argument("shell", choices=["bash", "zsh", "fish", "powershell"])
 
-    s = sub.add_parser("self", help="biga itself: self update", description="biga itself.")
+    s = sub.add_parser("self", help="biga itself: self update, self docs", description="biga itself.")
     self_sub = s.add_subparsers(dest="self_command", required=True, metavar="<command>")
     s = self_sub.add_parser("update", help="install the latest biga release, or the given one",
                             description="Install the latest biga release, or the given one, with uv.")
     s.add_argument("version", nargs="?", help="0.5.0 or v0.5.0 (default: the latest release)")
+    s = self_sub.add_parser("docs", help="this biga's docs: biga self docs lists the topics, biga self docs <topic> prints one",
+                            description="This biga's docs, offline: biga self docs lists the topics, biga self docs <topic> prints one.")
+    s.add_argument("topic", nargs="?", help="a topic (migrating, targets, ...)")
     return top, sub.choices
 
 
@@ -3390,6 +3441,8 @@ def main():
     # An unknown command: the closest one, not argparse's list of all.
     command = next((a for a in argv if not a.startswith("-")), None)
     if command and command not in commands:
+        if command == "docs":  # until 0.18, biga's own
+            die("no command 'docs': `biga doc` makes your project's documentation, `biga self docs` prints biga's")
         close = difflib.get_close_matches(command, commands, n=1)
         hint = f"did you mean `biga {close[0]}`? " if close else ""
         die(f"no command '{command}': {hint}(biga -h lists them)")
@@ -3421,14 +3474,11 @@ def main():
         if args.command == "init":
             cmd_init(args)
             return
-        if args.command == "docs":
-            cmd_docs(args)
-            return
         if args.command == "completions":
             cmd_completions(args)
             return
         if args.command == "self":
-            cmd_self_update(args)
+            (cmd_self_docs if args.self_command == "docs" else cmd_self_update)(args)
             return
         if args.command == "clean" and args.days is not None and (args.days < 0 or not args.deps_cache):
             die("--days: a number of days, 0 or more, with --deps-cache")

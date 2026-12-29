@@ -114,7 +114,7 @@ int main() {
     (tools / "git").symlink_to(shutil.which("git"))
     has(run("build", cwd=demo, rc=1, PATH=str(tools)), "CMake isn't installed")
 
-run("docs", "dependencies", cwd=work, PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
+run("self", "docs", "dependencies", cwd=work, PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
 
 # Other encodings, line endings and comments.
 other = demo / "projects/app/third_party/CMakeLists.txt"

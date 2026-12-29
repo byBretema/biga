@@ -1,0 +1,380 @@
+/* The look of `biga doc`: Catppuccin, Latte by day and Mocha by night, flat.
+   doc_run/CMakeLists.txt writes the palette (--ctp-*) above this. For Doxygen
+   1.9.5 to 1.18 and later: the variables that a version lacks do nothing. */
+
+html:root {
+  --accent: var(--ctp-mauve);
+  --radius: 8px;
+
+  --font-family-normal: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --font-family-nav: var(--font-family-normal);
+  --font-family-title: var(--font-family-normal);
+  --font-family-toc: var(--font-family-normal);
+  --font-family-search: var(--font-family-normal);
+  --font-family-tooltip: var(--font-family-normal);
+  --font-family-monospace: ui-monospace, "JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+
+  --page-background-color: var(--ctp-base);
+  --page-foreground-color: var(--ctp-text);
+  --page-link-color: var(--accent);
+  --page-visited-link-color: var(--accent);
+  --page-external-link-color: var(--accent);
+  --glow-color: transparent;
+
+  --index-odd-item-bg-color: transparent;
+  --index-even-item-bg-color: transparent;
+  --index-header-color: var(--ctp-text);
+  --index-separator-color: var(--ctp-surface0);
+
+  --header-background-color: var(--ctp-mantle);
+  --header-separator-color: var(--ctp-surface0);
+  --header-gradient-image: none;
+  --group-header-separator-color: var(--ctp-surface0);
+  --group-header-color: var(--ctp-text);
+  --inherit-header-color: var(--ctp-subtext1);
+  --footer-foreground-color: var(--ctp-subtext1);
+  --citation-label-color: var(--ctp-text);
+  --title-background-color: var(--ctp-base);
+  --title-separator-color: var(--ctp-surface0);
+  --directory-separator-color: var(--ctp-surface0);
+  --separator-color: var(--ctp-surface0);
+  --blockquote-background-color: var(--ctp-mantle);
+  --blockquote-border-color: var(--accent);
+  --scrollbar-thumb-color: var(--ctp-surface2);
+  --scrollbar-background-color: transparent;
+
+  --icon-background-color: var(--ctp-surface0);
+  --icon-foreground-color: var(--accent);
+  --icon-folder-fill-color: var(--ctp-surface0);
+  --icon-folder-open-fill-color: var(--ctp-surface0);
+  --icon-folder-border-color: var(--ctp-overlay1);
+  --icon-doc-fill-color: var(--ctp-surface0);
+  --icon-doc-border-color: var(--ctp-overlay1);
+
+  --memdecl-background-color: var(--ctp-mantle);
+  --memdecl-separator-color: var(--ctp-surface0);
+  --memdecl-border-color: var(--ctp-surface0);
+  --memdecl-foreground-color: var(--ctp-subtext1);
+  --memdecl-template-color: var(--ctp-subtext1);
+  --memdef-border-color: var(--ctp-surface0);
+  --memdef-title-background-color: transparent;
+  --memdef-title-gradient-image: none;
+  --memdef-proto-background-color: var(--ctp-mantle);
+  --memdef-proto-text-color: var(--ctp-text);
+  --memdef-proto-text-shadow: none;
+  --memdef-doc-background-color: transparent;
+  --memdef-param-name-color: var(--ctp-param);
+  --memdef-template-color: var(--ctp-subtext1);
+
+  --table-cell-border-color: var(--ctp-surface0);
+  --table-header-background-color: var(--ctp-mantle);
+  --table-header-foreground-color: var(--ctp-text);
+  --label-background-color: transparent;
+  --label-left-top-border-color: var(--ctp-surface1);
+  --label-right-bottom-border-color: var(--ctp-surface1);
+  --label-foreground-color: var(--ctp-subtext1);
+
+  --nav-background-color: var(--ctp-mantle);
+  --nav-foreground-color: var(--ctp-text);
+  --nav-border-color: var(--ctp-surface0);
+  --nav-gradient-image: none;
+  --nav-gradient-hover-image: none;
+  --nav-gradient-active-image: none;
+  --nav-gradient-active-image-parent: none;
+  --nav-separator-image: none;
+  --nav-breadcrumb-image: none;
+  --nav-breadcrumb-border-color: var(--ctp-surface0);
+  --nav-breadcrumb-separator-color: var(--ctp-surface0);
+  --nav-breadcrumb-active-bg: var(--ctp-surface0);
+  --nav-breadcrumb-color: var(--ctp-subtext1);
+  --nav-splitbar-image: none;
+  --nav-splitbar-bg-color: var(--ctp-surface0);
+  --nav-splitbar-handle-color: var(--ctp-overlay1);
+  --nav-font-size-level1: 14px;
+  --nav-font-size-level2: 13px;
+  --nav-font-size-level3: 13px;
+  --nav-text-normal-color: var(--ctp-subtext1);
+  --nav-text-hover-color: var(--ctp-text);
+  --nav-text-active-color: var(--accent);
+  --nav-text-normal-shadow: none;
+  --nav-text-hover-shadow: none;
+  --nav-text-active-shadow: none;
+  --nav-menu-button-color: var(--ctp-subtext1);
+  --nav-menu-background-color: var(--ctp-mantle);
+  --nav-menu-foreground-color: var(--ctp-text);
+  --nav-menu-active-bg: var(--ctp-surface0);
+  --nav-menu-active-color: var(--accent);
+  --nav-menu-toggle-color: transparent;
+  --nav-arrow-color: var(--ctp-overlay1);
+  --nav-arrow-selected-color: var(--accent);
+  --sync-icon-border-color: transparent;
+  --sync-icon-background-color: transparent;
+  --sync-icon-selected-background-color: var(--ctp-surface0);
+  --sync-icon-color: var(--ctp-overlay1);
+  --sync-icon-selected-color: var(--accent);
+
+  --toc-background-color: var(--ctp-mantle);
+  --toc-border-color: var(--ctp-surface0);
+  --toc-header-color: var(--ctp-text);
+
+  --search-background-color: var(--ctp-base);
+  --search-foreground-color: var(--ctp-subtext1);
+  --search-active-color: var(--ctp-text);
+  --search-box-border-color: var(--ctp-surface1);
+  --search-box-shadow: inset 0 0 0 1px var(--ctp-surface1);
+  --search-close-icon-bg-color: var(--ctp-surface1);
+  --search-close-icon-fg-color: var(--ctp-text);
+  --search-filter-background-color: var(--ctp-mantle);
+  --search-filter-foreground-color: var(--ctp-text);
+  --search-filter-border-color: var(--ctp-surface1);
+  --search-filter-highlight-text-color: var(--ctp-base);
+  --search-filter-highlight-bg-color: var(--accent);
+  --search-filter-backdrop-filter: none;
+  --search-results-foreground-color: var(--ctp-text);
+  --search-results-background-color: var(--ctp-mantle);
+  --search-results-border-color: var(--ctp-surface1);
+  --search-results-backdrop-filter: none;
+
+  --code-keyword-color: var(--ctp-mauve);
+  --code-type-keyword-color: var(--ctp-type);
+  --code-flow-keyword-color: var(--ctp-mauve);
+  --code-comment-color: var(--ctp-comment);
+  --code-preprocessor-color: var(--ctp-macro);
+  --code-string-literal-color: var(--ctp-string);
+  --code-char-literal-color: var(--ctp-char);
+  --code-xml-cdata-color: var(--ctp-text);
+  --code-vhdl-digit-color: var(--ctp-peach);
+  --code-vhdl-char-color: var(--ctp-teal);
+  --code-vhdl-keyword-color: var(--ctp-mauve);
+  --code-vhdl-logic-color: var(--ctp-red);
+  --code-link-color: var(--ctp-type);
+  --code-external-link-color: var(--ctp-type);
+  --fragment-foreground-color: var(--ctp-text);
+  --fragment-background-color: var(--ctp-mantle);
+  --fragment-border-color: var(--ctp-surface0);
+  --fragment-lineno-border-color: var(--ctp-surface0);
+  --fragment-lineno-background-color: transparent;
+  --fragment-lineno-foreground-color: var(--ctp-number);
+  --fragment-lineno-link-fg-color: var(--ctp-number);
+  --fragment-lineno-link-bg-color: transparent;
+  --fragment-lineno-link-hover-fg-color: var(--accent);
+  --fragment-lineno-link-hover-bg-color: transparent;
+  --fragment-copy-ok-color: var(--ctp-green);
+  --fold-line-color: var(--ctp-surface1);
+
+  --tooltip-foreground-color: var(--ctp-text);
+  --tooltip-background-color: var(--ctp-mantle);
+  --tooltip-arrow-background-color: var(--ctp-mantle);
+  --tooltip-border-color: var(--ctp-surface1);
+  --tooltip-doc-color: var(--ctp-subtext1);
+  --tooltip-declaration-color: var(--ctp-green);
+  --tooltip-link-color: var(--accent);
+  --tooltip-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  --tooltip-backdrop-filter: none;
+
+  /* @note, @warning...: a line of its color at the left. */
+  --warning-color-bg: var(--ctp-mantle);
+  --warning-color-hl: var(--ctp-red);
+  --warning-color-text: var(--ctp-text);
+  --note-color-bg: var(--ctp-mantle);
+  --note-color-hl: var(--ctp-blue);
+  --note-color-text: var(--ctp-text);
+  --todo-color-bg: var(--ctp-mantle);
+  --todo-color-hl: var(--ctp-teal);
+  --todo-color-text: var(--ctp-text);
+  --test-color-bg: var(--ctp-mantle);
+  --test-color-hl: var(--ctp-green);
+  --test-color-text: var(--ctp-text);
+  --deprecated-color-bg: var(--ctp-mantle);
+  --deprecated-color-hl: var(--ctp-peach);
+  --deprecated-color-text: var(--ctp-text);
+  --bug-color-bg: var(--ctp-mantle);
+  --bug-color-hl: var(--ctp-red);
+  --bug-color-text: var(--ctp-text);
+  --invariant-color-bg: var(--ctp-mantle);
+  --invariant-color-hl: var(--ctp-mauve);
+  --invariant-color-text: var(--ctp-text);
+  --satisfies-color-bg: var(--ctp-mantle);
+  --satisfies-color-hl: var(--ctp-green);
+  --verifies-color-bg: var(--ctp-mantle);
+  --verifies-color-hl: var(--ctp-green);
+}
+
+/* No relief: neither the gradients of 1.9's images nor shadows. */
+* { text-shadow: none !important; }
+#nav-tree, #nav-tree .selected, #nav-path ul, #main-nav, .sm-dox, .sm-dox a, .sm-dox a:hover,
+.memdoc, dl.reflist dd, .memtitle, .memproto, div.header, .ui-resizable-e, .navpath li {
+  background-image: none !important;
+}
+.memitem, .memproto, .memtitle, .memdoc, .memitem.glow, tr[class^="memdesc"],
+.memberdecls td.glow, .fieldtable tr.glow, div.line.glow {
+  box-shadow: none;
+}
+
+/* Text */
+body, table, div, p, dl { font-size: 15px; line-height: 1.6; }
+a, a:visited { text-decoration: none; }
+.contents a:hover { text-decoration: underline; text-underline-offset: 3px; }
+div.contents { max-width: 68rem; margin: 20px 32px 48px; }
+h1, h2, h3, h4 { font-weight: 650; letter-spacing: -0.01em; }
+.contents h1 { font-size: 1.5em; margin: 1.6em 0 0.5em; }
+.contents h2, h2.groupheader { font-size: 1.25em; }
+h2.groupheader {
+  font-weight: 650; margin-top: 2em; padding-bottom: 6px;
+  border-bottom: 1px solid var(--ctp-surface0); box-shadow: none;
+}
+.memberdecls h2.groupheader { border-bottom: 0; box-shadow: none; }
+hr { border: 0; border-top: 1px solid var(--ctp-surface0); height: 0; }
+::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Header, menu */
+#titlearea { padding: 8px 20px 4px; box-sizing: border-box; background: var(--ctp-mantle); border-bottom: 0; }
+#titlearea table { line-height: 1.3; }
+#projectname { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+#projectnumber { font-size: 13px; font-weight: 400; color: var(--ctp-subtext1); margin-left: 4px; }
+#projectbrief { font-size: 13px; color: var(--ctp-subtext1); }
+#main-nav, #main-menu, .sm-dox { background-color: var(--ctp-mantle); }
+#main-nav { border-bottom: 1px solid var(--ctp-surface0); }
+#main-menu a, #main-menu a:hover { font-weight: 500; border-radius: 6px; }
+#main-menu > li > a:hover, #main-menu ul a:hover { background: var(--ctp-surface0); }
+.sm-dox ul { border: 1px solid var(--ctp-surface1); border-radius: var(--radius); box-shadow: var(--tooltip-shadow); }
+div.header { background: transparent; border-bottom: 0; }
+div.headertitle { padding: 24px 32px 0; }
+div.headertitle > .title, .headertitle .title { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 0; line-height: 1.25; overflow-wrap: anywhere; }
+div.summary { width: auto; max-width: 45%; padding: 8px 16px; font-size: 13px; line-height: 1.6; }
+
+/* The tree, and 1.10's contents of the page: only what is open has the accent. */
+#side-nav { background: var(--ctp-mantle); }
+#nav-tree a, ul.page-outline a { color: var(--ctp-subtext1); }
+#nav-tree a:hover, ul.page-outline a:hover { color: var(--accent); }
+#nav-tree .label, ul.page-outline div.item { font-size: 13px; }
+#nav-tree .item { line-height: 26px; height: 26px; }
+#nav-tree .arrow { color: var(--ctp-overlay1); }
+#nav-tree .selected { background: color-mix(in srgb, var(--accent) 14%, transparent) !important; border-radius: 0 6px 6px 0; box-shadow: inset 3px 0 0 var(--accent); }
+#nav-tree .selected a { color: var(--ctp-text); font-weight: 600; }
+#nav-sync { opacity: 0.5; }
+ul.page-outline li.vis { background: transparent; }
+ul.page-outline li.vis > div.item > a, ul.page-outline li.vis > .item a { color: var(--accent); }
+.ui-resizable-e { width: 4px; background-color: var(--ctp-surface0); }
+#nav-path ul { height: auto; min-height: 30px; background: var(--ctp-mantle); }
+li.footer { font-size: 12px; }
+li.footer img.footer { filter: grayscale(1); }
+
+/* Code */
+div.fragment, pre.fragment {
+  margin: 14px 0; padding: 14px 16px; border-radius: var(--radius); border-color: transparent;
+}
+div.line, pre.fragment { font-size: 13.5px; line-height: 1.6; }
+code, span.tt {
+  font-family: var(--font-family-monospace); font-size: 0.9em; padding: 2px 5px;
+  border-radius: 5px; background: var(--ctp-mantle);
+}
+pre code, .fragment code { padding: 0; background: none; }
+span.lineno { border-right-width: 1px; padding-right: 10px; margin-right: 12px; }
+
+/* Tables, quotes */
+table.markdownTable, table.doxtable { margin: 14px 0; }
+table.markdownTable td, table.markdownTable th, table.doxtable td, table.doxtable th {
+  border: 0; border-bottom: 1px solid var(--ctp-surface0); padding: 8px 16px 8px 12px;
+}
+table.markdownTable th, table.doxtable th { background: transparent; font-size: 13px; color: var(--ctp-subtext1); }
+blockquote { margin: 14px 0; padding: 10px 16px; border-left-width: 3px; border-radius: 0 var(--radius) var(--radius) 0; }
+blockquote p, dl.section p { margin: 0; }
+
+/* The list of members, then each one */
+table.memberdecls { width: 100%; }
+.memItemLeft, .memItemRight, .memTemplItemLeft, .memTemplItemRight, .memTemplParams, .mdescLeft, .mdescRight {
+  background: transparent; border: 0 !important; border-radius: 0 !important;
+}
+.memItemLeft, .memItemRight, .memTemplItemLeft, .memTemplItemRight, .memTemplParams {
+  font-family: var(--font-family-monospace); font-size: 13.5px; padding-top: 8px; padding-bottom: 2px;
+}
+.memItemLeft, .memTemplItemLeft { color: var(--ctp-subtext1); }
+/* A line between them: 1.9 has rows for that, later ones nothing. */
+.memSeparator { display: none; }
+.memberdecls tr[class^="memitem"] > td { border-top: 1px solid var(--ctp-surface0) !important; }
+.mdescRight { padding-bottom: 6px; font-size: 14px; }
+.memtitle {
+  background: transparent; border: 0; padding: 0; margin: 32px 0 8px; font-size: 17px; font-weight: 650;
+}
+.memtitle::after { display: none; }
+.permalink a { opacity: 0.4; }
+.memitem { border: 1px solid var(--ctp-surface0); border-radius: var(--radius); margin: 0 0 24px; border-spacing: 0; }
+.memproto, dl.reflist dt {
+  border: 0; border-radius: var(--radius) var(--radius) 0 0; padding: 12px 14px;
+  font-weight: 500; box-shadow: none;
+}
+.memproto table, .memproto td { font-family: var(--font-family-monospace); font-size: 13.5px; }
+.memproto table.memname { font-weight: 500; }
+.paramname, .paramname em { font-style: normal; }
+.memdoc, dl.reflist dd { border: 0; padding: 6px 16px 12px; }
+dl.reflist { border: 1px solid var(--ctp-surface0); border-radius: var(--radius); }
+dl.reflist dd { margin-bottom: 0; }
+.mlabel { border-radius: 99px; padding: 1px 8px; font-size: 11px; }
+table.params td, table.exception td, table.retval td { padding: 3px 14px 3px 0; }
+table.fieldtable { border-radius: var(--radius); box-shadow: none; }
+
+/* @note, @warning...: 1.9 has a line of a fixed color; the same as later ones. */
+dl.warning, dl.attention, dl.important, dl.note, dl.remark, dl.deprecated, dl.bug, dl.invariant,
+dl.pre, dl.post, dl.todo, dl.test {
+  margin: 14px 0; padding: 10px 16px; border-left: 3px solid var(--mark); border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--ctp-mantle);
+}
+dl.warning, dl.attention, dl.important, dl.bug { --mark: var(--ctp-red); }
+dl.note, dl.remark { --mark: var(--ctp-blue); }
+dl.deprecated { --mark: var(--ctp-peach); }
+dl.todo { --mark: var(--ctp-teal); }
+dl.test { --mark: var(--ctp-green); }
+dl.invariant, dl.pre, dl.post { --mark: var(--ctp-mauve); }
+dl.warning dd, dl.attention dd, dl.important dd, dl.note dd, dl.remark dd, dl.deprecated dd, dl.bug dd,
+dl.invariant dd, dl.pre dd, dl.post dd, dl.todo dd, dl.test dd { margin: 0; }
+
+/* What is wide scrolls in its place, the page doesn't. */
+.contents img { max-width: 100%; height: auto; }
+.contents img[usemap] { max-width: none; }
+.memitem { display: block !important; }
+.memtitle { overflow-wrap: anywhere; }
+.memproto, div.dyncontent, div.dotgraph { overflow-x: auto; }
+table.markdownTable, table.doxtable { display: block; width: fit-content; max-width: 100%; overflow-x: auto; }
+/* Types: as wide as they are, up to a part of the page. */
+.memItemLeft, .memTemplItemLeft { white-space: normal; }
+.memItemRight, .memTemplItemRight { width: 78% !important; overflow-wrap: anywhere; }
+.mdescRight { width: auto; }
+
+/* Lists of classes and files */
+div.directory { border: 0; margin: 10px 0; }
+.directory table { width: 100%; }
+.directory tr { border-bottom: 1px solid var(--ctp-surface0); }
+.directory td.entry, .directory td.desc { padding-top: 6px; padding-bottom: 6px; border-left: 0; }
+.directory .levels, .directory .levels span { font-size: 13px; }
+.icon { border-radius: 5px; background-color: var(--ctp-surface0); color: var(--accent); }
+
+/* Diagrams. Doxygen's own is a picture for a white page: its white becomes the page's
+   color. Graphviz's have graph.css in them, a document apart: it follows the system, not the
+   page's button, so its colors are turned around when they differ. */
+img[usemap] { mix-blend-mode: var(--picture-blend); filter: var(--picture-filter); }
+html.light-mode iframe, html.dark-mode iframe { color-scheme: light dark; }
+@media (prefers-color-scheme: light) { html.dark-mode iframe { filter: invert(1) hue-rotate(180deg); } }
+@media (prefers-color-scheme: dark) { html.light-mode iframe { filter: invert(1) hue-rotate(180deg); } }
+div.dynheader { margin-top: 12px; }
+#MSearchBox { border-radius: 6px; }
+#MSearchBox:focus-within, .sm-dox a:focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 1px; }
+#MSearchResultsWindow, #MSearchSelectWindow { border-radius: var(--radius); }
+
+/* A phone: the menu has the same as the tree. */
+@media (max-width: 767px) {
+  #side-nav, #page-nav { display: none; }
+  #container { display: block; }
+  #doc-content { margin-left: 0 !important; width: auto !important; }
+  div.summary { display: none; }
+  div.contents { margin: 16px 16px 40px; }
+  div.headertitle { padding: 16px 16px 0; }
+  .contents { overflow-wrap: break-word; }
+  /* The type of a member over its name. */
+  .memberdecls tr[class^="memitem"] > td, .memberdecls tr[class^="memdesc"] > td, .memberdecls tr[class^="memtemplate"] > td {
+    display: block; width: auto; text-align: left; overflow-wrap: anywhere;
+  }
+  .memberdecls tr[class^="memitem"] > td + td { border-top: 0 !important; padding-top: 0; }
+  .memberdecls .mdescLeft, .memberdecls .memItemLeft:empty { display: none !important; }
+}

@@ -1,0 +1,26 @@
+/* A diagram of Graphviz, by the colors that Doxygen gives to each thing. */
+text { fill: var(--ctp-text); font-family: Helvetica, Arial, sans-serif; }
+polygon, path, polyline { stroke-linejoin: round; }
+.graph > polygon { fill: transparent; stroke: none; }
+.node polygon, .node path { fill: var(--ctp-mantle); stroke: var(--ctp-surface2); }
+.node a:hover polygon, .node a:hover path { stroke: var(--accent); }
+/* The page's own class or file. */
+.node [fill="#999999"] { fill: var(--ctp-surface0); stroke: var(--accent); }
+/* Not documented; cut short. */
+.node [stroke="#999999"] { stroke-dasharray: 3, 2; }
+.node [stroke="red"], .node [stroke="#ff0000"] { stroke: var(--ctp-red); }
+
+.edge path { stroke: var(--ctp-overlay1); }
+.edge polygon { fill: var(--ctp-overlay1); stroke: var(--ctp-overlay1); }
+.edge text { fill: var(--ctp-subtext1); }
+/* public, protected and private inheritance; uses; an instance of a template */
+.edge [stroke="#63b8ff"], .edge [stroke="steelblue1"] { stroke: var(--ctp-blue); }
+.edge [fill="#63b8ff"], .edge [fill="steelblue1"] { fill: var(--ctp-blue); }
+.edge [stroke="darkgreen"], .edge [stroke="#006400"] { stroke: var(--ctp-green); }
+.edge [fill="darkgreen"], .edge [fill="#006400"] { fill: var(--ctp-green); }
+.edge [stroke="#8b1a1a"] { stroke: var(--ctp-red); }
+.edge [fill="#8b1a1a"] { fill: var(--ctp-red); }
+.edge [stroke="#9a32cd"] { stroke: var(--ctp-mauve); }
+.edge [fill="#9a32cd"] { fill: var(--ctp-mauve); }
+.edge [stroke="orange"], .edge [stroke="#ffa500"] { stroke: var(--ctp-peach); }
+.edge [fill="orange"], .edge [fill="#ffa500"] { fill: var(--ctp-peach); }

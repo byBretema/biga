@@ -315,6 +315,79 @@ With plain CMake, configure with `-D BIGA_ENABLE_COVERAGE=ON`, then
 `cmake --build <dir> --target coverage`. The project needs `biga_setup_testing()`, as
 the template has.
 
+## Documentation
+
+```sh
+biga doc          # a web of your libraries, in <build>/doc/html/
+biga doc --open   # and open it in the browser
+biga doc --show   # and print what has no comment, and the warnings
+```
+
+It needs [Doxygen](https://www.doxygen.nl/download.html): `apt install doxygen`,
+`brew install doxygen` or `winget install DimitriVanHeesch.Doxygen`. Only `biga doc` looks
+for it, so the rest takes the same time with it or without it.
+
+The web has the public headers of your libraries, with or without comments, and the
+project's `README.md` as its first page, empty without one. The page of each header says how to include it.
+Programs, plugins, tests, dependencies, [`EXCLUDE`d files](targets.md#which-files-are-compiled)
+and [legacy directories](migrating.md) aren't in it. A project without libraries has
+nothing to document.
+
+```cpp
+/// Adds two numbers.
+/// @param a the first one
+int sum(int a, int b);
+```
+
+It also writes two lists, next to the web, and the console says how many each has:
+
+- `<build>/doc/missing.txt`: the classes, functions... without a comment.
+- `<build>/doc/warnings.txt`: mistakes, such as a `@param` that doesn't exist.
+
+`--show` prints them, by file. To make it fail when Doxygen has warnings, as a CI may want:
+`set(DOXYGEN_WARN_AS_ERROR FAIL_ON_WARNINGS)`, in the file below, and `biga doc --show`, so
+that the log has them.
+
+All of Doxygen's options are in `cmake/doxygen.cmake`, commented out, each with its value
+and what it does. To change one, take off its `#`:
+
+```cmake
+# Diagrams of classes and calls: needs Graphviz installed. The options below need this one
+set(DOXYGEN_HAVE_DOT YES)
+```
+
+The file has the options of Doxygen 1.18, and works with any version. If yours doesn't have
+one that you turned on, `biga doc` leaves it out and says so in `warnings.txt`. A newer
+option can be added by hand, as `DOXYGEN_<option>`.
+
+The look is the [Catppuccin](https://catppuccin.com) theme, light (Latte) or dark (Mocha) as
+your system, with a button to change it. It needs Doxygen 1.9.5 or newer: an older one keeps its own look.
+The diagrams have it too, Graphviz's (`DOXYGEN_HAVE_DOT`) as well: of your CSS, they take the `--accent`.
+To change something in the pages, add your CSS after biga's:
+
+```cmake
+set(DOXYGEN_HTML_EXTRA_STYLESHEET biga.css docs/web.css)
+```
+
+```css
+/* docs/web.css */
+html:root { --accent: var(--ctp-red); }
+```
+
+`set(DOXYGEN_HTML_EXTRA_STYLESHEET "")` goes back to Doxygen's look.
+
+`set(DOXYGEN_INPUT docs)` adds the Markdown pages in `docs/`, which the links in your
+`README.md` may need.
+
+Formulas (`@f$ x^2 @f$`) need LaTeX installed, or `set(DOXYGEN_USE_MATHJAX YES)`: the
+browser draws them, with a script from the internet.
+
+A project made with an earlier biga doesn't have the file, and works without it. To add
+it, run `biga init --force` in the project: it keeps your files.
+
+Without `biga`: `cmake --build --preset debug --target <project>_doc`. If you
+have a library named `doc`, it's `biga_<project>_doc`.
+
 ## Crashes
 
 ```sh

@@ -55,6 +55,7 @@ CMakePresets.json     build presets: biga's (included), then yours
 cmake/biga/           owned by biga, replaced by `biga upgrade`: don't edit it
 cmake/deps.cmake      the third-party dependencies, one block each
 cmake/deps.lock       the commit of each dependency (written by configure)
+cmake/doxygen.cmake   the options of `biga doc`, all of them
 cmake/patches/        your changes to dependencies
 cmake/vendor/         the dependencies' sources, if you want them (biga vendor)
 projects/<name>/      one target per directory: an executable or a library
@@ -105,8 +106,8 @@ cmake --workflow --preset debug  # all three
 ```sh
 biga self update             # update to the latest release
 biga self update <version>   # or to a given one
-biga docs                    # the topics of these docs, offline
-biga docs migrating          # print one
+biga self docs               # the topics of these docs, offline
+biga self docs migrating     # print one
 ```
 
 `Tab` completes its commands, flags, targets and dependencies once your shell loads what
