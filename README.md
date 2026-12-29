@@ -159,8 +159,7 @@ The `biga` command only starts things. What builds your project is CMake, with y
 
 ## Next to other languages' tools
 
-If you come from Cargo or Go, this is where things are (–: nothing we know of in the tool
-itself):
+If you come from Cargo or Go, this is where things are:
 
 | | biga (C++) | Cargo (Rust) | Go | Zig | Odin | npm (Node) |
 |---|---|---|---|---|---|---|
@@ -201,8 +200,9 @@ code. This is what biga does about it:
   [warns you](docs/dependencies.md#two-versions-of-one-dependency) if another
   dependency wants a different one. Which one is right is up to you.
 - **There's no `biga add json`.** C++ has several package collections and none is the
-  standard one, so you say the repository: `biga add nlohmann/json`. That's GitHub;
-  GitLab, Bitbucket, Codeberg and any git URL [work too](docs/dependencies.md#biga-add).
+  standard one, so you say the repository: `biga add nlohmann/json`. That's
+  GitHub, the default (or `gh:`). There's also GitLab (`gl:`), Bitbucket (`bb:`), Codeberg
+  (`cb:`) and any git URL: [how to write each one](docs/dependencies.md#biga-add).
 - **Libraries have options.** Each has its own build files, with its own switches for
   tests, codecs or how it's linked. biga turns off what it knows it can, such as tests,
   and leaves the rest to you, in [`OPTIONS`](docs/dependencies.md#options).
