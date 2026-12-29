@@ -4,17 +4,11 @@ biga follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a biga accepts requests
 for its own minor and, from 0.10, the one before it.
 
-## 0.17.3
+## 0.17.2
 
 Added:
 - A warning when a dependency carries its own copy of another one you import, in another
   version, and a program gets both: spdlog and fmt. It names the options that may fix it.
-
-Fixed:
-- `cmake/deps.lock` also keeps the lines of dependencies that another file of `cmake/`, or a
-  project inside yours, imports only on another system.
-
-## 0.17.2
 
 Fixed:
 - `biga test util`, with a library `util` and a test `test_util`, built the library, ran no
@@ -32,7 +26,8 @@ Fixed:
 - Two targets with the same `biga_runtime_files()` stopped every build with Ninja.
 - After `biga build --asan --tsan`, which can't be, every later build failed too: the build dir
   goes back to the sanitizers it had.
-- `cmake/deps.lock` lost the lines of dependencies imported only on another system.
+- `cmake/deps.lock` lost the lines of dependencies imported only on another system, in
+  `cmake/deps.cmake`, another file of `cmake/` or a project inside yours.
 - A dependency saw biga's own variables: libpng up to 1.6.44 didn't build.
 - With `--deps-cache`: a moved tag wasn't followed after deleting its lock line; simdjson 3, which
   doesn't install its headers, didn't compile; and with other generators than Ninja, a change in a
