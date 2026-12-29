@@ -459,7 +459,7 @@ foreach(case_args_regex
   list(GET case_args_regex 2 regex)
   string(REPLACE "," ";" args "${args}")
   add_test(NAME deps_build_type_${case}
-    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B deps_build_type_${case} -G Ninja
+    COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B deps_build_type_${case} -G Ninja --log-level=VERBOSE
       -D CASE=deps_build_type ${args} -D "BIGA_DEPS_DIR=${deps_dir}" -D BIGA_DEPS_LOCK=)
   set_tests_properties(deps_build_type_${case} PROPERTIES PASS_REGULAR_EXPRESSION "${regex}")
 endforeach()
@@ -545,6 +545,12 @@ add_test(NAME dep_licenses
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_licenses" -P "${CMAKE_CURRENT_SOURCE_DIR}/licenses.cmake")
 set_tests_properties(dep_licenses PROPERTIES PASS_REGULAR_EXPRESSION "licenses: checked")
+
+# The configure log: what isn't the default, no title without lines, no empty ones.
+add_test(NAME configure_log
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/configure_log" -P "${CMAKE_CURRENT_SOURCE_DIR}/configure_log.cmake")
+set_tests_properties(configure_log PROPERTIES PASS_REGULAR_EXPRESSION "configure log: checked")
 
 add_test(NAME project_doc
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
@@ -716,15 +722,15 @@ if(NOT WIN32 AND NOT APPLE)
     COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B launcher_user ${linker_args}
       -D CMAKE_CXX_COMPILER_LAUNCHER=env)
   set_tests_properties(launcher_user PROPERTIES
-    PASS_REGULAR_EXPRESSION "Launcher: set by the project or environment \\(CXX: env\\)"
-    FAIL_REGULAR_EXPRESSION "Compiler cache -> [^\n]*CXX")
+    PASS_REGULAR_EXPRESSION "Launcher +-> set by the project or environment \\(CXX: env\\)"
+    FAIL_REGULAR_EXPRESSION "Compiler cache +-> [^\n]*CXX")
   # ccache's own cache dir, not one biga picks.
   find_program(ccache_exe ccache)
   if(ccache_exe)
     add_test(NAME ccache_dir_own
       COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B ccache_dir_own ${linker_args})
     set_tests_properties(ccache_dir_own PROPERTIES
-      PASS_REGULAR_EXPRESSION "Compiler cache -> ccache [^\n]*cache: ccache's own\\)")
+      PASS_REGULAR_EXPRESSION "Compiler cache +-> ccache [^\n]*cache: ccache's own\\)")
     set(ccache_dir_tests ccache_dir_own)
     # Two worktrees of one project share it, debug info included, as the
     # docs set it up (ccache's base_dir, the user's prefix map); biga adds none.
@@ -748,16 +754,16 @@ endif()
 set(cache_args -G Ninja -D "BIGA_DEPS_DIR=${deps_dir}" -D BIGA_DEPS_LOCK= -D COMPAT=${biga_major_minor})
 find_program(sccache_exe sccache)
 set(sccache_regex "BIGA_COMPILER_CACHE=sccache:[ \n]+not[ \n]+found")
-set(sccache_remote_regex "Compiler cache -> ccache|Compiler cache -> none")
+set(sccache_remote_regex "Compiler cache +-> ccache|Compiler cache +-> none")
 if(sccache_exe)
-  set(sccache_regex "Compiler cache -> sccache for C, CXX \\([^\n]*cache: local")
-  set(sccache_remote_regex "Compiler cache -> sccache for C, CXX \\([^\n]*cache: remote, SCCACHE_REDIS_ENDPOINT")
+  set(sccache_regex "Compiler cache +-> sccache for C, CXX \\([^\n]*cache: local")
+  set(sccache_remote_regex "Compiler cache +-> sccache for C, CXX \\([^\n]*cache: remote, SCCACHE_REDIS_ENDPOINT")
 endif()
 foreach(case_args_regex
-    "none|-DBIGA_COMPILER_CACHE=none|Compiler cache -> none \\(BIGA_COMPILER_CACHE\\)"
+    "none|-DBIGA_COMPILER_CACHE=none|Compiler cache +-> none \\(BIGA_COMPILER_CACHE\\)"
     "unknown_refused|-DBIGA_COMPILER_CACHE=buildcache|auto, ccache, sccache or none, got 'buildcache'"
     "sccache|-DBIGA_COMPILER_CACHE=sccache|${sccache_regex}"
-    "use_ccache_gone|-DBIGA_USE_CCACHE=OFF|BIGA_USE_CCACHE[ \n]+is[ \n]+gone:.*\\(taken[ \n]+as[ \n]+none\\).*Compiler cache -> none")
+    "use_ccache_gone|-DBIGA_USE_CCACHE=OFF|BIGA_USE_CCACHE[ \n]+is[ \n]+gone:.*\\(taken[ \n]+as[ \n]+none\\).*Compiler cache +-> none")
   string(REPLACE "|" ";" case_args_regex "${case_args_regex}")
   list(GET case_args_regex 0 case)
   list(GET case_args_regex 1 args)
@@ -1163,7 +1169,7 @@ add_test(NAME warnings_project_default
   COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B warnings_project_default -G Ninja
     -D PROJECT_WARNINGS=baseline -D "BIGA_DEPS_DIR=${deps_dir}" -D BIGA_DEPS_LOCK=)
 add_test(NAME warnings_project_default_overridden
-  COMMAND ${CMAKE_COMMAND} -S "${fixtures}/api_misuse" -B warnings_project_default -D BIGA_WARNINGS=strict)
+  COMMAND ${CMAKE_COMMAND} -S "${fixtures}/api_misuse" -B warnings_project_default -D BIGA_WARNINGS=strict --log-level=VERBOSE)
 set_tests_properties(warnings_project_default PROPERTIES FIXTURES_SETUP warnings_project_default
   PASS_REGULAR_EXPRESSION "Warnings +-> baseline" FAIL_REGULAR_EXPRESSION "CMake Error")
 set_tests_properties(warnings_project_default_overridden PROPERTIES FIXTURES_REQUIRED warnings_project_default
@@ -1175,7 +1181,7 @@ add_test(NAME options_default_followed_seed
   COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B options_default_followed -G Ninja
     -D PROJECT_WARNINGS=baseline -D "BIGA_DEPS_DIR=${deps_dir}" -D BIGA_DEPS_LOCK=)
 add_test(NAME options_default_followed
-  COMMAND ${CMAKE_COMMAND} -S "${fixtures}/api_misuse" -B options_default_followed -U PROJECT_WARNINGS
+  COMMAND ${CMAKE_COMMAND} -S "${fixtures}/api_misuse" -B options_default_followed -U PROJECT_WARNINGS --log-level=VERBOSE
     -D __biga_configured_version:INTERNAL=0.9.0)
 set_tests_properties(options_default_followed_seed PROPERTIES FIXTURES_SETUP options_default_followed
   PASS_REGULAR_EXPRESSION "Warnings +-> baseline" FAIL_REGULAR_EXPRESSION "CMake Error")

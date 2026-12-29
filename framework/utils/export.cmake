@@ -59,7 +59,7 @@ function(biga_setup_export)
   __biga_check_installed_lto(${targets})
   __biga_check_legacy_interfaces(${targets})
   if(NOT targets)
-    biga_log_status("No targets registered for export")
+    __biga_log_default("No targets registered for export")
     return()
   endif()
 

@@ -16,5 +16,3 @@ if(PROJECT_IS_TOP_LEVEL)
 endif()
 
 biga_setup_export()
-
-biga_log_header("Done!")

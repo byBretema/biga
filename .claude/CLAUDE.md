@@ -15,7 +15,7 @@ Detail loads with matching files; read it first when a task needs it without tou
 
 ## Verify
 - `just [preset=<preset>] [asan=true ...] test [<fixture>...]` (root justfile; = `cmake -S tests -B .build/tests -D BIGA_TEST_PRESET=<preset> -D "BIGA_TEST_CHECKS=-DBIGA_WARNINGS_AS_ERRORS=ON;..." && ctest --test-dir .build/tests -j 4`), with defaults (strict) and `asan=true ubsan=true`.
-- Read the configure log (sections `Toolchain`, `Dependencies`, `Export`).
+- Read the configure log (sections `Toolchain`, `Dependencies`, `Export`); a value that is the default is only there with `--log-level=VERBOSE` (`__biga_log_default`), a title only with a line under it (`__biga_log_line`).
 
 ## Gotchas
 - `compile_commands.json` reaches the root via the `compile_commands` target, which compiled `biga_make_*` targets depend on (GLOBAL `__biga_compile_commands`; `biga coverage` turns it off for its build dir): `--target <x>` refreshes it too. Dep targets get `EXPORT_COMPILE_COMMANDS` OFF after their add (`__biga_quiet_dep`, walks the dep's dirs; a biga dep's `biga_post_project` turns the variable back on): own sources only. Same walk: `-w`/`/w` unless `BIGA_DEPS_WARNINGS` (MSVC: the dep's own `/W<n>`/`/Wall`/`/WX` stripped from `COMPILE_OPTIONS` first, else D9025 per file).

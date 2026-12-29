@@ -19,4 +19,3 @@ endif()
 # An app: its libs are its own, so no package, no headers.
 biga_setup_export(NO_PACKAGE)
 
-biga_log_header("Done!")

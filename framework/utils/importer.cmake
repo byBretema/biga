@@ -52,7 +52,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/dep_cache.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/deps_graph.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/dep_store.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vendor.cmake")
-find_package(Git REQUIRED)
+find_package(Git QUIET REQUIRED)
 
 # Sources are shared across build dirs (BIGA_DEPS_DIR); build trees are not.
 set(FETCHCONTENT_BASE_DIR "${CMAKE_BINARY_DIR}/_deps")

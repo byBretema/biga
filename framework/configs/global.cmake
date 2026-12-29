@@ -16,6 +16,7 @@ endif()
 # DLLs next to exes on Windows. The project's or a parent's choice wins, each
 # on its own.
 set(__out_dirs "")
+set(__out_dirs_log __biga_log_default)
 foreach(__kind_dir "RUNTIME=bin=exes and DLLs" "LIBRARY=lib=shared libs" "ARCHIVE=lib=static libs")
   string(REPLACE "=" ";" __kind_dir "${__kind_dir}")
   list(GET __kind_dir 0 __kind)
@@ -24,6 +25,7 @@ foreach(__kind_dir "RUNTIME=bin=exes and DLLs" "LIBRARY=lib=shared libs" "ARCHIV
   set(__by "")
   if(CMAKE_${__kind}_OUTPUT_DIRECTORY)
     set(__by " (set before biga_post_project)")
+    set(__out_dirs_log biga_log_status)
   else()
     set(CMAKE_${__kind}_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${__dir}")
   endif()
@@ -34,7 +36,7 @@ foreach(__kind_dir "RUNTIME=bin=exes and DLLs" "LIBRARY=lib=shared libs" "ARCHIV
   list(APPEND __out_dirs "${__what} -> ${__dir}/${__by}")
 endforeach()
 list(JOIN __out_dirs ", " __out_dirs)
-biga_log_status("Output dirs: ${__out_dirs}")
+cmake_language(CALL ${__out_dirs_log} "Output dirs: ${__out_dirs}")
 
 # Clang's ASan on Windows rejects the debug CRT (/MDd, /MTd), and every
 # object must use the same CRT: the release one for the whole tree, deps too.

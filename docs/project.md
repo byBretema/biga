@@ -230,8 +230,11 @@ does: `biga_log_status("SDK -> ${sdk_dir}")`.
 | `biga_log_warning` | A warning. |
 | `biga_log_error` | An error: configure goes on, but generates nothing. |
 | `biga_log_fatal` | An error that stops configure. |
-| `biga_log_header` | A `[ section ]` title. |
+| `biga_log_header` | A `[ section ]` title, printed with the first `biga_log_status` line after it. |
 | `biga_log_ln()` | An empty line. |
+
+biga's log has what is particular to your build, and leaves out what has its default value:
+warnings, hardening, C++ standard... `cmake --preset debug --log-level=VERBOSE` shows it all.
 
 `-D BIGA_PRE_LOG_TAG=<text>` puts a text before each line of biga's log, to tell it from
 a parent project's.
