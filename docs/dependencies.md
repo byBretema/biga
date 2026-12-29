@@ -237,6 +237,24 @@ them does it only if its targets are missing. Move that one after the others in
 - A missing header or file that the library's build generates: a later one reads it from
   the library's build directory.
 
+**A copy inside another library.** Some carry one in their own sources: spdlog has its own
+fmt. With another version of fmt in the same program, it may not link
+(`undefined symbol: ... fmt::v11`) or fail at run time, so configure warns:
+
+```
+biga warning: maybe: spdlog::spdlog uses its own copy of fmt::fmt (include/spdlog/fmt/bundled),
+not your 11.2.0, and they differ: [...] It may use yours with one of these in its OPTIONS:
+SPDLOG_FMT_EXTERNAL, SPDLOG_FMT_EXTERNAL_HO, and import fmt::fmt before it
+```
+
+`maybe`, because the copy may be there and not used. biga compares the headers of the
+libraries it fetches, not of those of your system. The fix is the library's option, with
+yours imported first:
+
+```cmake
+biga_import_dependency(spdlog::spdlog ... OPTIONS SPDLOG_FMT_EXTERNAL=ON)
+```
+
 ## Keywords of biga_import_dependency
 
 | Keyword | |
@@ -758,6 +776,8 @@ file. Everyone then builds the same code, even if a tag moves or `TAG` is a bran
 - **To follow a moved tag**, delete its line and run `biga clean --deps`. The next
   configure fetches it again.
 - **If you change a URL or a `TAG`**, its line is updated for you.
+- **A dependency inside `if(WIN32)`** keeps its line when you configure on another system.
+  That works for imports written in a `.cmake` file of the project's `cmake/` directory.
 - **If configure says the lock is stale**, the tag was moved and the server doesn't give
   the old commit any more. Delete the line.
 

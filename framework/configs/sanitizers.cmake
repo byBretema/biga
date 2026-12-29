@@ -3,6 +3,31 @@
 # uninitialized memory inside them, are not (MSan reports false positives
 # for whatever uninstrumented code initializes).
 
+# Stops, with the sanitizers of this build dir as its last good configure had them
+# (none: their defaults). Else the ones just refused stay in the cache and every
+# later configure fails too.
+function(__biga_san_refuse)
+  set(was "$CACHE{__biga_san_good}")
+  set(on "")
+  foreach(name ASAN UBSAN TSAN MSAN LSAN)
+    if(was MATCHES "(^|;)${name}=([^;]*)")
+      set_property(CACHE BIGA_ENABLE_${name} PROPERTY VALUE "${CMAKE_MATCH_2}")
+      if(CMAKE_MATCH_2)
+        list(APPEND on ${name})
+      endif()
+    else()
+      unset(BIGA_ENABLE_${name} CACHE)
+    endif()
+  endforeach()
+  string(JOIN ", " on ${on})
+  string(TOLOWER "${on}" on)
+  if(on STREQUAL "")
+    set(on none)
+  endif()
+  string(CONCAT text ${ARGN})
+  biga_log_fatal("${text}. Not changed: this build dir's sanitizers are the ones it had (${on})")
+endfunction()
+
 set(__biga_san_flags "")
 foreach(__san ASAN=address UBSAN=undefined TSAN=thread MSAN=memory LSAN=leak)
   string(REPLACE "=" ";" __san "${__san}")
@@ -15,10 +40,10 @@ endforeach()
 list(JOIN __biga_san_flags "," __biga_san_flags)
 
 if(BIGA_ENABLE_TSAN AND (BIGA_ENABLE_ASAN OR BIGA_ENABLE_MSAN OR BIGA_ENABLE_LSAN))
-  biga_log_fatal("BIGA_ENABLE_TSAN: TSan can't be combined with ASan, MSan or LSan")
+  __biga_san_refuse("BIGA_ENABLE_TSAN: TSan can't be combined with ASan, MSan or LSan")
 endif()
 if(BIGA_ENABLE_MSAN AND (BIGA_ENABLE_ASAN OR BIGA_ENABLE_LSAN))
-  biga_log_fatal("BIGA_ENABLE_MSAN: MSan can't be combined with ASan or LSan")
+  __biga_san_refuse("BIGA_ENABLE_MSAN: MSan can't be combined with ASan or LSan")
 endif()
 
 # CMake links clang-cl with the linker, not the driver, so the runtime the
@@ -61,10 +86,10 @@ endif()
 
 if(MSVC)
   if(BIGA_ENABLE_TSAN OR BIGA_ENABLE_MSAN OR BIGA_ENABLE_LSAN)
-    biga_log_fatal("MSVC and clang-cl only have ASan and UBSan (UBSan: clang-cl only)")
+    __biga_san_refuse("MSVC and clang-cl only have ASan and UBSan (UBSan: clang-cl only)")
   endif()
   if(BIGA_ENABLE_UBSAN AND NOT __biga_san_clang_cl)
-    biga_log_fatal("BIGA_ENABLE_UBSAN: MSVC has no UBSan (clang-cl has)")
+    __biga_san_refuse("BIGA_ENABLE_UBSAN: MSVC has no UBSan (clang-cl has)")
   endif()
   # /fsanitize=address rejects CMake's Debug /RTC*. Deps keep theirs (no ASan).
   if(BIGA_ENABLE_ASAN)
@@ -90,7 +115,7 @@ if(MSVC)
       PATHS "${__san_cxx_dir}" "${__clang_cl_rt_dir}" NO_DEFAULT_PATH NO_CACHE)
   endif()
 elseif(BIGA_ENABLE_MSAN AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-  biga_log_fatal("BIGA_ENABLE_MSAN: MSan needs Clang (CC=clang CXX=clang++), not ${CMAKE_CXX_COMPILER_ID}")
+  __biga_san_refuse("BIGA_ENABLE_MSAN: MSan needs Clang (CC=clang CXX=clang++), not ${CMAKE_CXX_COMPILER_ID}")
 elseif(__biga_san_flags)
   # Not every toolchain ships the runtimes (MinGW GCC, for one; TSan, MSan
   # and LSan only exist on some platforms).
@@ -102,10 +127,17 @@ elseif(__biga_san_flags)
   unset(CMAKE_REQUIRED_FLAGS)
   unset(CMAKE_REQUIRED_QUIET)
   if(NOT ${__san_ok})
-    biga_log_fatal("${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} can't build with -fsanitize=${__biga_san_flags}: "
+    __biga_san_refuse("${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} can't build with -fsanitize=${__biga_san_flags}: "
       "this toolchain has no runtime for it on this platform (BIGA_ENABLE_*SAN)")
   endif()
 endif()
+
+set(__biga_san_was "")
+foreach(__san ASAN UBSAN TSAN MSAN LSAN)
+  list(APPEND __biga_san_was "${__san}=${BIGA_ENABLE_${__san}}")
+endforeach()
+set(__biga_san_good "${__biga_san_was}" CACHE INTERNAL "")
+unset(__biga_san_was)
 
 function(__biga_setup_sanitizers project_name)
 

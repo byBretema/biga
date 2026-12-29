@@ -54,6 +54,8 @@ foreach(name IN LISTS BIGA_DEP_ALIASES)
 endforeach()
 
 get_cmake_property(cache_before CACHE_VARIABLES)
+__biga_store_outer()
+list(REMOVE_ITEM __biga_outer cache_biga cache_before name real)
 __biga_build_dep(${BIGA_DEP_NAME} ${BIGA_DEP_ID} "${BIGA_DEP_SRC}" "${BIGA_DEP_BUILD_TYPE}" ${BIGA_DEP_CMAKE_OPTIONS})
 __biga_build_installed("${BIGA_DEP_SRC}")
 __biga_split_dep_exes()
