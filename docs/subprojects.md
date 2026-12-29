@@ -46,3 +46,6 @@ dependency:
 - **Options**: the parent's `BIGA_*` options apply to the whole tree. A default the
   child sets for itself isn't applied, and the configure log says so if it
   differs.
+- **C++ standard**: each project sets its own with
+  [`BIGA_CXX_STANDARD`](configuration.md#customizing). One that doesn't takes the
+  parent's: set it if your code needs a newer one.

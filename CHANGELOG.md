@@ -19,6 +19,57 @@ Added:
   it does, to change there. Projects made before don't have it, nor need it: `biga init
   --force` in the project adds it.
 
+## 0.17.2
+
+Added:
+- A warning when a dependency carries its own copy of another one you import, in another
+  version, and a program gets both: spdlog and fmt. It names the options that may fix it.
+
+Fixed:
+- `biga test util`, with a library `util` and a test `test_util`, built the library, ran no
+  test and passed. It runs the test, and a name without tests fails.
+- `biga run`, `biga build` and `biga test` in a copy of a project used the original's build. They say so.
+- `biga clean --deps` deleted a dependency with your changes when git refused to read it (another user's
+  files), and one with a stash.
+- `biga remove` took out a dependency still used in a generator expression, and comments
+  above it about others.
+- `biga run` gave a program 0.25 s to end after Ctrl+C, and lost its exit code.
+- `biga run --preset <name>` ran another preset's program if that one doesn't inherit biga's.
+- An installed program could miss a library of a biga project inside yours, and an installed
+  library that uses one didn't configure if it was added with `add_subdirectory()`.
+- An example of several files took the libraries it uses out of the package.
+- Two targets with the same `biga_runtime_files()` stopped every build with Ninja.
+- After `biga build --asan --tsan`, which can't be, every later build failed too: the build dir
+  goes back to the sanitizers it had.
+- `cmake/deps.lock` lost the lines of dependencies imported only on another system, in
+  `cmake/deps.cmake`, another file of `cmake/` or a project inside yours.
+- A dependency saw biga's own variables: libpng up to 1.6.44 didn't build.
+- With `--deps-cache`: a moved tag wasn't followed after deleting its lock line; simdjson 3, which
+  doesn't install its headers, didn't compile; and with other generators than Ninja, a change in a
+  header of yours that a dependency includes didn't rebuild it.
+- An installed program didn't start if it used a prebuilt `.so` without a SONAME.
+- `BIGA_DEPS_MIRROR` in a directory failed for submodules, and a `REPOSITORY` with a space always.
+- `PCH` in a target with C files; `biga_runtime_files(GENERATED)` with Makefiles; an unsaved
+  file in Emacs broke the build.
+- Commands ended in a Python error with a `CMakeLists.txt` that isn't UTF-8, without CMake,
+  or with output in Windows' old encoding.
+- `biga user` left presets that CMake can't read if `CMakeUserPresets.json` was of version 3
+  or had one of that name.
+- `biga new`: a root `CMakeLists.txt` with Windows line endings keeps them, `project("name")`
+  works, and `biga new test` and other names that CMake has are refused.
+- `biga update` without a terminal fails if it couldn't look for the updates.
+
+Changed:
+- The README has what the command line does, and a comparison with other languages' tools.
+- The program that `biga new` makes says hello, and the library has a function: with MSVC, one
+  that exported nothing couldn't be linked (`LNK1104`).
+- `biga coverage` takes `--clang`, `--gcc` and `--msvc`, and says it at configure if Clang's
+  coverage runtime isn't installed.
+- A name in `DEPS` that no target has gets a suggestion.
+- The template's `.clang-tidy` leaves out `bugprone-exception-escape`: it warned of most `main()`.
+  GCC and Clang themselves warn of a `throw` in a destructor or a `noexcept` function.
+- `biga build util --release app`: names can go after a flag. A flag with a typo gets a suggestion.
+
 ## 0.17.1
 
 Added:

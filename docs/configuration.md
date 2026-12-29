@@ -17,7 +17,8 @@ biga build --fresh            # start again from the defaults
 ```
 
 Each preset builds in `.build/<preset>/`. Checks stay on in that directory until you
-change them or use `--fresh`.
+change them or use `--fresh`. If biga refuses a combination of sanitizers, that directory
+keeps the ones it had.
 
 | Flag | Option | Default | |
 |---|---|---|---|
@@ -292,16 +293,18 @@ newest `clang-tidy-<n>`. `CLANG_TIDY=<path>` in the environment picks one.
 ## Coverage
 
 ```sh
-biga coverage
+biga coverage                 # with your default compiler
+biga coverage --clang         # or --gcc, --msvc: in .build/coverage-clang/
 ```
 
 It builds in `.build/coverage/`, runs the tests, and prints which lines of your
 executables and libraries they ran. The HTML report is
-`.build/coverage/coverage/html/index.html`.
+`.build/coverage/coverage/html/index.html`. It uses the `debug` preset, whichever you use
+for the rest.
 
 | Compiler | Tool to install |
 |---|---|
-| Clang, clang-cl | `llvm-cov` and `llvm-profdata`, of the same version |
+| Clang, clang-cl | `llvm-cov`, `llvm-profdata` and the runtime (`libclang-rt-<n>-dev` in Debian and Ubuntu), of the same version |
 | Apple's Clang | None: Xcode has them |
 | GCC | [gcovr](https://gcovr.com) 8.4+: `pip install gcovr` |
 | MSVC | [OpenCppCoverage](https://github.com/OpenCppCoverage/OpenCppCoverage): `choco install opencppcoverage` |

@@ -7,6 +7,7 @@ import atexit
 import contextlib
 import difflib
 import hashlib
+import io
 import json
 import math
 import os
@@ -61,6 +62,7 @@ COMPILERS = {
     "gcc": ("gcc", "g++"),
     "msvc": ("cl", "cl"),
 }
+COMPILER_NAMES = {"clang": "Clang (clang-cl on Windows)", "gcc": "GCC", "msvc": "MSVC"}
 
 
 def die(msg) -> NoReturn:
@@ -83,11 +85,22 @@ def remove_tree(path):
         shutil.rmtree(path, onerror=writable)
 
 
-def call(cmd, cwd=None):
+def call(cmd, cwd=None, env=None):
     """Runs cmd on this terminal; exits with its code if it fails."""
-    rc = subprocess.run([str(c) for c in cmd], cwd=cwd).returncode
+    rc = subprocess.run([str(c) for c in cmd], cwd=cwd, env=env).returncode
     if rc:
         sys.exit(rc)
+
+
+def foreground(cmd, cwd=None):
+    """Its exit code. Ctrl+C is the program's, which may ignore it or take its
+    time to end: subprocess.run would kill it."""
+    # Not SIG_IGN: the program would inherit it.
+    before = signal.signal(signal.SIGINT, lambda *_: None)
+    try:
+        return subprocess.Popen(cmd, cwd=cwd).wait()
+    finally:
+        signal.signal(signal.SIGINT, before)
 
 
 def utf8_console(build_dir):
@@ -224,6 +237,10 @@ def generated(build_dir):
         any(build_dir.glob(name)) for name in ("build.ninja", "Makefile", "*.sln", "*.slnx", "*.xcodeproj"))
 
 
+# CMake's and biga's own, not in biga_targets.txt.
+BUILD_TARGETS = {"all", "clean", "install", "package", "package_source", "test", "coverage"}
+
+
 class Project:
     def __init__(self, args):
         self.args = args
@@ -231,6 +248,8 @@ class Project:
         root = next((d for d in [here, *here.parents] if (d / "cmake/biga/biga.cmake").is_file()), None)
         if not root:
             die("not in a biga project: `biga init` creates one")
+        if not shutil.which("cmake"):
+            die("CMake isn't installed, or isn't on the PATH: https://cmake.org/download")
         self.root = root
         self.loader = (root / "cmake/biga/biga.cmake").read_text(encoding="utf-8")
         self._settings = {}
@@ -344,7 +363,7 @@ class Project:
              "binaryDir": "${sourceDir}/.build/${presetName}", "environment": {"CC": cc, "CXX": cxx}})
         data.setdefault("buildPresets", []).append({"name": name, "configurePreset": name})
         data.setdefault("testPresets", []).append({"name": name, "configurePreset": name, "inherits": ["test-base"]})
-        stub.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        stub.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"biga: preset {name} ({cxx}) added to CMakeUserPresets.json (this machine's, ignored by git)", flush=True)
 
     def user_presets(self, by_hand):
@@ -384,6 +403,7 @@ class Project:
     def configure(self, always=False):
         """Only on first use, a preset switch, --fresh or checks unless always:
         otherwise `cmake --build` re-runs CMake by itself when CMake files change."""
+        self.own_build_dir()
         preset, build_dir = self.active[:2]
         if (not always and self.preset == preset and build_dir and generated(Path(build_dir))
                 and not self.checks() and not self.fresh()):
@@ -392,6 +412,18 @@ class Project:
         banner("CONFIG")
         self.limit_jobs()
         call(["cmake", "-S", self.root, "--preset", self.preset, *self.checks(), *self.fresh()], cwd=self.root)
+
+    def own_build_dir(self):
+        """A copied project's build dirs, and .build/active_preset, are the
+        original's: that one would be built and run."""
+        for build_dir in {Path(self.active[1] or self.root / ".build" / self.preset), self.root / ".build" / self.preset}:
+            cache = build_dir / "CMakeCache.txt"
+            if not cache.is_file():
+                continue
+            m = re.search(r"^CMAKE_HOME_DIRECTORY:INTERNAL=(.+)$", cache.read_text(encoding="utf-8", errors="replace"), re.M)
+            if m and not (os.path.exists(m[1]) and os.path.samefile(m[1], self.root)):
+                die(f"what is built here is of {m[1]}, which this project was copied or moved from: "
+                    "`biga clean` removes it (from here only), then try again")
 
     def limit_jobs(self):
         """-j for the dependencies that a configure builds, one that
@@ -405,7 +437,18 @@ class Project:
         if self.setting("BIGA_DIR"):
             return Path(self.setting("BIGA_DIR"))
         self.configure()
+        if not Path(self.active[2]).is_dir():
+            self.configure(always=True)  # it was in .deps/, before a biga clean --deps
         return Path(self.active[2])
+
+    def recorded(self):
+        """The preset's build dir. One not inheriting biga's base doesn't write
+        .build/active_preset: what is there is another's."""
+        preset, build_dir = self.active[:2]
+        if preset != self.preset or not build_dir:
+            die(f"the configure of '{self.preset}' recorded no build dir in .build/active_preset: "
+                "inherit biga's (debug, profile, release)")
+        return Path(build_dir)
 
     def script(self, name, *defs):
         call(["cmake", *[a for d in defs for a in ("-D", d)], "-P", self.biga_dir() / "utils" / name], cwd=self.root)
@@ -417,10 +460,7 @@ class Project:
         out = subprocess.run(["cmake", f"--list-presets={kind}"], cwd=self.root, capture_output=True, text=True).stdout
         if self.preset in re.findall(r'^\s+"([^"]+)"', out, re.M):
             return ["--preset", self.preset]
-        preset, build_dir = self.active[:2]
-        if preset != self.preset or not build_dir:
-            die(f"no {kind} preset '{self.preset}', and its configure recorded no build dir in "
-                ".build/active_preset: inherit biga's (debug, profile, release)")
+        build_dir = str(self.recorded())
         return [build_dir] if kind == "build" else ["--test-dir", build_dir]
 
     def build(self, targets=(), native=()):
@@ -472,6 +512,12 @@ class Project:
         known.update({r[1]: r[3] if len(r) > 3 else r[1] for r in rows if r[0] == "lib"})
         tests = {r[1] for r in rows if r[0] == "test"}
         return [known.get(n) or (f"test_{n}" if f"test_{n}" in tests else n) for n in names]
+
+    def listed(self, names):
+        """Configures again when one isn't a target's name: made since the last one."""
+        rows = {r[1] for r in self.target_rows() or []}
+        if any(n not in rows and f"test_{n}" not in rows and n not in BUILD_TARGETS for n in names):
+            self.configure(always=True)
 
     def legacy(self):
         """biga_add_legacy targets, in the order to convert them in: '<name> (<kind>, <dir>)'."""
@@ -728,6 +774,10 @@ def cmd_vendor(p, args, rest):
 
 
 def cmd_build(p, args, rest):
+    p.configure()
+    p.listed(args.targets)
+    if args.timings:
+        p.recorded()
     p.build(args.targets, rest)
     if args.timings:
         banner("TIMINGS")
@@ -742,6 +792,7 @@ def build_only_exe(p):
         return sorted(r[1] for r in p.target_rows() or [] if r[0] == "exe")
 
     p.configure()
+    p.recorded()
     found = exes()
     if len(found) != 1:
         p.configure(always=True)
@@ -759,7 +810,7 @@ def build_only_exe(p):
 def cmd_run(p, args, rest):
     if args.target:
         p.configure()
-        if not (Path(p.active[1]) / "exe" / args.target).is_file():
+        if not (p.recorded() / "exe" / args.target).is_file():
             p.configure(always=True)  # one made since the last configure
         exes = Path(p.active[1]) / "exe"
         if not (exes / args.target).is_file():
@@ -773,14 +824,17 @@ def cmd_run(p, args, rest):
     if not exe_file.is_file():
         die(f"no executable found for target '{args.target}'")
     banner("RUN")
-    rc = subprocess.run([exe_file.read_text(encoding="utf-8").strip(), *rest]).returncode
+    rc = foreground([exe_file.read_text(encoding="utf-8").strip(), *rest])
     # Killed by a signal (POSIX: -<signal>): the shell's 128 + <signal>.
     sys.exit(128 - rc if rc < 0 else rc)
 
 
 def cmd_test(p, args, rest):
     p.configure()
-    args.tests = p.resolve(args.tests)
+    p.listed(args.tests)
+    # A test's name first: `biga test util` is test_util, not the lib util.
+    tests = {r[1] for r in p.target_rows() or [] if r[0] == "test"}
+    args.tests = [n if n in tests else f"test_{n}" if f"test_{n}" in tests else p.resolve([n])[0] for n in args.tests]
     p.build(args.tests)
     print()
     cmd = ["ctest", *p.target("test"), *rest]
@@ -790,7 +844,8 @@ def cmd_test(p, args, rest):
     elif getattr(args, "jobs", None):
         cmd[3:3] = ["-j", p.jobs()]
     if args.tests:
-        cmd += ["-R", f"^({'|'.join(args.tests)})$"]
+        # Asked for by name: none of it is a failure.
+        cmd += ["--no-tests=error", "-R", f"^({'|'.join(args.tests)})$"]
     proc = subprocess.Popen(cmd, cwd=p.root, stdout=subprocess.PIPE, text=True, errors="replace")
     assert proc.stdout
     for line in proc.stdout:
@@ -802,10 +857,14 @@ def cmd_test(p, args, rest):
 def cmd_coverage(p, args, rest):
     # Its own Debug build dir (checks apply), the active preset's left as it
     # is, the root compile_commands.json too; report in
-    # .build/coverage/coverage/html/.
-    build_dir = p.root / ".build/coverage"
+    # .build/coverage/coverage/html/. With --clang..., in a dir of that compiler's.
+    build_dir, env = p.root / ".build/coverage", None
+    if args.compiler:
+        build_dir = p.root / f".build/coverage-{args.compiler}"
+        cc, cxx = find_compiler(args.compiler)
+        env = {**os.environ, "CC": cc, "CXX": cxx}
     call(["cmake", "-S", p.root, "--preset", "debug", "-B", build_dir, "-D", "BIGA_ACTIVE_PRESET=",
-          "-D", "BIGA_USE_COMPILE_COMMANDS=OFF", "-D", "BIGA_ENABLE_COVERAGE=ON", *p.checks(), *p.fresh()], cwd=p.root)
+          "-D", "BIGA_USE_COMPILE_COMMANDS=OFF", "-D", "BIGA_ENABLE_COVERAGE=ON", *p.checks(), *p.fresh()], cwd=p.root, env=env)
     call(["cmake", "--build", build_dir, "-j", p.jobs(), "--target", "coverage"], cwd=p.root)
 
 
@@ -903,20 +962,24 @@ def edited_deps(deps):
     """The checkouts in .deps/ with changes of the user's: files changed or added,
     commits. Not what a dependency's own configure changes in its sources, which biga
     notes in <id>.own (importer.cmake, __biga_changes_hash)."""
+    checkouts = [d for d in sorted(deps.glob("*-src")) if (d / ".git/HEAD").is_file()]  # else half fetched
     exe = shutil.which("git")
     if not exe:
-        return []
+        return checkouts  # who knows
 
     def ask(checkout, *args):
         # Its own repo: never the project's, above it, when it isn't a whole one.
         env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(checkout.resolve().parent)}
-        return subprocess.run([exe, "-c", "core.quotePath=off", *args], cwd=checkout, env=env, capture_output=True).stdout
+        run = subprocess.run([exe, "-c", "core.quotePath=off", *args], cwd=checkout, env=env, capture_output=True)
+        return None if run.returncode and args[0] == "status" else run.stdout
 
     out = []
-    for checkout in sorted(deps.glob("*-src")):
-        if not (checkout / ".git").is_dir():
-            continue
+    for checkout in checkouts:
         changes = ask(checkout, "status", "--porcelain", "--untracked-files=all", "--no-renames", "--ignore-submodules=none")
+        # git may refuse it (another user's): who knows. A stash is changes too.
+        if changes is None or ask(checkout, "stash", "list"):
+            out.append(checkout)
+            continue
         commits = ask(checkout, "log", "--format=%ae", "biga-base..HEAD").split()
         own = checkout.with_name(checkout.name[:-4] + ".own")
         if changes and own.is_file():
@@ -948,7 +1011,7 @@ def cmd_clean(p, args, rest):
                 if each not in edited and not any(each == d.with_name(d.name[:-4] + end) for d in edited
                                                   for end in (".stamp", ".own")):
                     remove_tree(each) if each.is_dir() and not each.is_symlink() else each.unlink()
-            print("biga: left there, as they have changes that would be lost. Save them as a patch "
+            print("biga: left there, as they have changes that would be lost, or git can't tell. Save them as a patch "
                   "(cmake/patches/README.md), or delete them by hand:\n"
                   + "\n".join(f"  {rel}/{d.name}" for d in edited), file=sys.stderr)
         elif path.is_dir() and not path.is_symlink():
@@ -1029,19 +1092,25 @@ def cmd_user(p, args, rest):
         die(f"'{name}' is one of biga's presets: name the file after you")
     rel = f"cmake/presets/users/{name}.json"
     file = p.root / rel
+    stub, data = p.user_presets(f'add "{rel}" to its include list')
+    if rel not in data.get("include", []):
+        run = subprocess.run(["cmake", "--list-presets"], cwd=p.root, capture_output=True, text=True)
+        if name in re.findall(r'^\s+"([^"]+)"', run.stdout, re.M):
+            die(f"there's a preset '{name}' already, in CMakePresets.json or CMakeUserPresets.json: "
+                "another name, or move that one to " + rel)
     if file.is_file():
         print(f"biga: {rel} is there: kept")
     else:
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(USER_PRESET.format(name=name), encoding="utf-8")
         print(f"biga: wrote {rel}: your presets (inherit biga's debug, profile, release); commit it")
-    stub, data = p.user_presets(f'add "{rel}" to its include list')
     include = data.setdefault("include", [])
     if rel in include:
         print("biga: CMakeUserPresets.json already includes it")
     else:
         include.append(rel)
-        stub.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        data["version"] = max(int(data.get("version", 0)), 4)  # include's
+        stub.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"biga: CMakeUserPresets.json (this machine's, ignored by git) includes {rel}")
     print(f"  biga build --preset {name}   (or cmake --preset {name})")
 
@@ -1233,14 +1302,13 @@ def unquoted(arg):
 def drop_arg(text, start, end):
     """text without the arg there: its whole line if alone in it."""
     line = text.rfind("\n", 0, start) + 1
-    rest = re.compile(r"[ \t]*(?:#[^\n]*)?(\n|\Z)").match(text, end)
+    rest = re.compile(r"[ \t]*(?:#(?!\[=*\[)[^\n]*)?(\n|\Z)").match(text, end)
     if not text[line:start].strip():
         if rest:
             return text[:line] + text[rest.end():]
-        # `)` or more args after it: up to the line before, unless a comment
-        # ends that one and would take them in.
-        before = text[text.rfind("\n", 0, max(line - 1, 0)) + 1:line]
-        if "#" in before:
+        # `)` or more args after it: up to the last line with something, unless a
+        # comment ends that one and would take them in.
+        if "#" in text[:line].rstrip().rpartition("\n")[2]:
             return text[:start] + text[end:].lstrip(" \t")
     return text[:start].rstrip() + text[end:] if text[:start].rstrip()[-1:] != "(" else (
         text[:start] + text[end:].lstrip(" \t"))
@@ -1340,12 +1408,13 @@ def target_of(command, args):
 
 
 def read_text(file):
-    return file.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
+    # A comment may be in another encoding: its bytes go back as they were.
+    return file.read_bytes().decode("utf-8-sig", "surrogateescape").replace("\r\n", "\n")
 
 
 def write_text(file, text):
     was = file.read_bytes()
-    lines = was.decode("utf-8-sig").splitlines(keepends=True) if b"\r\n" in was else []
+    lines = was.decode("utf-8-sig", "surrogateescape").splitlines(keepends=True) if b"\r\n" in was else []
     if any(not line.endswith("\r\n") for line in lines[:-1]):
         # Both line endings: each line keeps its own.
         old = [line.rstrip("\r\n") for line in lines]
@@ -1358,7 +1427,7 @@ def write_text(file, text):
         text = "".join(line + end for line, end in zip(new, ends))
     elif lines:
         text = text.replace("\n", "\r\n")
-    file.write_bytes((b"\xef\xbb\xbf" if was.startswith(b"\xef\xbb\xbf") else b"") + text.encode("utf-8"))
+    file.write_bytes((b"\xef\xbb\xbf" if was.startswith(b"\xef\xbb\xbf") else b"") + text.encode("utf-8", "surrogateescape"))
 
 
 def put_back(before, written):
@@ -1403,7 +1472,7 @@ def link_deps(root, targets):
     deps = root / "cmake/deps.cmake"
     names = [n for n in map(declares, cmake_calls(read_text(deps) if deps.is_file() else "")) if n]
     project = next((args[0][0] for command, args, *_ in cmake_calls(read_text(root / "CMakeLists.txt"))
-                    if command == "project" and args), "")
+                    if command == "project" and args), "").strip('"')
     own = [f"{project}::{t.name}" for t in targets.values() if t.kind in ("SHARED", "STATIC", "HEADER_ONLY")]
     return list(dict.fromkeys(n for n in names if "$" not in n)), own
 
@@ -1881,7 +1950,8 @@ def mentions(root, dep, edits=None):
     """Where the project's CMake files name dep (<file>:<line>), but its
     declaration: a target_link_libraries() by hand, a call biga doesn't edit.
     edits: {file: text}, in place of what's on disk."""
-    word = re.compile(rf"(?<![\w:.+-]){re.escape(dep)}(?![\w:.+-])")
+    # After one `:`, a generator expression's: $<$<CONFIG:Debug>:fmt::fmt>.
+    word = re.compile(rf"(?<![\w.+-])(?<!::){re.escape(dep)}(?![\w:.+-])")
     files = [root / "CMakeLists.txt", *sorted((root / "cmake").glob("*.cmake")),
              *(f for top in ("projects", "tests", "examples") for f in sorted((root / top).rglob("CMakeLists.txt")))]
     out = []
@@ -1910,8 +1980,10 @@ def undeclared(root, dep):
         start = text.rfind("\n", 0, start) + 1
         end = re.compile(r"\)[^\n]*\n?").match(text, end).end()
         above = re.search(r"(?:^[ \t]*#[^\n]*\n)+\Z", text[:start], re.M)
-        # The file's own header stays.
-        if above and above.start() > 0:
+        # The file's own header stays, a call commented out, and what is said of
+        # this one and the next.
+        if (above and above.start() > 0 and not re.search(r"#[ \t]*\w+[ \t]*\(", above[0])
+                and not text[end:].partition("\n")[0].strip()):
             start = above.start()
         head, tail = text[:start], text[end:]
         # The blank line that set it apart.
@@ -2333,8 +2405,8 @@ def cmd_add(p, args, rest):
     deps = p.root / "cmake/deps.cmake"
     lock = p.root / "cmake/deps.lock"
     before = {f: f.read_bytes() if f.is_file() else None for f in (deps, lock)}
-    text = (before[deps] or b"").decode("utf-8")
-    declared = re.sub(r"#.*", "", text)
+    text = (before[deps] or b"").decode("utf-8", "surrogateescape")
+    declared = re.sub(r"#\[(=*)\[.*?\]\1\]|#[^\n]*", "", text, flags=re.S)
     m = re.search(rf"\b(?:{keyword}\s+\"?{re.escape(value.removesuffix('.git'))}|REPOSITORY\s+\"?{re.escape(url.removesuffix('.git'))})"
                   r"(?:\.git)?\"?[\s)]", declared, re.I)
     if m:
@@ -2358,11 +2430,11 @@ def cmd_add(p, args, rest):
         now = deps.read_bytes() if deps.is_file() else None
         if before[deps] != now:
             before[deps] = now
-        text = (now or b"").decode("utf-8")
+        text = (now or b"").decode("utf-8", "surrogateescape")
         added = ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "") + block
         if "\r\n" in text:
             added = added.replace("\n", "\r\n")
-        written[deps] = (text + added).encode("utf-8")
+        written[deps] = (text + added).encode("utf-8", "surrogateescape")
         block_of[deps] = added.encode("utf-8")
         deps.write_bytes(written[deps])
 
@@ -2554,8 +2626,10 @@ def may_break(old, new, repo):
 
 def lock_line(lock, dep):
     """dep's line in cmake/deps.lock, split (name, URL@TAG, commit), or None."""
-    for words in map(str.split, lock.splitlines()):
-        if len(words) == 3 and words[1].endswith(f"@{dep.tag}") and same_repo(words[1][:-len(dep.tag) - 1], dep.url):
+    for line in lock.splitlines():
+        # The URL may have a space.
+        words = [line.partition(" ")[0], *line.partition(" ")[2].rpartition(" ")[::2]]
+        if all(words) and not line.startswith("#") and words[1].endswith(f"@{dep.tag}") and same_repo(words[1][:-len(dep.tag) - 1], dep.url):
             return words
     return None
 
@@ -2639,6 +2713,7 @@ def cmd_update(p, args, rest):
                 chosen.append(dep)
     else:
         from concurrent.futures import ThreadPoolExecutor
+        unread = []
 
         def look(dep):
             try:
@@ -2646,6 +2721,7 @@ def cmd_update(p, args, rest):
                     find_update(dep, remote_refs(dep.url, mirrors), lock)
             except Unreadable as e:
                 dep.why = str(e).splitlines()[0]
+                unread.append(dep)
         with ThreadPoolExecutor(8) as pool:
             list(pool.map(look, deps))
         for dep in deps:
@@ -2656,6 +2732,8 @@ def cmd_update(p, args, rest):
         if current:
             print(f"biga: {current} up to date")
         if not newer:
+            if unread and not terminal():  # a CI that looks for updates: it didn't
+                sys.exit(1)
             return
         if not terminal():
             show_choices("There are updates:", update_rows(newer), "biga update <dependency>[@<version>]...")
@@ -2855,6 +2933,12 @@ def cmd_init(args):
     name = given.replace("-", "_")
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
         die(f"the project's name (--name, else its dir's; '-' made '_'): a letter, then letters, digits or '_'; got '{given}'")
+    if dest.exists() and not dest.is_dir():
+        die(f"{dest} is a file")
+    for src in TEMPLATE.rglob("*"):
+        out = dest / src.relative_to(TEMPLATE)
+        if src.is_dir() and out.exists() and not out.is_dir():
+            die(f"{out} is a file, where the template has a dir")
     if not args.force and dest.is_dir() and any(e.name != ".git" for e in dest.iterdir()):
         if not sys.stdin.isatty():
             die(f"{dest} isn't empty: --force to add the template's files, keeping the ones it has")
@@ -2879,8 +2963,6 @@ def cmd_init(args):
         rel = src.relative_to(TEMPLATE)
         out = dest / rel
         if src.is_dir():
-            if out.exists() and not out.is_dir():
-                die(f"{out} is a file, where the template has a dir")
             out.mkdir(parents=True, exist_ok=True)
         elif out.exists():
             kept.append(rel.as_posix())
@@ -2968,7 +3050,7 @@ def merge_presets(path):
     data["include"] = [rel, *include]
     # include needs version 4; biga's own presets are 8.
     data["version"] = max(int(data.get("version", 0)), 8)
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"biga: CMakePresets.json includes {rel} (biga's debug, profile, release)")
     return True
 
@@ -3036,7 +3118,7 @@ def parser():
 
     compiler = argparse.ArgumentParser(add_help=False)
     group = compiler.add_mutually_exclusive_group()
-    for kind, what in (("clang", "Clang (clang-cl on Windows)"), ("gcc", "GCC"), ("msvc", "MSVC")):
+    for kind, what in COMPILER_NAMES.items():
         group.add_argument(f"--{kind}", dest="compiler", action="store_const", const=kind,
                            help=f"build with {what}: preset <preset>-{kind}, in its own build dir")
 
@@ -3047,6 +3129,12 @@ def parser():
                         help="own targets' warnings: biga's strict set (default), or baseline (-Wall -Wextra -Wpedantic)")
     checks.add_argument("--fresh", action="store_true", help="reconfigure from scratch")
     checks.add_argument("-j", "--jobs", help="parallel jobs: a count or a percent of the cores (default 80%%, or BIGA_JOBS)")
+
+    coverage = argparse.ArgumentParser(add_help=False, parents=[checks])
+    group = coverage.add_mutually_exclusive_group()
+    for kind, what in COMPILER_NAMES.items():
+        group.add_argument(f"--{kind}", dest="compiler", action="store_const", const=kind,
+                           help=f"with {what}, in .build/coverage-{kind}")
 
     build = argparse.ArgumentParser(add_help=False, parents=[preset, compiler, checks])
     build.add_argument("--clean-first", action="store_true", help="clean the targets before building them")
@@ -3126,7 +3214,7 @@ def parser():
         "target", nargs="?", help="may be left out when the project has only one")
     add("test", cmd_test, "build and run the given tests, or all: biga test [<tests>] [-- <ctest args>]",
         [build]).add_argument("tests", nargs="*")
-    add("coverage", cmd_coverage, "coverage of projects/ by the tests: summary and HTML report", [checks])
+    add("coverage", cmd_coverage, "coverage of projects/ by the tests: summary and HTML report", [coverage])
     s = add("doc", cmd_doc, "web of the project's libraries, from the comments in their headers (needs Doxygen; "
             "biga's own docs: biga self docs)", [preset])
     s.add_argument("--open", action="store_true", help="then open it in the browser")
@@ -3334,6 +3422,10 @@ def main():
     # From a git hook or `git rebase --exec`: not the repo of the git calls below.
     for name in "GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX GIT_NAMESPACE".split():
         os.environ.pop(name, None)
+    # Piped on Windows, they're in its old code page: a ? for what isn't in it.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="replace")
     argv = sys.argv[1:]
     # After `--`: the program's (biga run app -- <args>), the build tool's
     # (biga build -- -d explain) or ctest's (biga test -- --output-junit x.xml).
@@ -3355,12 +3447,25 @@ def main():
         hint = f"did you mean `biga {close[0]}`? " if close else ""
         die(f"no command '{command}': {hint}(biga -h lists them)")
     args, extra = top.parse_known_args(argv)
+    # argparse takes the names before a flag only: biga build util --release app.
+    if extra and args.command in ("build", "test") and not any(a.startswith("-") for a in extra):
+        (args.targets if args.command == "build" else args.tests).extend(extra)
+        extra = []
     if extra:
         hint = ""
+        # The value of an unknown flag (biga run --port 80), taken for a name.
+        if len(extra) == 1 and args.command == "run" and argv.index(extra[0]) + 1 < len(argv):
+            value = argv[argv.index(extra[0]) + 1]
+            if value == args.target:
+                extra.append(value)
         if args.command in ("run", "test", "build"):
             whose = {"run": "the program's", "test": "ctest's", "build": "the build tool's"}[args.command]
             given = [a for a in argv if a not in extra]
             hint = f": {whose} go after `--` (biga {' '.join(given)} -- {' '.join(extra)})"
+        flags = [f for a in commands[args.command]._actions for f in a.option_strings]
+        close = difflib.get_close_matches(extra[0].partition("=")[0], flags, n=1, cutoff=0.75) if extra[0].startswith("--") else []
+        if close:
+            hint = f": did you mean `{close[0]}`?" + (f" Else{hint[1:]}" if hint else "")
         die(f"unknown args for `biga {args.command}` {' '.join(extra)}{hint}")
     if rest and args.command not in ("build", "run", "test"):
         die(f"`--` args are for `biga build`, `biga run` and `biga test` only, got them for `biga {args.command}`")
@@ -3388,7 +3493,7 @@ def main():
         # set-remote and user don't depend on the release.
         if args.command not in ("upgrade", "set-remote", "user"):
             p.delegate(sys.argv[1:])
-        if getattr(args, "compiler", None):
+        if getattr(args, "compiler", None) and args.command != "coverage":
             p.use_compiler(args.compiler)
         if sys.platform == "win32" and not (str(p.root) + os.environ.get("BIGA_DEPS_DIR", "")).isascii():
             preset, build_dir = p.active[:2]
@@ -3397,6 +3502,9 @@ def main():
         sys.stdout.flush()
     except KeyboardInterrupt:
         sys.exit(130)
+    except EOFError:  # Ctrl+D at a question
+        print()
+        die("nothing done: no answer")
     except BrokenPipeError:  # biga tree | head
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         sys.exit(141)
