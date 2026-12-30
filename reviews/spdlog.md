@@ -13,7 +13,7 @@ What changed in biga after this review, checked on spdlog itself:
 
 | Finding | Now |
 |---|---|
-| 1 | Open: `spdlog-cmake-tweakme` still fails |
+| 1 | Fixed: `set(spdlog_INSTALL ON)` installs it whole inside another project, and `spdlog-cmake-tweakme` passes. An fmt that the parent has is used, and not installed again |
 | 2 | `INCLUDE_PREFIX`. Not used here: two libraries share all the headers, which would need a third one |
 | 3 | Fixed: the compile commands say `-std=c++11` |
 | 4, 8 | `EXPORTS ALL`: no `export.hpp`, and every symbol exported. `biga migrate-check` compares two libraries |
