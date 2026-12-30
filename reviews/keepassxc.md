@@ -8,6 +8,24 @@ windows too. Its code didn't change, only its includes. Its 2,300 lines of CMake
 and macOS installers, which stay as they were. biga stopped it once, with tests that use Qt (finding 1), and that has a way out of one line.
 What it has for Windows and macOS was moved, but never run.
 
+## After the review
+
+What changed in biga for it, in 0.19.0 too, checked on KeePassXC itself:
+
+| Finding | Now |
+|---|---|
+| 1 | Fixed: a header with the name of a test goes only with that test. The `EXCLUDE` is gone |
+| 2 | Fixed: `LIBRARY` and `HEADER` in `biga_find_dependency`, and `biga add --system` writes them. Five of the eight find modules are gone. Botan, PCSC and Readline keep theirs: the versions they check, and where each system puts them |
+| 3 | Fixed |
+| 4 | `LAUNCHER` in `biga_make_test`. The D-Bus test is one call, without `NO_CTEST` |
+| 5 | `ONLY_WINDOWS`, `ONLY_LINUX`, `ONLY_MACOS` and `ONLY_UNIX`, with the files of each. What depends on an option (`WITH_X11`) is still an `if()` |
+| 6 | Documented: a preset of yours with its `installDir` |
+
+About 100 lines of CMake less, the same 816 files compiled and the same 71 installed. biga's files are in `cmake/biga/` now,
+apart from KeePassXC's own in `cmake/`. One difference: on BSD, `gui` is left without `nixutils`, which is in `ONLY_LINUX`.
+
+The rest of this page is the review as it was.
+
 ## Findings
 
 ### High
