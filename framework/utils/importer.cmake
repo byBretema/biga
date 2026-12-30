@@ -194,6 +194,12 @@ function(biga_import_dependency qualified)
   # A repo is configured once (its first import): a later import of it (another
   # of its targets, a nested biga project's) can't change its OPTIONS or build type.
   get_property(configured GLOBAL PROPERTY __biga_configured_${fetch_id} SET)
+  if(NOT configured AND NOT PROJECT_IS_TOP_LEVEL)
+    __biga_use_parents(used ${qualified} ${ns} ${name} ${ARG_PACKAGE} "${ARG_TAG}" "${ARG_DEFINES}" "${ARG_PATCH}")
+    if(used)
+      return()
+    endif()
+  endif()
   if(configured)
     set(asked "")
     if(DEFINED ARG_BUILD_TYPE AND NOT __biga_multi_config)
@@ -346,6 +352,9 @@ function(biga_dep_source_dir qualified out)
     biga_log_fatal("biga_dep_source_dir(${qualified}): not imported with biga_import_dependency (yet: cmake/deps.cmake runs first)")
   endif()
   get_target_property(src ${wrapper} __biga_dep_source)
+  if(NOT src)
+    biga_log_fatal("biga_dep_source_dir(${qualified}): it is the parent project's (${CMAKE_PROJECT_NAME}), whose sources biga doesn't know")
+  endif()
   set(${out} "${src}" PARENT_SCOPE)
 endfunction()
 
@@ -480,8 +489,8 @@ endmacro()
 # data): copied into the runtime output dir (bin/, bin/<config>/ with
 # multi-config generators) at build, when changed, and
 # installed into bin/. A dir goes as a whole (bin/<dir>/), its files tracked
-# at configure: an added file needs no reconfigure by hand. Top-level project
-# only for install, as biga_setup_export.
+# at configure: an added file needs no reconfigure by hand. In another project,
+# installed only with <project>_INSTALL ON, as biga_setup_export.
 # DESTINATION: into bin/<subdir>/ instead (fonts/, a dir as bin/<subdir>/<dir>/).
 # GENERATED: a file a build step writes (a compiled shader). <var> is the
 # path for that step's add_custom_command(OUTPUT), which must be in the same
@@ -567,7 +576,8 @@ function(biga_runtime_files)
   list(REMOVE_ITEM shared ${runtime_target})
   __biga_defer_attach(${runtime_target} "${outputs}" "${shared}")
   # PROGRAMS: executable bits kept for tools; harmless on the rest.
-  if(PROJECT_IS_TOP_LEVEL)
+  __biga_installs_all(installs)
+  if(installs)
     if(files)
       install(PROGRAMS ${files} DESTINATION ${dest} COMPONENT Runtime)
     endif()
@@ -650,7 +660,8 @@ macro(__biga_runtime_generated)
   if(NOT __biga_sub MATCHES "\\$<")
     file(MAKE_DIRECTORY "${__biga_sub}")
   endif()
-  if(PROJECT_IS_TOP_LEVEL)
+  __biga_installs_all(__biga_installs)
+  if(__biga_installs)
     cmake_path(GET __biga_gen_GENERATED PARENT_PATH __biga_sub)
     install(FILES "${__biga_written}" DESTINATION "${CMAKE_INSTALL_BINDIR}/${__biga_sub}" COMPONENT Runtime)
   endif()
@@ -1806,7 +1817,9 @@ function(__biga_add_dependency out qualified ns name package src bin subdir defi
     __biga_dep_source "${src}"
     __biga_dep_include_dir "${subdir}"
     __biga_dep_headers "${headers}"
-    __biga_dep_headers_only "${ARGN}")
+    __biga_dep_headers_only "${ARGN}"
+    __biga_dep_package "${package}"
+    __biga_dep_bin "${bin}")
   # SYSTEM: FetchContent's SYSTEM doesn't cover a target in our directory.
   if(NOT own_dirs)
     target_include_directories(${wrapper} SYSTEM INTERFACE "$<BUILD_INTERFACE:${headers}>")
@@ -2421,6 +2434,82 @@ function(__biga_probe_dep src out)
   endforeach()
   file(WRITE "${out}" "${aliased}${plain}${others}")
   biga_log_fatal("biga add: targets listed")
+endfunction()
+
+
+# A project inside another whose parent has the dep already (add_subdirectory,
+# FetchContent, find_package): that one is used, as a second copy would clash by
+# name. The parent installs it, or not.
+function(__biga_use_parents out qualified ns name package tag defines patch)
+  set(${out} OFF PARENT_SCOPE)
+  __biga_dep_wrapper(wrapper ${qualified})
+  set(candidates ${qualified})
+  string(TOLOWER "${ns}" lower_ns)
+  string(TOLOWER "${name}" lower_name)
+  if(lower_ns STREQUAL lower_name) # glfw::glfw: glfw. Not box2d::core: core may be anyone's
+    list(APPEND candidates ${name})
+  endif()
+  set(real "")
+  foreach(candidate IN LISTS candidates)
+    if(TARGET ${candidate} AND NOT real)
+      set(real ${candidate})
+    endif()
+  endforeach()
+  if(TARGET ${wrapper} OR NOT real)
+    return()
+  endif()
+  get_target_property(aliased ${real} ALIASED_TARGET)
+  if(NOT aliased)
+    set(aliased ${real})
+  endif()
+  get_target_property(imported ${aliased} IMPORTED)
+  set(version "")
+  set(source "")
+  set(bin "")
+  if(imported)
+    set(version "${${package}_VERSION}")
+  else()
+    get_target_property(dir ${aliased} SOURCE_DIR)
+    get_directory_property(source DIRECTORY "${dir}" DEFINITION PROJECT_SOURCE_DIR)
+    if(source STREQUAL CMAKE_SOURCE_DIR) # made by the parent itself
+      set(source "")
+    else()
+      get_directory_property(version DIRECTORY "${dir}" DEFINITION PROJECT_VERSION)
+      get_directory_property(bin DIRECTORY "${dir}" DEFINITION PROJECT_BINARY_DIR)
+      if(NOT version)
+        __biga_package_version(version "${bin}" ${package})
+      endif()
+    endif()
+  endif()
+
+  string(REPLACE "__biga_" "" export_name ${wrapper})
+  add_library(${wrapper} INTERFACE)
+  set_target_properties(${wrapper} PROPERTIES
+    EXPORT_NAME ${export_name}
+    __biga_dep_target "${real}"
+    __biga_dep_name ${qualified}
+    __biga_dep_package "${package}"
+    __biga_dep_version "${version}"
+    __biga_dep_source "${source}"
+    __biga_dep_bin "${bin}"
+    __biga_dep_parents ON)
+  target_link_libraries(${wrapper} INTERFACE ${real})
+  target_compile_definitions(${wrapper} INTERFACE ${defines})
+  # Its headers' warnings aren't this project's.
+  target_include_directories(${wrapper} SYSTEM INTERFACE
+    "$<BUILD_INTERFACE:$<TARGET_PROPERTY:${real},INTERFACE_INCLUDE_DIRECTORIES>>")
+  if(NOT TARGET ${qualified})
+    add_library(${qualified} ALIAS ${wrapper})
+  endif()
+  if(version)
+    string(PREPEND version " ")
+  endif()
+  biga_log_status("Parent's copy -> ${qualified}${version} (${CMAKE_PROJECT_NAME} has it, and ${PROJECT_NAME}'s import is ${tag})")
+  if(patch)
+    biga_log_warning("biga_import_dependency(${qualified}): ${CMAKE_PROJECT_NAME} has this dependency already, and it is used "
+      "without ${PROJECT_NAME}'s PATCH: apply it to that copy if ${PROJECT_NAME} needs it")
+  endif()
+  set(${out} ON PARENT_SCOPE)
 endfunction()
 
 

@@ -31,6 +31,9 @@ Added:
   is for your own libraries.
 - A warning when a dependency's `find_package` gets the system's copy of a library that you
   import, or none, and the docs of what to do: "A dependency that searches the system".
+- `<project>_INSTALL`: a CMake project that has yours with `add_subdirectory()` installs it whole,
+  with its package and dependencies. `<project>_INSTALL_DEPS=OFF` leaves the dependencies out,
+  also in a project of its own.
 - `biga_setup_export(PKGCONFIG)`: a `.pc` file for each installed library.
 - `biga migrate-check <old library> <new library>`: the symbols the new one no longer exports.
 - `verify_headers` says how many headers of each library it checked, and which it can't.
@@ -39,6 +42,8 @@ Changed:
 - New projects have no `vendor/` directory. One you make works as before.
 
 Fixed:
+- A biga project inside one that already had one of its dependencies didn't configure: it brought
+  a second copy, with the same target names. It uses the parent's.
 - `find_package(<project> COMPONENTS <library>)` failed. Each library is a component.
 - The package of a static library lacked the dependencies that its dependencies use, or looked
   for them too late.

@@ -135,6 +135,8 @@ A project with only executables gets no package even without `NO_PACKAGE`.
   aren't bundled. The package looks for them again on the consumer's machine. If you found
   one with a `Find<name>.cmake` of your own, in `CMAKE_MODULE_PATH`, it goes in the package.
 - A dependency that your dependencies use, and you don't, is bundled too.
+- `-D <project>_INSTALL_DEPS=OFF` bundles none: the package looks for them on the consumer's
+  machine.
 - For packages you found with a plain `find_package()`, say so:
   `biga_setup_export(PACKAGES Qt6)`.
 
@@ -170,6 +172,18 @@ do one of these:
   need it.
 
 Header-only dependencies don't have this problem: biga installs their headers itself.
+
+## Inside another project
+
+A project that has yours with `add_subdirectory()` installs only what its executables load.
+With `<project>_INSTALL` it installs yours whole:
+[Installing it with the parent](subprojects.md#installing-it-with-the-parent).
+
+If your project had an option for this with another name, keep it:
+
+```cmake
+set(myproj_INSTALL ${MYPROJ_INSTALL})   # before biga_setup_export()
+```
 
 ## Moving, signing and sanitizers
 

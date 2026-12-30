@@ -642,6 +642,12 @@ if(biga_cli)
   set_tests_properties(library_users PROPERTIES FIXTURES_REQUIRED biga_cli)
 endif()
 
+# A biga library installed by the plain CMake project that has it.
+add_test(NAME subproject_install
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/subproject_install" -P "${CMAKE_CURRENT_SOURCE_DIR}/subproject_install.cmake")
+set_tests_properties(subproject_install PROPERTIES PASS_REGULAR_EXPRESSION "subproject install: checked")
+
 # A dep installing more than the project uses.
 add_test(NAME dep_install_unused
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
