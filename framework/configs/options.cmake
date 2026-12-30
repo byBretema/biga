@@ -174,6 +174,11 @@ set_property(CACHE BIGA_COMPILER_CACHE PROPERTY STRINGS auto ccache sccache none
 __biga_option(BIGA_DEPS_DIR        PATH   ""                "Where dependency sources are fetched")
 # Empty: the project's own build type.
 __biga_option(BIGA_DEPS_BUILD_TYPE STRING ""                "Build type of dependencies, empty: the project's (single-config generators only)")
+# Empty: each dep's own default, or BUILD_SHARED_LIBS when that is set for all.
+__biga_option(BIGA_DEPS_SHARED     STRING ""                "Dependencies shared (ON) or static (OFF), empty: BUILD_SHARED_LIBS or each one's default")
+if(NOT BIGA_DEPS_SHARED MATCHES "^(ON|OFF|)$")
+  biga_log_fatal("BIGA_DEPS_SHARED takes ON, OFF or nothing, got '${BIGA_DEPS_SHARED}'")
+endif()
 __biga_option(BIGA_DEPS_WARNINGS   BOOL   OFF               "Deps' own warnings and messages: compiler (hidden: -w, /w) and configure (errors only)")
 __biga_option(BIGA_DEPS_ONE_COPY   BOOL   ON                "A dep that fetches a library the project imports gets that import")
 # $BIGA_DEPS_CACHE: a build dir's first value only, so a flag wins later, and it isn't

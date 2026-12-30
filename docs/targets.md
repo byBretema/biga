@@ -54,6 +54,7 @@ If you create a directory by hand, add it to `projects/CMakeLists.txt`:
 | `LEGACY_INCLUDES` | libraries | Old include paths keep working: [Old include paths](#old-include-paths). |
 | `INCLUDE_PREFIX` | installed libraries | Only for a published library you move to biga: [Includes your users already write](migrating.md#includes-your-users-already-write). |
 | `ARGS` | `biga_make_test` | The test program's arguments: [Tests](#tests). |
+| `NO_CTEST` | `biga_make_test` | You add its tests to `ctest` yourself: [Tests](#tests). |
 | `INTERNALS_OF` | `biga_make_test` | A library's unexported code: [Testing unexported code](#testing-unexported-code). |
 
 ## Linking
@@ -282,6 +283,21 @@ slow to load or changes how tests behave, give its tests their own directory (be
 
 A test program that needs arguments gets them with `ARGS`, in its own directory (below):
 `biga_make_test(test_net ARGS --port 8080 DEPS myproj::net)`.
+
+**Each test case on its own.** biga runs a test program once, as one test. Catch2 and
+GoogleTest can list every case of the program instead. Use `NO_CTEST`, so that biga doesn't
+add the program too:
+
+```cmake
+biga_make_test(test_net NO_CTEST DEPS myproj::net Catch2::Catch2WithMain)
+
+biga_dep_source_dir(Catch2::Catch2WithMain catch2)
+include(${catch2}/extras/Catch.cmake)
+catch_discover_tests(test_net)
+```
+
+`biga test test_net` runs its cases. With GoogleTest, it is `include(GoogleTest)` and
+`gtest_discover_tests(test_net)`. Configure warns if nothing adds tests.
 
 **Shared code** goes in `tests/common/`. It is compiled once, linked by each test,
 and included as `"common/<file>"`.
@@ -561,8 +577,13 @@ installed headers include a generated one, install it yourself.
 
 ## Code copied into vendor/
 
-Third-party code you copy into `vendor/` is the target `<project>::vendor`. List it
-where you use it:
+Import a library if you can: [Dependencies](dependencies.md). To have the sources of your
+imports in your repository, use [`biga vendor`](dependencies.md#biga-vendor), which writes
+`cmake/vendor/`. `vendor/` is another thing: a directory you make for third-party code
+that has no repository to import, such as a header generated for your project or a file you
+found and changed.
+
+If the directory exists, it is the target `<project>::vendor`. List it where you use it:
 
 ```cmake
 biga_make_lib(util SHARED PRIVATE_DEPS myproj::vendor)

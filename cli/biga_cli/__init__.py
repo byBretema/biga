@@ -829,6 +829,25 @@ def cmd_run(p, args, rest):
     sys.exit(128 - rc if rc < 0 else rc)
 
 
+def select_tests(p, names):
+    """ctest's arguments for those tests. One with NO_CTEST has other names there
+    (catch_discover_tests: its cases'): the tests that run its program, by number."""
+    own = {r[1] for r in p.target_rows() or [] if r[0] == "test" and r[2:] == ["no_ctest"]}.intersection(names)
+    if not own:
+        return ["-R", f"^({'|'.join(names)})$"]
+    out = subprocess.run(["ctest", *p.target("test"), "--show-only=json-v1"], cwd=p.root, capture_output=True, text=True,
+                         errors="replace").stdout
+    exes = {Path((Path(p.active[1]) / "exe" / n).read_text(encoding="utf-8").strip()).name for n in own}
+    tests = json.loads(out)["tests"] if out.strip() else []
+    # Not only the first: an emulator, or a launcher, may be there.
+    found = [i for i, t in enumerate(tests, 1)
+             if t["name"] in names or exes.intersection(re.split(r"[/\\\\]", a)[-1] for a in t.get("command", []))]
+    if not found:
+        die(f"ctest has no tests of {', '.join(sorted(own))}: NO_CTEST needs catch_discover_tests(), "
+            "gtest_discover_tests() or add_test() in its CMakeLists.txt")
+    return ["-I", f"0,0,0,{','.join(map(str, found))}"]
+
+
 def cmd_test(p, args, rest):
     p.configure()
     p.listed(args.tests)
@@ -845,7 +864,7 @@ def cmd_test(p, args, rest):
         cmd[3:3] = ["-j", p.jobs()]
     if args.tests:
         # Asked for by name: none of it is a failure.
-        cmd += ["--no-tests=error", "-R", f"^({'|'.join(args.tests)})$"]
+        cmd += ["--no-tests=error", *select_tests(p, args.tests)]
     proc = subprocess.Popen(cmd, cwd=p.root, stdout=subprocess.PIPE, text=True, errors="replace")
     assert proc.stdout
     for line in proc.stdout:
@@ -1280,7 +1299,7 @@ def cmake_calls(text):
 CMAKE_TOKEN = re.compile(r'#\[(=*)\[.*?\]\1\]|#[^\n]*|\[(=*)\[.*?\]\2\]|[()]|(?:[^\s()#"\\]|\\.|"(?:[^"\\]|\\.)*")+', re.S)
 # What ends a DEPS list in a biga_make_* call (framework/utils/scaffolding.cmake).
 BIGA_KEYWORDS = {"DEPS", "PRIVATE_DEPS", "EXCLUDE", "LTO", "PCH", "NO_INSTALL", "INSTALL", "GUI", "LEGACY_INCLUDES",
-               "VERSION", "DUPLICATE_OK", "INTERNALS_OF"}
+               "VERSION", "DUPLICATE_OK", "INTERNALS_OF", "ARGS", "NO_CTEST", "EXPORTS", "PRIVATE_HEADERS", "INCLUDE_PREFIX"}
 
 
 def dep_lists(args):

@@ -2,6 +2,7 @@
 Things biga did wrong once, in projects made in <dir>:
 - biga test <lib's name> runs its test, a name without tests fails, one made since the
   last configure is found; names after a flag; a copied project isn't the original's;
+- biga test <a test with NO_CTEST> runs its cases;
 - biga run leaves Ctrl+C to the program; a preset without biga's base runs no other's;
 - output in an old code page; no CMake; biga fmt after clean --deps;
 - files in other encodings and line endings, comments, quoted project names;
@@ -53,6 +54,20 @@ has(run("test", "util", cwd=demo, rc=8), "util's test")
 run("test", "app", cwd=demo, rc=None)
 run("new", "late", "--test", cwd=demo)
 has(run("test", "late", cwd=demo), "100% tests passed", "out of 1")
+
+# One with NO_CTEST, whose ctest names are others: only its tests, by its program.
+own = demo / "tests/test_own"
+own.mkdir()
+(own / "main.cpp").write_text(program("own's test"))
+(own / "CMakeLists.txt").write_text("biga_make_test(test_own NO_CTEST)\n")
+with (demo / "tests/CMakeLists.txt").open("a") as lists:
+    lists.write("add_subdirectory(test_own)\n")
+has(run("build", cwd=demo), "test_own NO_CTEST): ctest never runs it")
+has(run("test", "test_own", cwd=demo, rc=1), "ctest has no tests of test_own")
+(own / "CMakeLists.txt").write_text("biga_make_test(test_own NO_CTEST)\nadd_test(NAME case.one COMMAND test_own 1)\nadd_test(NAME case.two COMMAND test_own 2)\n")
+has(run("test", "own", cwd=demo), "case.one", "case.two", "100% tests passed", "out of 2")
+has(run("test", "own", "late", cwd=demo), "case.one", "test_late", "out of 3")
+has(run("list", cwd=demo), "test_own")
 run("new", "later", "--test", cwd=demo)
 run("build", "util", "--strict", "later", cwd=demo)
 has(run("run", "app", "--port", "80", cwd=demo, rc=1), "(biga run app -- --port 80)")

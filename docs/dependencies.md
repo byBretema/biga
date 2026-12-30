@@ -255,6 +255,74 @@ yours imported first:
 biga_import_dependency(spdlog::spdlog ... OPTIONS SPDLOG_FMT_EXTERNAL=ON)
 ```
 
+## A dependency that searches the system
+
+Some libraries don't download what they need: they search for it with `find_package`. That
+finds the system's copy, not the one you import, and your program gets two:
+
+```
+biga warning: Vorbis::vorbis uses the system's Ogg 1.3.5 (/usr/lib/x86_64-linux-gnu/libogg.so), not
+your Ogg::ogg v1.3.6: a program with both has two copies of it, which may not link or fail at run
+time. It searches for it in CMakeLists.txt:65. [...]
+```
+
+If the system has none, the library is built without it, or its configure stops with
+`Could NOT find ...`. Before that, configure shows this line:
+
+```
+-- If Vorbis::vorbis searches for Ogg (find_package, CMakeLists.txt:65), it gets the system's or none,
+not your Ogg::ogg
+```
+
+biga only warns, because each library needs its own answer. Go to the line that it names,
+see what the library does with the result, and choose one of these three. In all of them,
+your import comes first in `cmake/deps.cmake`.
+
+**1. An option of the library.** Some have one to use a target that is already there, or to
+turn off the part that you don't need. It is the simplest one if it exists:
+
+```cmake
+biga_import_dependency(spdlog::spdlog ... OPTIONS SPDLOG_FMT_EXTERNAL=ON)
+biga_import_dependency(freetype::freetype ... OPTIONS FT_DISABLE_HARFBUZZ=ON)
+```
+
+**2. A patch** that replaces the search with your target. Vorbis has this line, and links
+`${OGG_LIBRARIES}`:
+
+```cmake
+find_package(Ogg REQUIRED)
+```
+
+`cmake/patches/vorbis.cmake`:
+
+```cmake
+set(file "${BIGA_DEP_SOURCE_DIR}/CMakeLists.txt")
+file(READ "${file}" text)
+string(REPLACE "find_package(Ogg REQUIRED)" "set(OGG_LIBRARIES Ogg::ogg)" text "${text}")
+file(WRITE "${file}" "${text}")
+```
+
+```cmake
+biga_import_dependency(Ogg::ogg GITHUB xiph/ogg TAG v1.3.6)
+biga_import_dependency(Vorbis::vorbis GITHUB xiph/vorbis TAG v1.3.7
+  PATCH ${CMAKE_CURRENT_LIST_DIR}/patches/vorbis.cmake)
+```
+
+The name to `set` is the one that the library links or includes: look for it after its
+`find_package`. If it links a target, such as `Ogg::ogg`, remove the `find_package` line and
+set nothing.
+
+**3. The system's copy for both.** If you don't need your own version, don't import it:
+
+```cmake
+biga_find_dependency(MbedTLS::mbedtls)
+```
+
+If you give it yours with a `Find<name>.cmake` of your project, in `CMAKE_MODULE_PATH`,
+configure doesn't show the line above, and warns only if the library still gets the system's.
+
+With `BIGA_DEPS_CACHE`, a library built in the cache isn't checked.
+
 ## Keywords of biga_import_dependency
 
 | Keyword | |
@@ -343,9 +411,23 @@ library only:
 OPTIONS BUILD_SHARED_LIBS=ON
 ```
 
-`-D BUILD_SHARED_LIBS=ON` changes the default of all of them. Don't use a plain
-`set(BUILD_SHARED_LIBS ...)`: it hides the `OPTIONS` of every library after it, and
-configure warns.
+To choose for all of them, in the root `CMakeLists.txt`:
+
+```cmake
+set(BIGA_DEPS_SHARED OFF)   # before biga_post_project()
+```
+
+It is an [option](configuration.md#customizing), so `-D BIGA_DEPS_SHARED=ON` changes it for
+one build. What decides, from the first to the last:
+
+1. `BUILD_SHARED_LIBS` in the library's `OPTIONS`.
+2. `BIGA_DEPS_SHARED`.
+3. `-D BUILD_SHARED_LIBS=...`. Many projects use it to choose what they build themselves. With
+   `BIGA_DEPS_SHARED` set it doesn't change your dependencies, and configure says so.
+4. The library's own default.
+
+Don't use a plain `set(BUILD_SHARED_LIBS ...)`: it hides the `OPTIONS` of every library after
+it, and configure warns.
 
 `BUILD_TESTING` works the same way: set it for each library that needs it.
 

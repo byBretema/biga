@@ -25,15 +25,30 @@ Added:
 - `INCLUDE_PREFIX`: a published library moved to biga keeps the includes of its users. Only for
   that: see "Migrating a project".
 - `biga_make_test(... ARGS ...)`: the test program's arguments.
+- `biga_make_test(... NO_CTEST)`: for `catch_discover_tests` and `gtest_discover_tests`. `biga test
+  <name>` runs its cases.
+- `BIGA_DEPS_SHARED`: `OFF` makes all dependencies static, `ON` shared, whatever `BUILD_SHARED_LIBS`
+  is for your own libraries.
+- A warning when a dependency's `find_package` gets the system's copy of a library that you
+  import, or none, and the docs of what to do: "A dependency that searches the system".
 - `biga_setup_export(PKGCONFIG)`: a `.pc` file for each installed library.
 - `biga migrate-check <old library> <new library>`: the symbols the new one no longer exports.
 - `verify_headers` says how many headers of each library it checked, and which it can't.
+
+Changed:
+- New projects have no `vendor/` directory. One you make works as before.
 
 Fixed:
 - `find_package(<project> COMPONENTS <library>)` failed. Each library is a component.
 - The package of a static library lacked the dependencies that its dependencies use, or looked
   for them too late.
 - The package didn't have the project's own `Find<name>.cmake` files, which it uses.
+- `cmake/deps.lock` lost the lines of dependencies imported in a `foreach`
+  (`Vorbis::${lib}`) when they weren't imported on that system.
+- `biga_find_dependency` ran the find module again for each target of a package. Many fail then, or
+  need a check for it.
+- `biga link` and `biga unlink` took the words after `ARGS`, `EXPORTS`, `PRIVATE_HEADERS` and
+  `INCLUDE_PREFIX` for dependencies.
 - The configure log's library names have the build type's suffix (`DEBUG_POSTFIX`).
 
 ## 0.18.1

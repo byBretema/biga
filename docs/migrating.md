@@ -29,6 +29,8 @@ You can also do it [a target at a time](#a-target-at-a-time).
 | Includes that came from another target | Each target lists what it uses. |
 | Every symbol exported (Linux) | Only what has the `<PROJECT>_<NAME>_API` macro: [Exporting symbols](targets.md#exporting-symbols). To keep exporting everything, `EXPORTS ALL`. |
 | Tests that `add_test` runs with arguments | `ARGS`: [Tests](targets.md#tests). |
+| `catch_discover_tests`, `gtest_discover_tests` | Keep them, with `NO_CTEST`: [Tests](targets.md#tests). |
+| Every dependency given `BUILD_SHARED_LIBS=OFF` | `set(BIGA_DEPS_SHARED OFF)`: [Shared or static](dependencies.md#shared-or-static). |
 | `Q_OBJECT` classes in headers that several targets include | In a SHARED library: [Qt](targets.md#q_object-in-a-librarys-headers). |
 | Files missing from the source lists | They are compiled now. `EXCLUDE` them. |
 | Tests that compile an app's `.cpp` files again | Move the app's code to a library, keep a small `main.cpp`, and link the library. For unexported code, see [Testing unexported code](targets.md#testing-unexported-code). |

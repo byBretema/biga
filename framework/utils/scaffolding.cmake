@@ -5,7 +5,7 @@
 #               [LTO ON|OFF] [PCH <headers>] [NO_INSTALL | INSTALL] [VERSION <x.y.z>|OFF]
 #               [LEGACY_INCLUDES [<subdirs>... | **]] [DUPLICATE_OK]
 #               [EXPORTS OWN|ALL] [PRIVATE_HEADERS <globs>...] [INCLUDE_PREFIX <path>])
-#   biga_make_test(<name> [DEPS ...] [INTERNALS_OF <libs>] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>] [ARGS ...])
+#   biga_make_test(<name> [DEPS ...] [INTERNALS_OF <libs>] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>] [ARGS ... | NO_CTEST])
 #   biga_make_tests([DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>])
 #   biga_make_examples([DEPS ...])
 #
@@ -65,6 +65,8 @@
 # "<project>/<name>/...", installed too. Refused where nobody outside sees it
 # (NO_INSTALL, NO_PACKAGE).
 # ARGS (biga_make_test): the test program's arguments, up to the next keyword.
+# NO_CTEST (biga_make_test): no add_test() of biga's, for a CMakeLists.txt that has
+# its own: catch_discover_tests(<name>), one ctest entry a test case.
 
 include_guard(DIRECTORY)
 include(${CMAKE_CURRENT_LIST_DIR}/logger.cmake)
@@ -161,14 +163,19 @@ function(biga_make_test name)
   endif()
   # ARGS ends at the next keyword too, whatever its values are.
   set(args "")
+  set(no_ctest OFF)
   set(taking OFF)
   set(rest "")
   foreach(arg IN LISTS ARGN)
     if(arg STREQUAL "ARGS")
       set(taking ON)
       continue()
-    elseif(arg MATCHES "^(DEPS|INTERNALS_OF|EXCLUDE|LTO|PCH|GUI|PRIVATE_DEPS)$")
+    elseif(arg MATCHES "^(DEPS|INTERNALS_OF|EXCLUDE|LTO|PCH|GUI|PRIVATE_DEPS|NO_CTEST)$")
       set(taking OFF)
+    endif()
+    if(arg STREQUAL "NO_CTEST")
+      set(no_ctest ON)
+      continue()
     endif()
     if(taking)
       list(APPEND args "${arg}")
@@ -178,6 +185,9 @@ function(biga_make_test name)
   endforeach()
   if("ARGS" IN_LIST ARGN AND args STREQUAL "")
     biga_log_fatal("biga_make_test(${name}): ARGS needs the program's arguments")
+  endif()
+  if(no_ctest AND "ARGS" IN_LIST ARGN)
+    biga_log_fatal("biga_make_test(${name}): ARGS is for biga's add_test(), which NO_CTEST leaves out: give them to yours")
   endif()
   cmake_parse_arguments(ARG "" "" "INTERNALS_OF" ${rest})
   # INTERNALS_OF ends at the next keyword, which only __biga_make_target knows.
@@ -202,9 +212,26 @@ function(biga_make_test name)
     cmake_language(EVAL CODE
       "cmake_language(DEFER DIRECTORY [[${PROJECT_SOURCE_DIR}]] CALL __biga_check_internals [[${name}]] [[${internals}]])")
   endif()
-  add_test(NAME ${name} COMMAND ${name} ${args})
+  if(no_ctest)
+    set_property(GLOBAL APPEND PROPERTY __biga_tests_no_ctest ${name})
+    cmake_language(EVAL CODE "cmake_language(DEFER DIRECTORY [[${PROJECT_SOURCE_DIR}]] CALL __biga_check_no_ctest [[${name}]])")
+  else()
+    add_test(NAME ${name} COMMAND ${name} ${args})
+  endif()
   set_property(GLOBAL APPEND PROPERTY __biga_tests_${PROJECT_NAME} ${name})
   set(BIGA_TARGET ${name} PARENT_SCOPE)
+endfunction()
+
+
+# catch_discover_tests() and gtest_discover_tests() leave a file for ctest.
+function(__biga_check_no_ctest test)
+  get_target_property(dir ${test} SOURCE_DIR)
+  get_property(tests DIRECTORY "${dir}" PROPERTY TESTS)
+  get_property(files DIRECTORY "${dir}" PROPERTY TEST_INCLUDE_FILES)
+  if(NOT tests AND NOT files)
+    biga_log_warning("biga_make_test(${test} NO_CTEST): ctest never runs it: its CMakeLists.txt has no add_test(), "
+      "catch_discover_tests(${test}) or gtest_discover_tests(${test})")
+  endif()
 endfunction()
 
 
@@ -1668,6 +1695,7 @@ function(__biga_write_target_list project)
   endif()
   get_property(targets GLOBAL PROPERTY __biga_export_${project})
   get_property(tests GLOBAL PROPERTY __biga_tests_${project})
+  get_property(no_ctest GLOBAL PROPERTY __biga_tests_no_ctest)
   set(out "")
   foreach(target IN LISTS targets)
     get_target_property(legacy ${target} __biga_legacy)
@@ -1685,7 +1713,12 @@ function(__biga_write_target_list project)
     endif()
   endforeach()
   foreach(test IN LISTS tests)
-    string(APPEND out "test ${test}\n")
+    # biga test <name>: not a name ctest knows, so by its program.
+    if(test IN_LIST no_ctest)
+      string(APPEND out "test ${test} no_ctest\n")
+    else()
+      string(APPEND out "test ${test}\n")
+    endif()
   endforeach()
   get_property(examples GLOBAL PROPERTY __biga_examples_${project})
   foreach(example IN LISTS examples)

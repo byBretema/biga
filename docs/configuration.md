@@ -78,6 +78,7 @@ checks above are options too.
 | `BIGA_ENABLE_COVERAGE` | `OFF` | Adds the `coverage` target: [Coverage](#coverage). |
 | `BIGA_DEPS_DIR` | `.deps/` | Where dependencies are fetched. Also from the environment. |
 | `BIGA_DEPS_BUILD_TYPE` | your build type | Build type of the dependencies: [Deps build as your project](dependencies.md#deps-build-as-your-project). |
+| `BIGA_DEPS_SHARED` | none | `ON` or `OFF`: all dependencies shared or static. [Shared or static](dependencies.md#shared-or-static). |
 | `BIGA_DEPS_MIRROR` | none | Other servers to fetch from: [Mirrors](dependencies.md#mirrors). Also from the environment. |
 | `BIGA_DEPS_CACHE` | `OFF`, or `$BIGA_DEPS_CACHE` in a new build directory | Build dependencies once per machine: [Build dependencies once](dependencies.md#build-dependencies-once). |
 | `BIGA_DEPS_CACHE_DIR` | `$BIGA_DEPS_CACHE_DIR`, or `~/.biga/cache` | Where they are kept. |

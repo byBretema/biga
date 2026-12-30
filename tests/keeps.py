@@ -105,7 +105,7 @@ run(biga, "config", cwd=left, fails=True)
 deps.write_text(was)
 run(biga, "config", cwd=left)
 cache = next((left / ".build").glob("*/CMakeCache.txt")).read_text()
-assert "BUILD_SHARED_LIBS" not in cache.replace("__biga_", "") and "STOPS_X:" not in cache, "left in the cache"
+assert "\nBUILD_SHARED_LIBS:" not in cache and "STOPS_X:" not in cache, "left in the cache"
 
 # Text.
 file = work / "mixed.txt"

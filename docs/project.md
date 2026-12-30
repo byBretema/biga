@@ -62,11 +62,13 @@ projects/<name>/      one target per directory: an executable or a library
 tests/*.cpp           one test per file, tests/common/ shared
 tests/test_<name>/    a test with its own files or dependencies
 examples/*.cpp        one program per file, not installed
-vendor/               third-party code you copy in
 .github/workflows/    CI with GCC and Clang
 
 .build/  .deps/  .install/  .cache/     generated, ignored by git
 ```
+
+You can also make a `vendor/` directory, for
+[third-party code you can't import](targets.md#code-copied-into-vendor).
 
 The root `CMakeLists.txt` is all the top-level CMake a project needs:
 

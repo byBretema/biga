@@ -812,6 +812,7 @@ foreach(case_regex
     "internals_twice_late|INTERNALS_OF[ \n]+api_misuse::ishared:[ \n]+the[ \n]+test[ \n]+links[ \n]+api_misuse::ishared[ \n]+too"
     "internals_twice_prefixed|INTERNALS_OF[ \n]+api_misuse::ishared:[ \n]+the[ \n]+test[ \n]+links[ \n]+api_misuse::ishared[ \n]+too"
     "internals_twice_other|INTERNALS_OF[ \n]+api_misuse::ishared:[ \n]+the[ \n]+test[ \n]+links[ \n]+api_misuse::ishared[ \n]+too"
+    "test_args_no_ctest|ARGS[ \n]+is[ \n]+for[ \n]+biga's[ \n]+add_test"
     "internals_static|INTERNALS_OF[ \n]+api_misuse::istatic:[ \n]+for[ \n]+SHARED[ \n]+libs"
     "import_missing|needs[ \n]+TAG"
     "target_include_dir_none|couldn't[ \n]+infer[ \n]+INCLUDE_DIR,[ \n]+the[ \n]+dep[ \n]+has[ \n]+no[ \n]+target"

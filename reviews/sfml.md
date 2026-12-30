@@ -17,11 +17,14 @@ What changed in biga after this review, checked on SFML itself, which no longer 
 | 4 | `PRIVATE_HEADERS`: the 41 are no longer installed, and `verify_headers` passes (104 headers) |
 | 5 | A project's `Export.hpp` stops configure, unless `EXPORTS OWN` keeps it: biga then has no `export.hpp` |
 | 6 | Fixed |
-| 7, 8 | Open |
+| 7 | Warned, by decision: each library needs its own fix, and the documentation has the three ways. Without SFML's two patches, biga says that Vorbis uses the system's Ogg 1.3.5 and libssh2 the system's Mbed TLS 2.28.8 |
+| 8 | Fixed: the module runs once. The checks added to `FindVorbis.cmake` and `FindMbedTLS.cmake` are gone |
 | 9 | `INCLUDE_PREFIX SFML`, with `Graphics.hpp` above `Graphics/` in the library's directory. No `include/` left |
 | 10 | Fixed |
-| 11 to 13 | Open |
-| New | Open: configuring with `SFML_USE_SYSTEM_DEPS=ON` drops Vorbis's and Mbed TLS's lines from `cmake/deps.lock`. biga keeps the lines of imports not made this time, but looks for their names in `cmake/deps.cmake`, and these are written in a `foreach` (`Vorbis::${lib}`) |
+| 11 | `set(BIGA_DEPS_SHARED OFF)`, in place of an option in nine imports |
+| 12 | No change: `vendor/` is only for what can't be imported. New projects don't have it |
+| 13 | `NO_CTEST`, with `catch_discover_tests` as SFML had it: the 84 tests are back, and only `sf::UdpSocket` fails, as in the original (no IPv6 here) |
+| New | Fixed: configuring with `SFML_USE_SYSTEM_DEPS=ON` dropped Vorbis's and Mbed TLS's lines from `cmake/deps.lock`. They are imported in a `foreach` (`Vorbis::${lib}`), which biga couldn't read |
 | pkg-config | `biga_setup_export(PKGCONFIG)`. Links shared and static. Static ones are named `sfml-*` too; SFML's own are `sfml-*-s` |
 
 The rest of this page is the review as it was, with biga 0.18.1.
