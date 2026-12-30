@@ -166,4 +166,21 @@ expect_maybe(reexports reexports.cppm "export module reexports;\nexport import o
   "reexports.cppm imports modules, which biga doesn't follow")
 expect_maybe(framework framework.hpp "#pragma once\n" "/opt/qt/lib/QtCore.framework|/opt/qt/lib/QtCore.framework/Headers"
   "it is a macOS framework, whose headers biga doesn't look for")
+# A private dep whose dir is one the compiler searches: its stdio.h isn't the dep's.
+set(alone "${WORK}/alone/implicit")
+file(WRITE "${alone}/system/stdio.h" "")
+file(WRITE "${alone}/a.hpp" "#pragma once\n#include <stdio.h>\n")
+file(WRITE "${alone}.files" "${alone}/a.hpp\n")
+foreach(implicit "" "implicit|${alone}/system/\n")
+  file(WRITE "${alone}.deps" "name|a\nheader|${alone}/a.hpp\n${implicit}private|sys::sys|${alone}/system\npublic|pub::pub|${alone}/system\n")
+  if(NOT implicit)
+    file(WRITE "${alone}.deps" "name|a\nheader|${alone}/a.hpp\nprivate|sys::sys|${alone}/system\n")
+  endif()
+  execute_process(COMMAND "${CMAKE_COMMAND}" -D "FILES=${alone}.files" -D "DIR=${alone}" -D PROJECT=myproj
+      -D "DEPS=${alone}.deps" -D "STAMP=${alone}.stamp" -P "${BIGA_DIR}/utils/check_includes.cmake"
+    OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
+  if(rc OR (implicit AND out) OR (NOT implicit AND NOT out MATCHES "a.hpp includes stdio.h, of sys::sys"))
+    message(FATAL_ERROR "a dep in a directory of the compiler's ('${implicit}'), exit ${rc}:\n${out}")
+  endif()
+endforeach()
 message(STATUS "../ includes leaving their target: caught")

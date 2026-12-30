@@ -7,7 +7,7 @@ foreach(package IN LISTS BIGA_DEP_USES)
 endforeach()
 set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL OFF)
 foreach(package IN LISTS BIGA_DEP_PACKAGES)
-  find_package(${package} CONFIG REQUIRED)
+  find_package(${package} CONFIG REQUIRED ${__biga_components_${package}})
 endforeach()
 
 set(out "")

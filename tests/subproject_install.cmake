@@ -1,7 +1,8 @@
 # cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P subproject_install.cmake
 # A biga library inside a plain CMake project, which installs it, and another
 # project that uses what was installed:
-# - by itself, only what the parent's exes load; <project>_INSTALL ON, all it has;
+# - by itself, only what the parent's exes load; <project>_INSTALL ON, all it has,
+#   its programs with their names (two of one name: refused);
 # - a dep the parent has already (add_subdirectory, find_package) is used, and its
 #   install is the parent's;
 # - <project>_INSTALL_DEPS OFF: no dep installed, also with no parent.
@@ -138,8 +139,13 @@ there(plain "*kit_dyn*" NOT kitConfig.cmake core.hpp low.hpp "*tool*" data.txt)
 
 install(all "set(kit_INSTALL ON)")
 expect("deps" "Deps installed -> .*low::low")
-there(all "*kit_dyn*" "*kit_core*" kitConfig.cmake core.hpp low.hpp lowConfig.cmake bare.hpp "kit_tool*" data.txt kit_core.pc)
+there(all "*kit_dyn*" "*kit_core*" kitConfig.cmake core.hpp low.hpp lowConfig.cmake bare.hpp "tool*" data.txt kit_core.pc NOT "kit_tool*")
 used(all OK)
+# Two programs of one name: the parent's, made after.
+file(READ "${host}/CMakeLists.txt" lists)
+file(WRITE "${host}/CMakeLists.txt" "set(CMAKE_RUNTIME_OUTPUT_DIRECTORY \"\${CMAKE_BINARY_DIR}/bin\")\n${lists}add_executable(tool main.cpp)\n")
+run(FAIL "${CMAKE_COMMAND}" -S "${host}" -B "${WORK}/clash" ${given})
+expect("two tools" "kit_tool and tool are both the program tool.*OUTPUT_NAME")
 if(EXISTS "${WORK}/all/CPackConfig.cmake")
   message(FATAL_ERROR "a nested project made CPack's package")
 endif()

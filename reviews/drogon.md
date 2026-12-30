@@ -8,6 +8,23 @@ changing a line of Drogon's library or its program (only the tests' includes). S
 fetched, instead of installed by hand. Its package needed one thing biga has no place for (finding 3), and two
 findings are plain bugs of biga (1 and 2).
 
+## After the review
+
+What changed in biga for it, in 0.19.0 too, checked on Drogon itself:
+
+| Finding | Now |
+|---|---|
+| 1 | Fixed: only what an installed target loads is installed. The tests use `biga_runtime_files` |
+| 2 | Fixed |
+| 4 | Fixed: headers in the compiler's own directories aren't a dependency's |
+| 5 | `COMPONENTS` in the import. zlib's shared library isn't built anymore |
+| 6 | Fixed: `drogon_ctl`. Two programs with one name stop configure |
+| 7, 8 | Documented: the error and its two ways out; sources that two programs share |
+| 12 | Fixed: of a dependency's `share/doc/`, only licenses are installed |
+| 3, 9, 10, 11 | Open |
+
+The rest of this page is the review as it was.
+
 ## Findings
 
 ### High

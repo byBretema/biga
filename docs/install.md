@@ -159,6 +159,9 @@ share/licenses/zlib/LICENSE
 
 `-D BIGA_INSTALL_LICENSES=OFF` turns it off.
 
+The rest of what a dependency puts in `share/doc/` (manuals, PDFs) isn't installed, nor its
+man pages. A license there stays: biga knows it by its file's name.
+
 ### "requires target ... that is not in any export set"
 
 CMake prints this when a dependency of an installed library has no install rules.
@@ -172,6 +175,23 @@ do one of these:
   need it.
 
 Header-only dependencies don't have this problem: biga installs their headers itself.
+
+### A dependency that needs its components named
+
+Some packages don't create their targets unless `find_package` names them. Your project
+builds, and whoever uses its package gets an error. With only zlib's static library:
+
+```
+Target ZLIB::ZLIB not created [...] specify COMPONENTS static
+```
+
+Give them in the import, and your package asks for them:
+
+```cmake
+biga_import_dependency(ZLIB::ZLIBSTATIC GITHUB madler/zlib TAG v1.4
+  OPTIONS ZLIB_BUILD_SHARED=OFF
+  COMPONENTS static)
+```
 
 ## Inside another project
 

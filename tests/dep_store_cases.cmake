@@ -142,6 +142,23 @@ function(cases_uses)
   configure(one BUILDS base mid top)
   run(one)
 
+  # asks' package needs its component named (COMPONENTS), also where another dep uses it.
+  repo(asks v0 "int asks() { return 1; }" "" INSTALL)
+  file(READ "${WORK}/asks/CMakeLists.txt" text)
+  string(REPLACE "ninclude(CMakeFindDependencyMacro)" "nif(NOT asks_FIND_COMPONENTS STREQUAL \\\"core\\\")\\n  message(FATAL_ERROR \\\"name core\\\")\\nendif()\\ninclude(CMakeFindDependencyMacro)" text "${text}")
+  file(WRITE "${WORK}/asks/CMakeLists.txt" "${text}")
+  git(asks commit -qam v1)
+  git(asks tag v1)
+  repo(plain v1 "#ifdef WITH_ASKS\n#include <asks.hpp>\nint plain() { return asks(); }\n#else\nint plain() { return 0; }\n#endif"
+    "if(TARGET asks)\n  target_compile_definitions(plain PRIVATE WITH_ASKS)\n  target_link_libraries(plain PRIVATE \$<BUILD_INTERFACE:asks>)\nendif()" INSTALL)
+  project(three)
+  uses(three "asks v1 COMPONENTS core;plain v1" "return asks() + plain() - 2;")
+  configure(three BUILDS asks plain)
+  run(three)
+  uses(three "asks v1;plain v1" "return 0;")
+  file(REMOVE_RECURSE "${WORK}/three/.build")
+  configure(three FAILS EXPECT "name core")
+
   # tools has two libs, and installs one.
   repo(tools v1 "int tools() { return 1; }" "file(WRITE \${CMAKE_CURRENT_BINARY_DIR}/extra.cpp \"int extra() { return 7; }\\n\")
 add_library(extra STATIC \${CMAKE_CURRENT_BINARY_DIR}/extra.cpp)

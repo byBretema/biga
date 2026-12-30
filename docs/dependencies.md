@@ -338,6 +338,7 @@ With `BIGA_DEPS_CACHE`, a library built in the cache isn't checked.
 | `BUILD_TYPE` | Another build type for this one: [Deps build as your project](#deps-build-as-your-project). |
 | `COMPILERS` | Minimum compiler versions, checked before fetching: `GNU=13 Clang=18`. |
 | `PACKAGE` | Its `find_package` name, if it isn't the part before `::`. |
+| `COMPONENTS` | The components that your project's package asks it for, if `find_package` needs them named: [Dependencies in the package](install.md#a-dependency-that-needs-its-components-named). |
 | `INSTALL_HEADERS` | biga installs its headers, instead of running its install rules. With directories or files after it, only those and what they include: `INSTALL_HEADERS Eigen unsupported`. For header-only libraries. |
 | `DEV` | Only your `tests/` and `examples/` use it: [Only for tests](#only-for-tests). |
 | `CACHE` | `OFF`: built in your project, not [once per machine](#build-dependencies-once). |
@@ -820,6 +821,9 @@ biga_runtime_files(third_party/fonts/ui.ttf DESTINATION fonts)     # bin/fonts/u
 They are copied again when they change. Call it in a target's `CMakeLists.txt`, and
 `biga run` for that target always has them. In `cmake/deps.cmake`, a full build copies
 them.
+
+They are installed if the target of that `CMakeLists.txt` is. Those of a test, or of a
+target with `NO_INSTALL`, stay in the build: a test's data and keys never go in your package.
 
 ### Files your build creates
 

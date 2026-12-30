@@ -5,7 +5,7 @@
 # another or as the project's build apart, its CPACK_* settings stay its own, and
 # a version with a suffix works in the project's package. That package finds the
 # dep's by the name it installs, with the target in two export sets (libpng); its
-# man pages are neither made nor installed.
+# man pages are neither made nor installed, nor its documentation but the license.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 find_program(GIT git REQUIRED)
@@ -30,7 +30,7 @@ add_subdirectory(man)
 add_subdirectory(tool2)
 include(CMakePackageConfigHelpers)
 list(APPEND CMAKE_MODULE_PATH \"\${CMAKE_CURRENT_SOURCE_DIR}/cmake\")
-file(WRITE \"\${CMAKE_CURRENT_BINARY_DIR}/DualConfig.cmake\" \"include(\\\"\\\${CMAKE_CURRENT_LIST_DIR}/both-targets.cmake\\\")\")
+file(WRITE \"\${CMAKE_CURRENT_BINARY_DIR}/DualConfig.cmake\" \"if(NOT \\\"core\\\" IN_LIST Dual_FIND_COMPONENTS)\\n  message(FATAL_ERROR \\\"name the component\\\")\\nendif()\\ninclude(\\\"\\\${CMAKE_CURRENT_LIST_DIR}/both-targets.cmake\\\")\")
 write_basic_package_version_file(DualConfigVersion.cmake VERSION 1.2.0-DEV COMPATIBILITY AnyNewerVersion)
 install(FILES \"\${CMAKE_CURRENT_BINARY_DIR}/DualConfig.cmake\" \"\${CMAKE_CURRENT_BINARY_DIR}/DualConfigVersion.cmake\" DESTINATION lib/cmake/Dual)
 install(EXPORT both-targets NAMESPACE Dual:: DESTINATION lib/cmake/Dual)
@@ -63,8 +63,12 @@ file(WRITE "${dep}/cmake/rules.cmake" "add_library(both_included STATIC both.cpp
 file(WRITE "${dep}/man/CMakeLists.txt" "add_custom_command(OUTPUT both.3 COMMAND nothing)
 add_custom_target(both_man ALL DEPENDS both.3)
 install(FILES \"\${CMAKE_CURRENT_BINARY_DIR}/both.3\" ../both.hpp DESTINATION \${CMAKE_INSTALL_MANDIR}/man3)
-install(FILES ../both.hpp DESTINATION \${CMAKE_INSTALL_DOCDIR})
+install(FILES ../both.hpp COPYING.txt \"a manual.pdf\" DESTINATION \${CMAKE_INSTALL_DOCDIR})
+install(DIRECTORY html DESTINATION \${CMAKE_INSTALL_DOCDIR})
 ")
+file(WRITE "${dep}/man/COPYING.txt" "terms\n")
+file(WRITE "${dep}/man/a manual.pdf" "pages\n")
+file(WRITE "${dep}/man/html/index.html" "pages\n")
 file(WRITE "${dep}/both.hpp" "int both();\n")
 file(WRITE "${dep}/both.cpp" "int both() { return 0; }\n")
 file(WRITE "${dep}/never.cpp" "#error built, though nothing uses or installs it\n")
@@ -84,7 +88,7 @@ endforeach()
 
 set(src "${WORK}/project")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
-file(WRITE "${src}/cmake/deps.cmake" "biga_import_dependency(both::both REPOSITORY \"file://${dep}\" TAG 1.0 OPTIONS BOTH_DOCS=OFF both_MADE=ON OPENSSL_USE_STATIC_LIBS=ON CMAKE_X=1)\n")
+file(WRITE "${src}/cmake/deps.cmake" "biga_import_dependency(both::both REPOSITORY \"file://${dep}\" TAG 1.0 OPTIONS BOTH_DOCS=OFF both_MADE=ON OPENSSL_USE_STATIC_LIBS=ON CMAKE_X=1 COMPONENTS core)\n")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(app)\nadd_subdirectory(user)\nadd_subdirectory(old)\n")
 # A plain CMake dir's exe, named as one of the dep's.
 file(WRITE "${src}/projects/old/CMakeLists.txt" "biga_add_legacy(legacy)\n")
@@ -105,13 +109,13 @@ foreach(args "-S;${src};-B;${WORK}/build;-G;Ninja;-D;CMAKE_BUILD_TYPE=Debug;-D;B
 endforeach()
 file(GLOB_RECURSE installed RELATIVE "${WORK}/install" "${WORK}/install/*")
 foreach(file "both_static\\.(a|lib)" "bin/both_tool" "both\\.(so|dll|dylib)"
-    both_below both_loop\\. both_loop_static both_helped_one both_included "share/both/both\\.txt" "share/doc/[^;]*both\\.hpp")
+    both_below both_loop\\. both_loop_static both_helped_one both_included "share/both/both\\.txt" "share/doc/[^;]*COPYING\\.txt")
   if(NOT installed MATCHES "${file}")
     message(FATAL_ERROR "${file} not installed: ${installed}")
   endif()
 endforeach()
-if(installed MATCHES "share/man")
-  message(FATAL_ERROR "the dep's man pages are installed: ${installed}")
+if(installed MATCHES "share/man|share/doc/[^;]*(hpp|pdf|html)")
+  message(FATAL_ERROR "the dep's man pages or documentation are installed: ${installed}")
 endif()
 execute_process(COMMAND "${WORK}/install/bin/app" COMMAND_ERROR_IS_FATAL ANY)
 file(STRINGS "${WORK}/build/CPackConfig.cmake" generator REGEX "set\\(CPACK_GENERATOR ")

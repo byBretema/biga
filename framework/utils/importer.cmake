@@ -17,6 +17,8 @@
 #   BUILD_TYPE       overrides BIGA_DEPS_BUILD_TYPE (empty: the project's)
 #   COMPILERS        minimum versions, <CMAKE_CXX_COMPILER_ID>=<version>
 #   PACKAGE          find_package name, when it isn't <ns>
+#   COMPONENTS       the components the project's package asks it for, when its
+#                    package needs them named (zlib's static)
 #   INSTALL_HEADERS  biga installs the INCLUDE_DIR headers instead of the dep's own
 #                    install rules; automatic for header-only targets linking
 #                    nothing but the system's libraries. With dirs or files in it, only those (Eigen,
@@ -105,7 +107,10 @@ function(biga_import_dependency qualified)
   list(REMOVE_ITEM __biga_outer qualified)
   cmake_parse_arguments(ARG "DUPLICATE_OK;DEV"
     "REPOSITORY;GITHUB;GITLAB;BITBUCKET;CODEBERG;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE;CACHE"
-    "OPTIONS;DEFINES;COMPILERS;PATCH;SUBMODULES;INSTALL_HEADERS" ${ARGN})
+    "OPTIONS;DEFINES;COMPILERS;PATCH;SUBMODULES;INSTALL_HEADERS;COMPONENTS" ${ARGN})
+  if("COMPONENTS" IN_LIST ARG_KEYWORDS_MISSING_VALUES)
+    biga_log_fatal("biga_import_dependency(${qualified}): COMPONENTS needs names, those of its find_package")
+  endif()
   set(install_headers OFF)
   if("INSTALL_HEADERS" IN_LIST ARGN)
     set(install_headers ON)
@@ -197,6 +202,7 @@ function(biga_import_dependency qualified)
   if(NOT configured AND NOT PROJECT_IS_TOP_LEVEL)
     __biga_use_parents(used ${qualified} ${ns} ${name} ${ARG_PACKAGE} "${ARG_TAG}" "${ARG_DEFINES}" "${ARG_PATCH}")
     if(used)
+      __biga_dep_ask_components(${qualified} ${ARG_COMPONENTS})
       return()
     endif()
   endif()
@@ -242,6 +248,7 @@ function(biga_import_dependency qualified)
   if(BIGA_DEPS_CACHE AND NOT qualified STREQUAL "biga_add::biga_add")
     __biga_store_import(stored)
     if(stored)
+      __biga_dep_ask_components(${qualified} ${ARG_COMPONENTS})
       return()
     endif()
   endif()
@@ -338,6 +345,22 @@ function(biga_import_dependency qualified)
   if(ARG_DUPLICATE_OK)
     __biga_dep_wrapper(wrapper ${qualified})
     set_property(TARGET ${wrapper} PROPERTY __biga_duplicate_ok ON)
+  endif()
+  __biga_dep_ask_components(${qualified} ${ARG_COMPONENTS})
+endfunction()
+
+
+# For the find_dependency of the project's package (export.cmake).
+function(__biga_dep_ask_components qualified)
+  __biga_dep_wrapper(wrapper ${qualified})
+  if(ARGN AND TARGET ${wrapper})
+    get_target_property(components ${wrapper} __biga_dep_components)
+    if(NOT components)
+      set(components "")
+    endif()
+    list(APPEND components ${ARGN})
+    list(REMOVE_DUPLICATES components)
+    set_property(TARGET ${wrapper} PROPERTY __biga_dep_components ${components})
   endif()
 endfunction()
 
@@ -488,7 +511,9 @@ endmacro()
 # Files the app loads at run time that nothing links (Qt's OpenSSL, plugins,
 # data): copied into the runtime output dir (bin/, bin/<config>/ with
 # multi-config generators) at build, when changed, and
-# installed into bin/. A dir goes as a whole (bin/<dir>/), its files tracked
+# installed into bin/ if the dir's target is: not a test's, a NO_INSTALL
+# target's, nor those of tests/ and examples/ without a target of the dir's
+# (__biga_install_runtime). A dir goes as a whole (bin/<dir>/), its files tracked
 # at configure: an added file needs no reconfigure by hand. In another project,
 # installed only with <project>_INSTALL ON, as biga_setup_export.
 # DESTINATION: into bin/<subdir>/ instead (fonts/, a dir as bin/<subdir>/<dir>/).
@@ -578,15 +603,44 @@ function(biga_runtime_files)
   # PROGRAMS: executable bits kept for tools; harmless on the rest.
   __biga_installs_all(installs)
   if(installs)
-    if(files)
-      install(PROGRAMS ${files} DESTINATION ${dest} COMPONENT Runtime)
-    endif()
-    if(dirs)
-      install(DIRECTORY ${dirs} DESTINATION ${dest} USE_SOURCE_PERMISSIONS COMPONENT Runtime)
-    endif()
+    __biga_defer_install_runtime("${dest}" "${files}" "${dirs}")
   endif()
   list(JOIN names ", " names)
   biga_log_status("Runtime files -> ${names}")
+endfunction()
+
+
+# At the end of the caller's dir, when its target is known.
+function(__biga_defer_install_runtime dest files dirs)
+  cmake_language(EVAL CODE "cmake_language(DEFER CALL __biga_install_runtime [[${dest}]] [[${files}]] [[${dirs}]])")
+endfunction()
+
+
+# What a target that isn't installed loads isn't either: a test's data, and
+# maybe its private keys.
+function(__biga_install_runtime dest files dirs)
+  set(__biga_deferred ON)
+  get_directory_property(target __biga_target)
+  get_directory_property(of_tests __biga_not_installed)
+  if(of_tests)
+    return()
+  elseif(target)
+    get_target_property(no_install ${target} __biga_no_install)
+    if(no_install)
+      return()
+    endif()
+  else()
+    file(RELATIVE_PATH rel "${PROJECT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}")
+    if(rel MATCHES "^(tests|examples)(/|$)")
+      return()
+    endif()
+  endif()
+  if(files)
+    install(PROGRAMS ${files} DESTINATION "${dest}" COMPONENT Runtime)
+  endif()
+  if(dirs)
+    install(DIRECTORY ${dirs} DESTINATION "${dest}" USE_SOURCE_PERMISSIONS COMPONENT Runtime)
+  endif()
 endfunction()
 
 
@@ -663,7 +717,7 @@ macro(__biga_runtime_generated)
   __biga_installs_all(__biga_installs)
   if(__biga_installs)
     cmake_path(GET __biga_gen_GENERATED PARENT_PATH __biga_sub)
-    install(FILES "${__biga_written}" DESTINATION "${CMAKE_INSTALL_BINDIR}/${__biga_sub}" COMPONENT Runtime)
+    __biga_defer_install_runtime("${CMAKE_INSTALL_BINDIR}/${__biga_sub}" "${__biga_written}" "")
   endif()
   # Deferred: the step's add_custom_command and the dir's biga_make_* may come
   # after this call.

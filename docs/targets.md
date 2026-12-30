@@ -185,6 +185,17 @@ set_target_properties(${BIGA_TARGET} PROPERTIES DEFINE_SYMBOL AUDIO_EXPORTS)
 the macro needs another definition in a STATIC library, add it with
 `target_compile_definitions(${BIGA_TARGET} PUBLIC AUDIO_STATIC)`.
 
+**`undefined reference to typeinfo for ...`**, or to a function, when something links the
+library: the code's macro is missing there. Code written on Linux often forgets it, as
+nothing is hidden by default and it links anyway; exceptions are the usual ones. Either:
+
+- Add the macro to that class or function. Windows needs it too.
+- Or keep everything visible on Linux and macOS, as before:
+
+  ```cmake
+  set_target_properties(${BIGA_TARGET} PROPERTIES CXX_VISIBILITY_PRESET default VISIBILITY_INLINES_HIDDEN OFF)
+  ```
+
 With `EXPORTS ALL`, Windows DLLs export all functions, but not global variables: those
 still need a macro.
 
@@ -242,6 +253,19 @@ biga_make_lib(osc STATIC EXCLUDE ip/${other_os} *_test.cpp)
 
 A second `CMakeLists.txt` inside a target's directory is an error, unless its
 directory is excluded.
+
+### Sources shared by two programs
+
+A directory is one target, so code that two programs use goes in a library, which both
+list in `DEPS`. When it can't (it is compiled differently in each, or registers itself in a
+global object and a static library would drop it), keep it in one program's directory and
+add it to the other:
+
+```cmake
+# projects/tool_bootstrap/CMakeLists.txt; the files are in projects/tool/
+biga_make_exe(tool_bootstrap)
+target_sources(${BIGA_TARGET} PRIVATE ../tool/parse.cpp ../tool/emit.cpp)
+```
 
 ### Globbing other files
 
@@ -405,6 +429,9 @@ wrong list:
 When biga can't be sure, the line starts with `maybe:` and gives the reason: a header
 includes a macro, imports a module, or includes the library inside an `#if`. It is said
 once, not at every run, so you can ignore it if it's fine.
+
+Headers in the directories that the compiler always searches, such as `/usr/include`, don't
+count as a dependency's: `stdio.h` is there too.
 
 A `../` that stays inside the target is fine, and so is a commented-out include. One
 under `#if 0` still counts.

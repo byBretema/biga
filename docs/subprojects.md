@@ -45,6 +45,9 @@ add_subdirectory(myproj)
 libraries, headers, executables, its CMake package, and the dependencies the package
 needs. `find_package(myproj)` works from there. Only CPack is left to the parent.
 
+Its executables keep their names. If the parent has a program with the same name, or
+another project it adds has one, configure says so: set the `OUTPUT_NAME` of one.
+
 To install `myproj` without its dependencies:
 
 ```cmake

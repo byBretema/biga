@@ -6,7 +6,7 @@ for its own minor and, from 0.10, the one before it.
 
 ## 0.19.0
 
-From moving two known libraries, spdlog and SFML, to biga (`reviews/`).
+From moving three known projects, spdlog, SFML and Drogon, to biga (`reviews/`).
 
 Breaking:
 - `BIGA_CXX_STANDARD` is the standard your targets compile with, not the oldest one: with 17,
@@ -16,6 +16,9 @@ Breaking:
   Windows and macOS take one for the other. `EXPORTS OWN` allows it.
 - `biga_find_dependency` stops when the package's find module makes the target but says that it
   found nothing. With `OPTIONAL` it warns: check `<package>_FOUND`.
+- `biga_runtime_files` installs the files only if their target is installed. A test's data, and its
+  private keys, went in the package.
+- What dependencies put in `share/doc/` isn't installed, except licenses.
 
 Added:
 - `biga_make_lib(... EXPORTS OWN)` keeps the code's own export macro, and `EXPORTS ALL` exports
@@ -34,6 +37,8 @@ Added:
 - `<project>_INSTALL`: a CMake project that has yours with `add_subdirectory()` installs it whole,
   with its package and dependencies. `<project>_INSTALL_DEPS=OFF` leaves the dependencies out,
   also in a project of its own.
+- `biga_import_dependency(... COMPONENTS ...)`: for a dependency whose package needs them named, such
+  as zlib's static library.
 - `biga_setup_export(PKGCONFIG)`: a `.pc` file for each installed library.
 - `biga migrate-check <old library> <new library>`: the symbols the new one no longer exports.
 - `verify_headers` says how many headers of each library it checked, and which it can't.
@@ -42,6 +47,10 @@ Changed:
 - New projects have no `vendor/` directory. One you make works as before.
 
 Fixed:
+- `INTERNALS_OF` a library with `windows:` or `linux:` in its `DEPS` wrote a build that didn't
+  start: `bad $-escape`.
+- `verify_headers` took the C library's headers for a dependency's, if its find module gives
+  `/usr/include`.
 - A biga project inside one that already had one of its dependencies didn't configure: it brought
   a second copy, with the same target names. It uses the parent's.
 - `find_package(<project> COMPONENTS <library>)` failed. Each library is a component.

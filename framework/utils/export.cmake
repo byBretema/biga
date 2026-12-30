@@ -43,6 +43,7 @@ function(biga_setup_export)
       __biga_install_nested_runtime()
       return()
     endif()
+    __biga_unprefix_exes()
   endif()
   biga_log_header("Export")
   __biga_warn_sanitized_install()
@@ -167,6 +168,53 @@ function(__biga_installs_all out)
   if(PROJECT_IS_TOP_LEVEL OR ${PROJECT_NAME}_INSTALL)
     set(${out} ON PARENT_SCOPE)
   endif()
+endfunction()
+
+
+# Installed whole, its programs keep their names: the prefix is the target's,
+# which are global. Built and installed in one dir, so two of a name are refused.
+function(__biga_unprefix_exes)
+  get_property(targets GLOBAL PROPERTY __biga_export_${PROJECT_NAME})
+  foreach(target IN LISTS targets)
+    get_target_property(type ${target} TYPE)
+    get_target_property(no_install ${target} __biga_no_install)
+    get_target_property(renamed ${target} OUTPUT_NAME)
+    if(NOT type STREQUAL "EXECUTABLE" OR no_install OR renamed)
+      continue()
+    endif()
+    get_target_property(name ${target} EXPORT_NAME)
+    if(NOT name)
+      continue()
+    endif()
+    set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name})
+    # The parent's may come after.
+    cmake_language(EVAL CODE
+      "cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL __biga_check_exe_name [[${target}]] [[${name}]] [[${PROJECT_NAME}]])")
+  endforeach()
+endfunction()
+
+
+function(__biga_check_exe_name target name project)
+  get_property(owner GLOBAL PROPERTY __biga_exe_named_${name})
+  if(NOT owner AND TARGET ${name})
+    get_target_property(type ${name} TYPE)
+    get_target_property(other ${name} OUTPUT_NAME)
+    get_target_property(theirs ${name} RUNTIME_OUTPUT_DIRECTORY)
+    get_target_property(ours ${target} RUNTIME_OUTPUT_DIRECTORY)
+    if(type STREQUAL "EXECUTABLE" AND (NOT other OR other STREQUAL name))
+      if(theirs STREQUAL ours)
+        set(owner ${name})
+      else()
+        biga_log_warning("${target}, which ${project}_INSTALL installs as ${name}, has the name of your program ${name}: "
+          "if you install yours in the same directory, one replaces the other. Set the OUTPUT_NAME of one")
+      endif()
+    endif()
+  endif()
+  if(owner)
+    biga_log_fatal("${target} and ${owner} are both the program ${name}, in one directory: ${project}_INSTALL keeps "
+      "its programs' names. Set the OUTPUT_NAME of one")
+  endif()
+  set_property(GLOBAL PROPERTY __biga_exe_named_${name} ${target})
 endfunction()
 
 
@@ -1094,6 +1142,11 @@ function(__biga_installed_names out dir)
           __biga_expand(arg "${dir}" "${arg}" "${loops}")
           if("/${arg}" MATCHES "/(share/man|share/info|man/man[0-9])(/|$)")
             continue()
+          elseif("/${arg}" MATCHES "/share/doc(/|$)")
+            __biga_has_license(licensed ${args})
+            if(NOT licensed)
+              continue()
+            endif()
           endif()
         endif()
         foreach(arg IN LISTS args)
@@ -1319,6 +1372,7 @@ function(__biga_leave_dep out wrapper)
   if(version MATCHES "^[0-9]+(\\.[0-9]+)*") # 8.11.0-DEV: the numbers
     string(APPEND args " ${CMAKE_MATCH_0}")
   endif()
+  __biga_dep_components_args(args "${args}" ${wrapper})
   set_target_properties(${wrapper} PROPERTIES __biga_dep_left "find_dependency(${args})\n")
   set(${out} "find_dependency(${args})\n" PARENT_SCOPE)
 endfunction()
@@ -1544,6 +1598,17 @@ function(__biga_install_dep_headers root skip)
 endfunction()
 
 
+# biga_import_dependency(COMPONENTS), after the package and its version.
+function(__biga_dep_components_args out args wrapper)
+  get_target_property(components ${wrapper} __biga_dep_components)
+  if(components)
+    list(JOIN components " " components)
+    string(APPEND args " COMPONENTS ${components}")
+  endif()
+  set(${out} "${args}" PARENT_SCOPE)
+endfunction()
+
+
 # HINTS: the bundled copy wins over others on the consumer's path. A compiled
 # dep the consumer already loaded wins anyway; another version would link
 # mismatched, so stop.
@@ -1558,6 +1623,7 @@ function(__biga_find_dependency_code out wrapper)
     set(version "${CMAKE_MATCH_0}")
   endif()
   string(STRIP "${package} ${version}" args)
+  __biga_dep_components_args(args "${args}" ${wrapper})
   set(code "find_dependency(${args} CONFIG HINTS \"\${PACKAGE_PREFIX_DIR}\")\n")
   if(version AND NOT type STREQUAL "INTERFACE_LIBRARY")
     string(PREPEND code
