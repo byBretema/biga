@@ -328,6 +328,7 @@ function(__biga_install_package find_deps find_modules export_modules compatibil
   endforeach()
   list(JOIN libs ", " libs)
 
+  string(REGEX REPLACE "([.+])" "[\\1]" ns_regex "${ns}")
   set(content "@PACKAGE_INIT@\n\n")
   if(export_modules)
     string(APPEND content "if(CMAKE_VERSION VERSION_LESS 3.29)\n"
@@ -351,6 +352,21 @@ function(__biga_install_package find_deps find_modules export_modules compatibil
   endif()
   string(APPEND content
     "include(\"\${CMAKE_CURRENT_LIST_DIR}/${export_set}.cmake\")\n"
+    # Whatever the project's install() puts here is for its users. Not another
+    # package, a find module, nor the per-config part of another export.
+    "\n# The .cmake files that ${ns} installs here: its functions.\n"
+    "file(GLOB __${ns}_files \"\${CMAKE_CURRENT_LIST_DIR}/*.cmake\")\n"
+    "foreach(__${ns}_file IN LISTS __${ns}_files)\n"
+    "  get_filename_component(__${ns}_name \"\${__${ns}_file}\" NAME)\n"
+    "  if(__${ns}_name MATCHES \"^Find|(Config|-config)(Version|-version)?[.]cmake\$|^${ns_regex}-targets(-.*)?[.]cmake\$\")\n"
+    "    continue()\n"
+    "  endif()\n"
+    "  file(STRINGS \"\${__${ns}_file}\" __${ns}_part REGEX \"^# Generated CMake target import file for configuration\" LIMIT_COUNT 1)\n"
+    "  if(NOT __${ns}_part)\n"
+    "    include(\"\${__${ns}_file}\")\n"
+    "  endif()\n"
+    "endforeach()\n"
+    "unset(__${ns}_files)\nunset(__${ns}_name)\nunset(__${ns}_part)\n"
     "\n# find_package(${ns} COMPONENTS <libs>): each lib is a component.\n"
     "foreach(__${ns}_lib IN LISTS ${ns}_FIND_COMPONENTS)\n"
     "  if(TARGET ${ns}::\${__${ns}_lib})\n"

@@ -9,6 +9,7 @@
 # - what a test, a NO_INSTALL exe or a dir of tests/ loads at run time isn't installed;
 # - INTERNALS_OF a lib with prefixed DEPS;
 # - generated headers under a lib's include path are installed, but PRIVATE_HEADERS;
+# - the .cmake files the project installs beside its package are loaded with it, but find modules;
 # - a manual test is built, listed, and not in ctest;
 # - GENERATED with Makefiles, which don't make the file's dir.
 cmake_minimum_required(VERSION 3.28)
@@ -81,6 +82,20 @@ if(NOT CMAKE_HOST_WIN32)
   file(CREATE_LINK "me@here.1:2" "${dir}/one/.#main.cpp" SYMBOLIC) # Emacs'
 endif()
 
+file(READ "${WORK}/top/CMakeLists.txt" lists)
+file(WRITE "${WORK}/top/CMakeLists.txt" "${lists}
+install(FILES cmake/Helpers.cmake cmake/FindNothing.cmake cmake/OtherConfig.cmake DESTINATION \${CMAKE_INSTALL_LIBDIR}/cmake/top)
+install(FILES cmake/Unasked.cmake DESTINATION \${CMAKE_INSTALL_LIBDIR}/cmake/top/more)
+add_library(second INTERFACE)
+install(TARGETS second EXPORT second)
+install(EXPORT second DESTINATION \${CMAKE_INSTALL_LIBDIR}/cmake/top)
+")
+file(WRITE "${WORK}/top/cmake/Helpers.cmake" "if(NOT TARGET top::util)\n  message(FATAL_ERROR \"before the targets\")\nendif()
+set(TOP_HELPERS \"\${CMAKE_CURRENT_LIST_DIR}\")\nfunction(top_helper target)\n  target_compile_definitions(\${target} PRIVATE HELPED=1)\nendfunction()\n")
+foreach(file FindNothing OtherConfig Unasked)
+  file(WRITE "${WORK}/top/cmake/${file}.cmake" "message(FATAL_ERROR \"${file} loaded\")\n")
+endforeach()
+
 set(given -D CMAKE_BUILD_TYPE=Debug -D "BIGA_DIR=${BIGA_DIR}" -D BIGA_USE_PCH=ON)
 run(OK "${CMAKE_COMMAND}" -S "${WORK}/top" -B "${WORK}/build" -G Ninja ${given})
 if(NOT out MATCHES "PRIVATE_HEADERS[ \n]+nothing.hpp[ \n]+matches" OR out MATCHES "PRIVATE_HEADERS[ \n]+(config|made)" OR out MATCHES "by_hand")
@@ -140,9 +155,13 @@ project(use LANGUAGES CXX)
 find_package(top REQUIRED)
 add_executable(use main.cpp)
 target_link_libraries(use PRIVATE top::util)
+top_helper(use)
+if(NOT TARGET second)
+  message(FATAL_ERROR \"the other export isn't loaded\")
+endif()
 add_test(NAME use COMMAND use)
 ")
-file(WRITE "${WORK}/use/main.cpp" "#include <top/util/util.hpp>\nint main() { return util() + core() - 85; }\n")
+file(WRITE "${WORK}/use/main.cpp" "#include <top/util/util.hpp>\nint main() { return util() + core() - 86 + HELPED; }\n")
 run(OK "${CMAKE_COMMAND}" -S "${WORK}/use" -B "${WORK}/use/b" -G Ninja -D CMAKE_BUILD_TYPE=Debug -D "CMAKE_PREFIX_PATH=${WORK}/install")
 run(OK "${CMAKE_COMMAND}" --build "${WORK}/use/b")
 if(WIN32) # the DLLs

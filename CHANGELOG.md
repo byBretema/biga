@@ -32,6 +32,8 @@ Added:
 - `biga_make_test(... ARGS ...)`: the test program's arguments.
 - `biga_make_test(... NO_CTEST)`: for `catch_discover_tests` and `gtest_discover_tests`. `biga test
   <name>` runs its cases.
+- `find_package(<project>)` loads the `.cmake` files that the project installs next to its package,
+  for its CMake functions.
 - `biga_make_manual_test`: a test that needs a server or a person. It is built, and run with
   `biga run`, not by `ctest`.
 - `BIGA_DEPS_SHARED`: `OFF` makes all dependencies static, `ON` shared, whatever `BUILD_SHARED_LIBS`

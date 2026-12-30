@@ -16,6 +16,7 @@ What changed in biga for it, in 0.19.0 too, checked on Drogon itself:
 |---|---|
 | 1 | Fixed: only what an installed target loads is installed. The tests use `biga_runtime_files` |
 | 2 | Fixed |
+| 3 | Fixed: what `install(FILES)` puts next to the package is loaded by `find_package(Drogon)` |
 | 4 | Fixed: headers in the compiler's own directories aren't a dependency's |
 | 5 | `COMPONENTS` in the import. zlib's shared library isn't built anymore |
 | 6 | Fixed: `drogon_ctl`. Two programs with one name stop configure |
@@ -24,7 +25,6 @@ What changed in biga for it, in 0.19.0 too, checked on Drogon itself:
 | 10 | `biga_make_manual_test`: built, listed apart, run with `biga run`. No warnings |
 | 11 | Fixed: `version.h` and `exports.h` are installed as any header, and `config.h` is in `PRIVATE_HEADERS` |
 | 12 | Fixed: of a dependency's `share/doc/`, only licenses are installed |
-| 3 | Open |
 
 The rest of this page is the review as it was.
 

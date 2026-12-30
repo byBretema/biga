@@ -204,6 +204,20 @@ biga_import_dependency(ZLIB::ZLIBSTATIC GITHUB madler/zlib TAG v1.4
   COMPONENTS static)
 ```
 
+## CMake functions for your users
+
+If your library comes with CMake functions, install their file next to the package.
+`find_package(myproj)` loads it, after your targets:
+
+```cmake
+install(FILES cmake/MyprojTools.cmake
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/myproj COMPONENT Development)
+```
+
+Every `.cmake` file there is loaded, except find modules (`Find<name>.cmake`) and other packages'
+(`<name>Config.cmake`). Install in a subdirectory one that your users have to `include()`
+themselves.
+
 ## Inside another project
 
 A project that has yours with `add_subdirectory()` installs only what its executables load.
