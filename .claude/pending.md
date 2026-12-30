@@ -11,8 +11,11 @@ done (the CHANGELOG has it then).
 
 - **biga's files in `cmake/biga/`**: `deps.cmake`, `deps.lock`, `doxygen.cmake`, `patches/` and
   `presets/users/` have plain names a project may have already (Daxa has its own
-  `cmake/deps.cmake`, which `biga_post_project()` would include and `biga add` would edit). Breaking.
-  Waits for the user's choices of layout, what happens to old places, who moves them, and when.
+  `cmake/deps.cmake`, which `biga_post_project()` would include and `biga add` would edit).
+  Decided: they move to `cmake/biga/` (the project's), and `biga.cmake` and `presets.json` to
+  `cmake/biga/core/` (biga's, what `biga upgrade` replaces). It breaks, as 0.x can: the old
+  places aren't read, looked for nor moved by `biga upgrade`. In 0.19, after KeePassXC's review
+  and before ImHex's.
 
 ## Later
 - **`biga publish`**: after everything else.
