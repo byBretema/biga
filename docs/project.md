@@ -203,7 +203,7 @@ and `-Werror=deprecated` makes them errors.
 This covers:
 
 - **Functions and their keywords**: `biga_pre_project`, `biga_post_project`,
-  `biga_make_exe`, `biga_make_lib`, `biga_make_test`, `biga_make_tests`,
+  `biga_make_exe`, `biga_make_lib`, `biga_make_test`, `biga_make_tests`, `biga_make_manual_test`,
   `biga_setup_testing`, `biga_setup_export`, `biga_import_dependency`,
   `biga_find_dependency`, `biga_import_prebuilt`, `biga_dep_source_dir`,
   `biga_runtime_files`, `biga_glob`, `biga_add_legacy` and the

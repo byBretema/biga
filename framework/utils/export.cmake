@@ -647,6 +647,28 @@ function(__biga_install_headers target prefix)
   if(export_header)
     install(FILES "${export_header}" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix} COMPONENT Development)
   endif()
+  # Generated ones under its include path, less those of a lib whose path is
+  # below it, and what PRIVATE_HEADERS of any lib with this one names.
+  get_target_property(generated ${target} __biga_generated_dir)
+  get_property(globs TARGET ${target} PROPERTY __biga_private_globs)
+  set(others "")
+  get_property(libs GLOBAL PROPERTY __biga_export_${PROJECT_NAME})
+  foreach(lib IN LISTS libs)
+    get_target_property(other ${lib} __biga_include_prefix)
+    if(other STREQUAL prefix)
+      get_property(more TARGET ${lib} PROPERTY __biga_private_globs)
+      list(APPEND globs ${more})
+    elseif(other)
+      cmake_path(IS_PREFIX prefix "${other}" below)
+      if(below)
+        cmake_path(RELATIVE_PATH other BASE_DIRECTORY "${prefix}")
+        list(APPEND others "${other}")
+      endif()
+    endif()
+  endforeach()
+  install(CODE "include([==[${__biga_base_dir}/utils/install_generated.cmake]==])
+  __biga_install_generated([==[${generated}]==] [==[${CMAKE_INSTALL_INCLUDEDIR}/${prefix}]==] [==[${others}]==] [==[${globs}]==])"
+    COMPONENT Development)
 endfunction()
 
 
@@ -773,6 +795,10 @@ function(__biga_install_deps export_set runtime_only out_find out_names)
         string(MAKE_C_IDENTIFIER "configs_${script}" id)
         __biga_fix_package(${wrapper} ${${id}})
         __biga_link_one_export(${wrapper} ${real})
+        __biga_adopt_dep(adopted ${export_set} ${wrapper} "${${id}}")
+        if(adopted)
+          continue() # no package to look for
+        endif()
       endif()
       get_target_property(turned ${wrapper} __biga_dep_turned)
       get_target_property(type ${real} TYPE)
@@ -1199,6 +1225,10 @@ function(__biga_installed_names out dir)
             foreach(name IN LISTS arg)
               set_property(GLOBAL APPEND PROPERTY __biga_dep_sets_of_${name} "${export}")
             endforeach()
+          else()
+            foreach(name IN LISTS arg)
+              set_property(GLOBAL PROPERTY __biga_dep_bare_${name} ON) # __biga_adopt_dep
+            endforeach()
           endif()
           # Installed by a function of the dep (absl_cc_library): the names are
           # its callers', so the libs no add_library() outside one declares.
@@ -1444,6 +1474,79 @@ function(__biga_link_one_export wrapper real)
     endif()
   endforeach()
   set_target_properties(${wrapper} PROPERTIES INTERFACE_LINK_LIBRARIES "${kept}")
+endfunction()
+
+
+# A dep that installs its libs with no CMake package (Brotli): they go in the
+# project's, as targets of its own, with those of the dep that they link. Only a
+# dep whose install rules were read whole: a target is in one set.
+function(__biga_adopt_dep out export_set wrapper configs)
+  set(${out} OFF PARENT_SCOPE)
+  get_target_property(real ${wrapper} __biga_dep_real)
+  get_target_property(aliased ${real} ALIASED_TARGET)
+  if(aliased)
+    set(real ${aliased})
+  endif()
+  get_property(bare GLOBAL PROPERTY __biga_dep_bare_${real})
+  get_property(sets GLOBAL PROPERTY __biga_dep_sets_of_${real})
+  get_target_property(nested ${wrapper} __biga_dep_nested)
+  if(configs OR sets OR nested OR NOT bare)
+    return()
+  endif()
+  set(${out} ON PARENT_SCOPE)
+  get_target_property(name ${wrapper} __biga_dep_name)
+  get_target_property(source ${wrapper} __biga_dep_source)
+  __biga_link_closure(linked "INTERFACE_LINK_LIBRARIES" BUILD_INTERFACE ${real})
+  foreach(target IN LISTS linked)
+    get_target_property(imported ${target} IMPORTED)
+    get_property(sets GLOBAL PROPERTY __biga_dep_sets_of_${target})
+    get_target_property(dir ${target} SOURCE_DIR)
+    cmake_path(IS_PREFIX source "${dir}" NORMALIZE inside)
+    if(imported OR sets OR NOT inside)
+      continue()
+    endif()
+    get_property(owner GLOBAL PROPERTY __biga_dep_adopted_${target})
+    if(owner STREQUAL export_set)
+      continue()
+    elseif(owner)
+      string(REGEX REPLACE "-targets$" "" other "${owner}")
+      biga_log_fatal("${name} installs no CMake package, so its libs go in the package of the project that uses it, and "
+        "two do: ${other} and ${PROJECT_NAME}. Give it one with PATCH in its import, or have it in PRIVATE_DEPS of a "
+        "SHARED lib in one of them")
+    endif()
+    set_property(GLOBAL PROPERTY __biga_dep_adopted_${target} ${export_set})
+    # Its include dirs are often said for the build only by being its sources'.
+    get_target_property(dirs ${target} INTERFACE_INCLUDE_DIRECTORIES)
+    if(dirs)
+      set(kept "")
+      set(depth 0) # inside $<...;...>
+      foreach(include IN LISTS dirs)
+        string(REGEX MATCHALL "\\$<" opened "${include}")
+        string(REGEX MATCHALL ">" closed "${include}")
+        list(LENGTH opened opened)
+        list(LENGTH closed closed)
+        if(depth EQUAL 0 AND opened EQUAL 0 AND IS_ABSOLUTE "${include}")
+          set(include "$<BUILD_INTERFACE:${include}>")
+        endif()
+        math(EXPR depth "${depth} + ${opened} - ${closed}")
+        list(APPEND kept "${include}")
+      endforeach()
+      set_property(TARGET ${target} PROPERTY INTERFACE_INCLUDE_DIRECTORIES "${kept}")
+    endif()
+    # Not a name that a lib of the project, or an import, may have.
+    get_target_property(exported ${target} EXPORT_NAME)
+    if(NOT exported)
+      set(exported ${target})
+    endif()
+    set_property(TARGET ${target} PROPERTY EXPORT_NAME "dep_${exported}_lib")
+    install(TARGETS ${target} EXPORT ${export_set}
+      COMPONENT Development
+      RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime
+      LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Runtime NAMELINK_COMPONENT Development
+      ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Development
+      INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  endforeach()
+  biga_log_status("${name} installs no CMake package: its libs go in ${PROJECT_NAME}'s")
 endfunction()
 
 

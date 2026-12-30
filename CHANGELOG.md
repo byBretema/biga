@@ -19,6 +19,8 @@ Breaking:
 - `biga_runtime_files` installs the files only if their target is installed. A test's data, and its
   private keys, went in the package.
 - What dependencies put in `share/doc/` isn't installed, except licenses.
+- Generated headers in `BIGA_GENERATED_DIR` under a library's include path (`<project>/<library>/`)
+  are installed with it. Name the private ones in `PRIVATE_HEADERS`.
 
 Added:
 - `biga_make_lib(... EXPORTS OWN)` keeps the code's own export macro, and `EXPORTS ALL` exports
@@ -30,6 +32,8 @@ Added:
 - `biga_make_test(... ARGS ...)`: the test program's arguments.
 - `biga_make_test(... NO_CTEST)`: for `catch_discover_tests` and `gtest_discover_tests`. `biga test
   <name>` runs its cases.
+- `biga_make_manual_test`: a test that needs a server or a person. It is built, and run with
+  `biga run`, not by `ctest`.
 - `BIGA_DEPS_SHARED`: `OFF` makes all dependencies static, `ON` shared, whatever `BUILD_SHARED_LIBS`
   is for your own libraries.
 - A warning when a dependency's `find_package` gets the system's copy of a library that you
@@ -47,6 +51,8 @@ Changed:
 - New projects have no `vendor/` directory. One you make works as before.
 
 Fixed:
+- A static library that uses a dependency with no CMake package, such as Brotli, couldn't be
+  installed. The dependency's libraries go in your project's package.
 - `INTERNALS_OF` a library with `windows:` or `linux:` in its `DEPS` wrote a build that didn't
   start: `bad $-escape`.
 - `verify_headers` took the C library's headers for a dependency's, if its find module gives

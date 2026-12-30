@@ -6,6 +6,7 @@
 #               [LEGACY_INCLUDES [<subdirs>... | **]] [DUPLICATE_OK]
 #               [EXPORTS OWN|ALL] [PRIVATE_HEADERS <globs>...] [INCLUDE_PREFIX <path>])
 #   biga_make_test(<name> [DEPS ...] [INTERNALS_OF <libs>] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>] [ARGS ... | NO_CTEST])
+#   biga_make_manual_test(<name> <as biga_make_test's, but ARGS and NO_CTEST>)
 #   biga_make_tests([DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>])
 #   biga_make_examples([DEPS ...])
 #
@@ -59,7 +60,8 @@
 # ALL: every symbol exported, no export.hpp.
 # PRIVATE_HEADERS (SHARED, STATIC; globs as EXCLUDE's): the project's targets
 # include them as any other, but they aren't installed, nor compiled on their own
-# by verify_headers, which fails if a public header includes one.
+# by verify_headers, which fails if a public header includes one. Generated ones
+# too: those in BIGA_GENERATED_DIR under the lib's include path are its headers.
 # INCLUDE_PREFIX (libs; for code being migrated whose users can't change their
 # includes): its headers are "<path>/<path in its dir>", in place of
 # "<project>/<name>/...", installed too. Refused where nobody outside sees it
@@ -67,6 +69,8 @@
 # ARGS (biga_make_test): the test program's arguments, up to the next keyword.
 # NO_CTEST (biga_make_test): no add_test() of biga's, for a CMakeLists.txt that has
 # its own: catch_discover_tests(<name>), one ctest entry a test case.
+# biga_make_manual_test: a test ctest can't run by itself, as it needs a server or
+# a person: built with the others, and run by hand.
 
 include_guard(DIRECTORY)
 include(${CMAKE_CURRENT_LIST_DIR}/logger.cmake)
@@ -158,12 +162,30 @@ function(biga_make_lib name kind)
 endfunction()
 
 
+function(biga_make_manual_test name)
+  foreach(keyword ARGS NO_CTEST)
+    if(keyword IN_LIST ARGN)
+      biga_log_fatal("biga_make_manual_test(${name}): ${keyword} is for ctest, which doesn't run it. "
+        "Its arguments go in the command: biga run ${name} -- <arguments>")
+    endif()
+  endforeach()
+  biga_make_test(${name} __MANUAL ${ARGN})
+  set(BIGA_TARGET ${name} PARENT_SCOPE)
+endfunction()
+
+
 function(biga_make_test name)
   if("NO_INSTALL" IN_LIST ARGN OR "INSTALL" IN_LIST ARGN)
-    biga_log_fatal("biga_make_test(${name}): tests are never installed (no NO_INSTALL or INSTALL)")
+    biga_log_fatal("${name}: tests are never installed (no NO_INSTALL or INSTALL)")
   endif()
   # ARGS ends at the next keyword too, whatever its values are.
   set(args "")
+  set(manual OFF)
+  list(FIND ARGN __MANUAL at)
+  if(at EQUAL 0)
+    set(manual ON)
+    list(POP_FRONT ARGN)
+  endif()
   set(no_ctest OFF)
   set(taking OFF)
   set(rest "")
@@ -214,7 +236,9 @@ function(biga_make_test name)
     cmake_language(EVAL CODE
       "cmake_language(DEFER DIRECTORY [[${PROJECT_SOURCE_DIR}]] CALL __biga_check_internals [[${name}]] [[${internals}]])")
   endif()
-  if(no_ctest)
+  if(manual)
+    set_property(GLOBAL APPEND PROPERTY __biga_tests_manual ${name})
+  elseif(no_ctest)
     set_property(GLOBAL APPEND PROPERTY __biga_tests_no_ctest ${name})
     cmake_language(EVAL CODE "cmake_language(DEFER DIRECTORY [[${PROJECT_SOURCE_DIR}]] CALL __biga_check_no_ctest [[${name}]])")
   else()
@@ -222,6 +246,26 @@ function(biga_make_test name)
   endif()
   set_property(GLOBAL APPEND PROPERTY __biga_tests_${PROJECT_NAME} ${name})
   set(BIGA_TARGET ${name} PARENT_SCOPE)
+endfunction()
+
+
+# PRIVATE_HEADERS that match no file of the lib's dir: a generated header, which
+# configure_file() may write after biga_make_lib(), or the build.
+function(__biga_check_private_globs target)
+  get_target_property(dir ${target} SOURCE_DIR)
+  get_target_property(generated_dir ${target} __biga_generated_dir)
+  get_property(globs TARGET ${target} PROPERTY __biga_unmatched_globs)
+  foreach(glob IN LISTS globs)
+    set(pattern "${generated_dir}/${glob}")
+    get_property(generated SOURCE "${pattern}" DIRECTORY "${dir}" PROPERTY GENERATED)
+    if(IS_DIRECTORY "${pattern}")
+      string(APPEND pattern "/*")
+    endif()
+    file(GLOB_RECURSE found "${pattern}")
+    if(NOT found AND NOT generated)
+      biga_log_warning("${dir}: PRIVATE_HEADERS ${glob} matches no file")
+    endif()
+  endforeach()
 endfunction()
 
 
@@ -575,6 +619,7 @@ function(__biga_make_target target kind)
     __biga_check_cxx_modules("${dir}" ${kind} "${modules}")
   endif()
   set(private_headers "")
+  set(unmatched "")
   foreach(glob IN LISTS ARG_PRIVATE_HEADERS)
     set(pattern "${dir}/${glob}")
     if(IS_DIRECTORY "${pattern}")
@@ -588,7 +633,7 @@ function(__biga_make_target target kind)
     endforeach()
     # On disk: those of another system may be in EXCLUDE.
     if(NOT found)
-      biga_log_warning("${dir}: PRIVATE_HEADERS ${glob} matches no file")
+      list(APPEND unmatched "${glob}") # a generated one, maybe not there yet
     endif()
   endforeach()
   list(REMOVE_DUPLICATES private_headers)
@@ -641,7 +686,15 @@ function(__biga_make_target target kind)
   set(verify_deps "")
   if(kind MATCHES "^(SHARED|STATIC)$" AND NOT DEFINED ARG___SOURCES)
     string(REGEX REPLACE "^${PROJECT_NAME}_" "" short "${target}")
-    __biga_verify_deps(verify_deps ${target} ${short} "${public_headers};${modules}" "${private_headers}"
+    set(prefix "${PROJECT_NAME}/${short}")
+    if(ARG_INCLUDE_PREFIX)
+      set(prefix "${ARG_INCLUDE_PREFIX}")
+    endif()
+    set(generated "")
+    foreach(glob IN LISTS ARG_PRIVATE_HEADERS)
+      string(APPEND generated "generated|${BIGA_GENERATED_DIR}|${prefix}/${glob}\n")
+    endforeach()
+    __biga_verify_deps(verify_deps ${target} ${short} "${public_headers};${modules}" "${private_headers}" "${generated}"
       "${ARG_DEPS}" "${ARG_PRIVATE_DEPS}")
   endif()
   __biga_verify_includes(${target} "${verify_deps}" ${sources} ${headers} ${modules})
@@ -659,6 +712,11 @@ function(__biga_make_target target kind)
   if(NOT kind STREQUAL "EXE")
     set_property(TARGET ${target} PROPERTY __biga_headers ${headers})
     set_property(TARGET ${target} PROPERTY __biga_private_headers ${private_headers})
+    set_property(TARGET ${target} PROPERTY __biga_private_globs ${ARG_PRIVATE_HEADERS})
+    if(unmatched)
+      set_property(TARGET ${target} PROPERTY __biga_unmatched_globs ${unmatched})
+      cmake_language(EVAL CODE "cmake_language(DEFER DIRECTORY [[${PROJECT_SOURCE_DIR}]] CALL __biga_check_private_globs [[${target}]])")
+    endif()
     set_property(TARGET ${target} PROPERTY __biga_own_prefix "${ARG_INCLUDE_PREFIX}")
     set_property(TARGET ${target} PROPERTY __biga_exports "${ARG_EXPORTS}")
     set_property(TARGET ${target} PROPERTY __biga_legacy_includes ${legacy})
@@ -1034,6 +1092,7 @@ function(__biga_lib_headers target name kind)
 
   target_include_directories(${target} ${scope} "$<BUILD_INTERFACE:${root}>")
   set_property(TARGET ${target} PROPERTY __biga_include_prefix "${prefix}")
+  set_property(TARGET ${target} PROPERTY __biga_generated_dir "${BIGA_GENERATED_DIR}/${prefix}")
   set_property(TARGET ${target} PROPERTY __biga_doc_dir "${dir}")
 
   # Each public header compiled on its own (target verify_headers); also gives
@@ -1148,9 +1207,10 @@ endfunction()
 # (check_includes.cmake: which belong in DEPS, which in PRIVATE_DEPS), one a
 # line. `out`: that file, written at generate, when the dirs are known.
 # private_headers: PRIVATE_HEADERS, which no public one can include.
-function(__biga_verify_deps out target name headers private_headers public private)
+# generated: a "generated|" line for each of its globs, for generated headers.
+function(__biga_verify_deps out target name headers private_headers generated public private)
   set(${out} "" PARENT_SCOPE)
-  if(NOT headers MATCHES "[^;]" OR NOT (public OR private OR private_headers))
+  if(NOT headers MATCHES "[^;]" OR NOT (public OR private OR generated))
     return()
   endif()
   set(lines "name|${name}\nroot|${CMAKE_CURRENT_BINARY_DIR}/biga_include\n")
@@ -1159,6 +1219,7 @@ function(__biga_verify_deps out target name headers private_headers public priva
   foreach(dir IN LISTS implicit)
     string(APPEND lines "implicit|${dir}\n")
   endforeach()
+  string(APPEND lines "${generated}")
   foreach(header IN LISTS private_headers)
     string(APPEND lines "hidden|${header}\n")
   endforeach()
@@ -1701,7 +1762,7 @@ endfunction()
 
 
 # <build>/biga_targets.txt, read by `biga list`: what this configure really
-# made, one "<exe|lib|test> <name> [<lib kind>]" per line. Top level only.
+# made, one "<exe|lib|test|manual> <name> [<lib kind>]" per line. Top level only.
 function(__biga_write_target_list project)
   if(NOT project STREQUAL CMAKE_PROJECT_NAME)
     return()
@@ -1709,6 +1770,7 @@ function(__biga_write_target_list project)
   get_property(targets GLOBAL PROPERTY __biga_export_${project})
   get_property(tests GLOBAL PROPERTY __biga_tests_${project})
   get_property(no_ctest GLOBAL PROPERTY __biga_tests_no_ctest)
+  get_property(manual GLOBAL PROPERTY __biga_tests_manual)
   set(out "")
   foreach(target IN LISTS targets)
     get_target_property(legacy ${target} __biga_legacy)
@@ -1729,6 +1791,8 @@ function(__biga_write_target_list project)
     # biga test <name>: not a name ctest knows, so by its program.
     if(test IN_LIST no_ctest)
       string(APPEND out "test ${test} no_ctest\n")
+    elseif(test IN_LIST manual)
+      string(APPEND out "manual ${test}\n")
     else()
       string(APPEND out "test ${test}\n")
     endif()

@@ -6,6 +6,7 @@
 # a version with a suffix works in the project's package. That package finds the
 # dep's by the name it installs, with the target in two export sets (libpng); its
 # man pages are neither made nor installed, nor its documentation but the license.
+# One that installs no package has its libs in the project's.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 find_program(GIT git REQUIRED)
@@ -149,5 +150,50 @@ foreach(text "OPTIONS BOTH_INSTALL does nothing.*Did you mean BOTH_BUILD_INSTALL
   if(rc OR NOT out MATCHES "${text}")
     message(FATAL_ERROR "not said: ${text} (${rc})\n${out}")
   endif()
+endforeach()
+
+# A dep that installs its libs and no package: they go in the project's, with the
+# lib that they link, though its include dir names its sources. Used twice.
+set(dep "${WORK}/bare_dep")
+file(WRITE "${dep}/CMakeLists.txt" "cmake_minimum_required(VERSION 3.28)
+project(bare VERSION 1.0 LANGUAGES CXX)
+add_library(common common.cpp)
+add_library(user user.cpp)
+add_library(more more.cpp)
+foreach(lib common user more)
+  target_include_directories(\${lib} PUBLIC \${CMAKE_CURRENT_SOURCE_DIR}/include \"\$<BUILD_INTERFACE:\${CMAKE_CURRENT_SOURCE_DIR}/a;\${CMAKE_CURRENT_SOURCE_DIR}/b>\")
+endforeach()
+target_link_libraries(user PRIVATE common)
+target_link_libraries(more PUBLIC common)
+include(GNUInstallDirs)
+foreach(lib common user more)
+  install(TARGETS \${lib} ARCHIVE DESTINATION \${CMAKE_INSTALL_LIBDIR} LIBRARY DESTINATION \${CMAKE_INSTALL_LIBDIR} RUNTIME DESTINATION bin)
+endforeach()
+install(DIRECTORY include/ DESTINATION include)
+")
+file(WRITE "${dep}/include/bare.hpp" "int common();\nint bare_user();\nint more();\n")
+file(WRITE "${dep}/common.cpp" "#include <bare.hpp>\nint common() { return 2; }\n")
+file(WRITE "${dep}/user.cpp" "#include <bare.hpp>\nint bare_user() { return common(); }\n")
+file(WRITE "${dep}/more.cpp" "#include <bare.hpp>\nint more() { return common(); }\n")
+foreach(args "init;-q" "add;-A" "-c;user.name=biga;-c;user.email=biga@localhost;commit;-qm;1" "tag;1.0")
+  execute_process(COMMAND "${GIT}" ${args} WORKING_DIRECTORY "${dep}" COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)
+endforeach()
+file(WRITE "${src}/cmake/deps.cmake" "foreach(lib user more)\n  biga_import_dependency(bare::\${lib} REPOSITORY \"file://${dep}\" TAG 1.0)\nendforeach()\n")
+file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(user)\n")
+file(WRITE "${src}/projects/user/CMakeLists.txt" "biga_make_lib(user STATIC DEPS bare::more PRIVATE_DEPS bare::user)\n")
+file(WRITE "${src}/projects/user/user.hpp" "#pragma once\n#include <bare.hpp>\nint user();\n")
+file(WRITE "${src}/projects/user/user.cpp" "#include \"user.hpp\"\nint user() { return bare_user() + more() - 4; }\n")
+set(ENV{BIGA_DEPS_DIR} "${WORK}/deps2")
+foreach(cache "" "${WORK}/cache")
+  file(REMOVE_RECURSE "${WORK}/build2" "${WORK}/install2" "${WORK}/consumer/b")
+  foreach(args "-S;${src};-B;${WORK}/build2;-G;Ninja;-D;CMAKE_BUILD_TYPE=Debug;-D;BIGA_DIR=${BIGA_DIR};-D;BIGA_DEPS_DIR=${WORK}/deps2;-D;BIGA_DEPS_CACHE=${cache};-D;BIGA_DEPS_LOCK=;-D;CMAKE_INSTALL_PREFIX=${WORK}/install2"
+      "--build;${WORK}/build2" "--install;${WORK}/build2"
+      "-S;${WORK}/consumer;-B;${WORK}/consumer/b;-G;Ninja;-D;CMAKE_BUILD_TYPE=Debug;-D;CMAKE_PREFIX_PATH=${WORK}/install2" "--build;${WORK}/consumer/b")
+    execute_process(COMMAND "${CMAKE_COMMAND}" ${args} OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
+    if(rc)
+      message(FATAL_ERROR "a dep with no package (cache '${cache}'), cmake ${args}:\n${out}")
+    endif()
+  endforeach()
+  execute_process(COMMAND "${WORK}/consumer/b/consumer" COMMAND_ERROR_IS_FATAL ANY)
 endforeach()
 message(STATUS "unused targets a dep installs: built")

@@ -175,6 +175,17 @@ do one of these:
   need it.
 
 Header-only dependencies don't have this problem: biga installs their headers itself.
+Neither do those that install their libraries without a CMake package, such as Brotli:
+
+### A dependency without a CMake package
+
+If a dependency installs its libraries but no package, `find_package` can't find them. biga
+puts them in your project's package, and says so in the `Export` section. Whoever uses your
+library needs nothing else.
+
+A library can be in one package only. If two biga projects, one inside the other, install
+libraries that use that dependency, configure stops: give it a package with `PATCH` in its
+import, or have it in `PRIVATE_DEPS` of a SHARED library in one of them.
 
 ### A dependency that needs its components named
 

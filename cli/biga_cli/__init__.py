@@ -508,7 +508,7 @@ class Project:
         myproj_util), a one-file test's without its test_ prefix (geo is
         test_geo). Others (install, a CMake target) pass as given."""
         rows = self.target_rows() or []
-        known = {r[1]: r[1] for r in rows if r[0] in ("exe", "test", "example", "legacy")}
+        known = {r[1]: r[1] for r in rows if r[0] in ("exe", "test", "manual", "example", "legacy")}
         known.update({r[1]: r[3] if len(r) > 3 else r[1] for r in rows if r[0] == "lib"})
         tests = {r[1] for r in rows if r[0] == "test"}
         return [known.get(n) or (f"test_{n}" if f"test_{n}" in tests else n) for n in names]
@@ -527,13 +527,19 @@ class Project:
     def tests(self):
         """tests/<name>/ dirs, and with biga_make_tests each source file in tests/."""
         tests = self.root / "tests"
-        names = [d.parent.name for d in tests.glob("*/CMakeLists.txt")]
+        manual = self.manual_tests()
+        names = [d.parent.name for d in tests.glob("*/CMakeLists.txt") if d.parent.name not in manual]
         cml = tests / "CMakeLists.txt"
         if cml.is_file() and "biga_make_tests(" in cml.read_text(encoding="utf-8", errors="replace"):
             for f in tests.iterdir():
                 if f.suffix in SOURCE_SUFFIXES:
                     names.append(f.stem if f.stem.startswith("test_") else f"test_{f.stem}")
         return sorted(names)
+
+    def manual_tests(self):
+        """tests/<name>/ dirs with a biga_make_manual_test()."""
+        return sorted(f.parent.name for f in (self.root / "tests").glob("*/CMakeLists.txt")
+                      if "biga_make_manual_test(" in f.read_text(encoding="utf-8", errors="replace"))
 
     def examples(self):
         """Each source file in examples/."""
@@ -571,13 +577,14 @@ def cmd_list(p, args, rest):
         # Without a configure, a library's kind isn't known.
         made = rows if rows is not None else [
             *(["exe", n] for n in p.names("biga_make_exe(")), *(["lib", n, None] for n in p.names("biga_make_lib(")),
-            *(["test", n] for n in p.tests()), *(["example", n] for n in p.examples())]
-        names = {k: sorted(r[1] for r in made if r[0] == k) for k in ("exe", "test", "example")}
+            *(["test", n] for n in p.tests()), *(["manual", n] for n in p.manual_tests()), *(["example", n] for n in p.examples())]
+        names = {k: sorted(r[1] for r in made if r[0] == k) for k in ("exe", "test", "manual", "example")}
         print_json({
             "configured": rows is not None,
             "executables": names["exe"],
             "libraries": [{"name": r[1], "kind": r[2] and kind(r)} for r in sorted((r for r in made if r[0] == "lib"), key=lambda r: r[1])],
             "tests": names["test"],
+            "manual_tests": names["manual"],
             "examples": names["example"],
             "legacy": [{"name": r[1], "kind": kind(r), "dir": r[3]} for r in made if r[0] == "legacy" and len(r) >= 4],
             "presets": presets,
@@ -588,6 +595,7 @@ def cmd_list(p, args, rest):
         section("Executables (biga run <name>)", sorted(r[1] for r in rows if r[0] == "exe"))
         section("Libraries", sorted(f"{r[1]} ({r[2].lower().replace('_', '-')})" for r in rows if r[0] == "lib"))
         section("Tests (biga test <name>)", sorted(r[1] for r in rows if r[0] == "test"))
+        section("Manual tests, not in ctest (biga run <name>)", sorted(r[1] for r in rows if r[0] == "manual"))
         section("Examples (biga run <name>)", sorted(r[1] for r in rows if r[0] == "example"))
         section("Legacy, plain CMake (biga_add_legacy): convert in this order",
                 [f"{i}. {line}" for i, line in enumerate(p.legacy(), 1)])
@@ -595,6 +603,7 @@ def cmd_list(p, args, rest):
         section("Executables (biga run <name>)", p.names("biga_make_exe("))
         section("Libraries", p.names("biga_make_lib("))
         section("Tests (biga test <name>)", p.tests())
+        section("Manual tests, not in ctest (biga run <name>)", p.manual_tests())
         section("Examples (biga run <name>)", p.examples())
         print("No target list from a configure yet: read from the CMakeLists.txt files (`biga config` writes the real one)\n")
     section("Presets (* active; --preset <name>)", [("* " if n == p.preset else "  ") + n for n in presets])
@@ -853,6 +862,9 @@ def cmd_test(p, args, rest):
     p.listed(args.tests)
     # A test's name first: `biga test util` is test_util, not the lib util.
     tests = {r[1] for r in p.target_rows() or [] if r[0] == "test"}
+    manual = [r[1] for r in p.target_rows() or [] if r[0] == "manual" and r[1] in args.tests]
+    if manual:
+        die(f"{manual[0]} is a manual test, not in ctest: biga run {manual[0]}")
     args.tests = [n if n in tests else f"test_{n}" if f"test_{n}" in tests else p.resolve([n])[0] for n in args.tests]
     p.build(args.tests)
     print()
@@ -1419,7 +1431,7 @@ def target_of(command, args):
         return "tests", "TESTS"
     if command == "biga_make_examples":
         return "examples", "EXAMPLES"
-    if command in ("biga_make_exe", "biga_make_test") and words:
+    if command in ("biga_make_exe", "biga_make_test", "biga_make_manual_test") and words:
         return words[0], "EXE" if command == "biga_make_exe" else "TEST"
     if command == "biga_make_lib" and len(words) > 1:
         return words[0], words[1]
@@ -3344,8 +3356,8 @@ def parser():
 # --- biga completions ---
 
 # What a command's names are: kinds of row in biga_targets.txt, or dep (cmake/deps.cmake).
-COMPLETED = {"build": "exe lib test example", "run": "exe example test", "test": "test", "crash": "exe example test",
-             "tree": "exe lib test example dep", "link": "dep exe lib", "unlink": "dep exe lib", "remove": "dep",
+COMPLETED = {"build": "exe lib test manual example", "run": "exe example test manual", "test": "test", "crash": "exe example test manual",
+             "tree": "exe lib test manual example dep", "link": "dep exe lib", "unlink": "dep exe lib", "remove": "dep",
              "update": "dep"}
 
 # <TABLE>, a line each: "<command>|<kinds of names>|<its words>", "|<commands>" for

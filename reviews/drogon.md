@@ -20,8 +20,11 @@ What changed in biga for it, in 0.19.0 too, checked on Drogon itself:
 | 5 | `COMPONENTS` in the import. zlib's shared library isn't built anymore |
 | 6 | Fixed: `drogon_ctl`. Two programs with one name stop configure |
 | 7, 8 | Documented: the error and its two ways out; sources that two programs share |
+| 9 | Fixed: Brotli's libraries go in Drogon's package. The patch is gone |
+| 10 | `biga_make_manual_test`: built, listed apart, run with `biga run`. No warnings |
+| 11 | Fixed: `version.h` and `exports.h` are installed as any header, and `config.h` is in `PRIVATE_HEADERS` |
 | 12 | Fixed: of a dependency's `share/doc/`, only licenses are installed |
-| 3, 9, 10, 11 | Open |
+| 3 | Open |
 
 The rest of this page is the review as it was.
 

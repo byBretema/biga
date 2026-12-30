@@ -143,7 +143,8 @@ only for the library's own code:
 biga_make_lib(util SHARED PRIVATE_HEADERS detail *Impl.hpp)
 ```
 
-It takes the same patterns as `EXCLUDE`: files, or a directory. Your project's targets can
+It takes the same patterns as `EXCLUDE`: files, or a directory. They also apply to the
+library's [generated headers](#generated-headers). Your project's targets can
 still include them, but they aren't installed, `biga doc` leaves them out, and
 [`verify_headers`](#checking-includes) doesn't compile them. It fails if a public header
 includes one, because users of the installed library don't have it.
@@ -322,6 +323,17 @@ catch_discover_tests(test_net)
 
 `biga test test_net` runs its cases. With GoogleTest, it is `include(GoogleTest)` and
 `gtest_discover_tests(test_net)`. Configure warns if nothing adds tests.
+
+**Tests that can't run on their own.** Some need a server, a database or somebody looking.
+In a directory of `tests/`:
+
+```cmake
+biga_make_manual_test(db_test DEPS myproj::db)
+```
+
+It builds with the rest, so it can't go out of date unnoticed, but `biga test` and `ctest`
+don't run it, and it is never installed. `biga list` shows it among the manual tests. You run
+it when what it needs is there: `biga run db_test`.
 
 **Shared code** goes in `tests/common/`. It is compiled once, linked by each test,
 and included as `"common/<file>"`.
@@ -598,6 +610,18 @@ configure_file(version.hpp.in "${BIGA_GENERATED_DIR}/myproj/version.hpp")
 ```cpp
 #include "myproj/version.hpp"
 ```
+
+Those under a library's include path are its headers, as the ones in its directory: they are
+installed, unless `PRIVATE_HEADERS` names them. The others aren't installed.
+
+```cmake
+biga_make_lib(util SHARED PRIVATE_HEADERS config.hpp)
+configure_file(version.hpp.in "${BIGA_GENERATED_DIR}/myproj/util/version.hpp")   # installed
+configure_file(config.hpp.in "${BIGA_GENERATED_DIR}/myproj/util/config.hpp")     # not installed
+```
+
+The install takes what is in that directory. If you rename a generated header, the old one is
+there until you delete the build directory.
 
 You can't write into the source tree after `biga_post_project()`: CMake stops. If
 installed headers include a generated one, install it yourself.
