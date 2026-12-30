@@ -9,6 +9,11 @@ done (the CHANGELOG has it then).
   has a cross-platform script to start from: ask for it before planning.
 - **Real projects**: moving the user's own projects to biga. What fails there goes before new features.
 
+- **biga's files in `cmake/biga/`**: `deps.cmake`, `deps.lock`, `doxygen.cmake`, `patches/` and
+  `presets/users/` have plain names a project may have already (Daxa has its own
+  `cmake/deps.cmake`, which `biga_post_project()` would include and `biga add` would edit). Breaking.
+  Waits for the user's choices of layout, what happens to old places, who moves them, and when.
+
 ## Later
 - **`biga publish`**: after everything else.
 - **Build times chart**: an idea, on top of `biga build --timings`.
