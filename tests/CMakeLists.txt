@@ -15,10 +15,10 @@ set(fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # The template's bootstrap fetches tag v<its version>, and the CLI makes
 # projects from its own: both must be biga's own.
 include("${repo}/framework/version.cmake")
-file(STRINGS "${repo}/template/cmake/biga/biga.cmake" line REGEX "^set\\(__biga_version ")
+file(STRINGS "${repo}/template/cmake/biga/internal/biga.cmake" line REGEX "^set\\(__biga_version ")
 string(REGEX MATCH "[0-9][0-9.]*" template_version "${line}")
 if(NOT template_version VERSION_EQUAL BIGA_VERSION)
-  message(FATAL_ERROR "template/cmake/biga/biga.cmake has biga ${template_version}, framework/version.cmake ${BIGA_VERSION}: keep them equal")
+  message(FATAL_ERROR "template/cmake/biga/internal/biga.cmake has biga ${template_version}, framework/version.cmake ${BIGA_VERSION}: keep them equal")
 endif()
 file(STRINGS "${repo}/pyproject.toml" line REGEX "^version = ")
 if(NOT line STREQUAL "version = \"${BIGA_VERSION}\"")
@@ -103,7 +103,7 @@ if(uv_exe)
   # No command: the help (exit 0, outside any project).
   add_test(NAME biga_cli_no_command COMMAND ${biga_cli})
   set_tests_properties(biga_cli_no_command PROPERTIES FIXTURES_REQUIRED biga_cli WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
-    PASS_REGULAR_EXPRESSION "^usage: biga [^\n]*<command>.*  user ")
+    PASS_REGULAR_EXPRESSION "^usage: biga [^\n]*<command>.*  user-preset ")
   # biga self docs, outside any project: the topics, then one (from the checkout,
   # editable); the built wheel ships them.
   add_test(NAME biga_cli_docs_list COMMAND ${biga_cli} self docs)
@@ -158,7 +158,7 @@ if(uv_exe)
   add_test(NAME biga_cli_wheel COMMAND ${CMAKE_COMMAND} -D "UV=${uv_exe}" -D "REPO=${repo}"
     -D "OUT=${CMAKE_CURRENT_BINARY_DIR}/biga_wheel" -P "${CMAKE_CURRENT_SOURCE_DIR}/wheel.cmake")
   # The fixture's CMakeUserPresets.json includes its personal preset file
-  # (cmake/presets/users/kit.json, as `biga user` writes): a configure preset
+  # (cmake/biga/user_presets/kit.json, as `biga user-preset` writes): a configure preset
   # with no build or test preset of its name; biga builds and tests its dir.
   add_test(NAME biga_cli_user_preset COMMAND ${biga_cli} test --preset user_kit)
   set_tests_properties(biga_cli_user_preset PROPERTIES FIXTURES_REQUIRED "biga_cli;prepared" WORKING_DIRECTORY "${libs}"
@@ -386,7 +386,7 @@ if(oldest_major EQUAL 0 AND oldest_minor GREATER 0)
     PASS_REGULAR_EXPRESSION "compatible[ \n]+with requested version \"${below_oldest}.0\"")
 endif()
 
-# A range's upper end (cmake/biga/biga.cmake asks an installed biga for its own
+# A range's upper end (cmake/biga/internal/biga.cmake asks an installed biga for its own
 # minor): this biga is refused below it, accepted within it.
 string(REGEX MATCH "^([0-9]+)\\.([0-9]+)" _ "${biga_major_minor}")
 math(EXPR next_minor "${CMAKE_MATCH_2} + 1")
@@ -563,7 +563,7 @@ endif()
 add_test(NAME dep_vendor
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/dep_vendor" -D "BIGA=${biga_cli}" -P "${CMAKE_CURRENT_SOURCE_DIR}/vendor.cmake")
-set_tests_properties(dep_vendor PROPERTIES PASS_REGULAR_EXPRESSION "deps in cmake/vendor/: checked")
+set_tests_properties(dep_vendor PROPERTIES PASS_REGULAR_EXPRESSION "deps in cmake/biga/vendor/: checked")
 if(biga_cli)
   set_tests_properties(dep_vendor PROPERTIES FIXTURES_REQUIRED biga_cli)
 endif()
@@ -590,6 +590,19 @@ add_test(NAME stray_tests
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/stray_tests" -P "${CMAKE_CURRENT_SOURCE_DIR}/stray_tests.cmake")
 set_tests_properties(stray_tests PROPERTIES PASS_REGULAR_EXPRESSION "add_test\\(\\) under projects/: in ctest")
+
+# Files of one system, headers of Qt tests, tests another program starts.
+add_test(NAME target_files
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/target_files" -P "${CMAKE_CURRENT_SOURCE_DIR}/target_files.cmake")
+
+# Libraries without a CMake package, and a project's own cmake/deps.cmake.
+add_test(NAME system_library
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework" -D "BIGA=${biga_cli}"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/system_library" -P "${CMAKE_CURRENT_SOURCE_DIR}/system_library.cmake")
+if(biga_cli)
+  set_tests_properties(system_library PROPERTIES FIXTURES_REQUIRED biga_cli)
+endif()
 
 add_test(NAME dep_cache_versions
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
@@ -1248,21 +1261,21 @@ set_tests_properties(biga_version_declared_newer_refused PROPERTIES PASS_REGULAR
 if(NOT WIN32)
   # libs_with_deps nested in another biga project (shared deps, prefixed exe),
   # with TSan, in the nested_biga_tsan_lock copy's .build/tsan:
-  # - its cmake/deps.lock (prepare.cmake) pins a dep to its commit, not to the
+  # - its cmake/biga/deps.lock (prepare.cmake) pins a dep to its commit, not to the
   #   one its tag names now (_build static_asserts it), and the configure
   #   keeps it (_kept);
   # - TSan reports test_race (_test);
   # - its root compile_commands.json has the nested project's sources, none
   #   of the deps' (_compile_commands).
   add_fixture(nested_biga_tsan_lock SOURCE "${nested}" BIN "${nested}/.build/tsan" AFTER prepared
-    ARGS -D BIGA_ENABLE_TSAN=ON -D "BIGA_DEPS_LOCK=${nested}/cmake/deps.lock" -D BIGA_USE_COMPILE_COMMANDS=ON)
+    ARGS -D BIGA_ENABLE_TSAN=ON -D "BIGA_DEPS_LOCK=${nested}/cmake/biga/deps.lock" -D BIGA_USE_COMPILE_COMMANDS=ON)
   add_test(NAME nested_biga_tsan_lock_compile_commands
     COMMAND ${CMAKE_COMMAND} -E cat "${nested}/.build/tsan/compile_commands.json")
   set_tests_properties(nested_biga_tsan_lock_compile_commands PROPERTIES FIXTURES_REQUIRED nested_biga_tsan_lock
     PASS_REGULAR_EXPRESSION "libs_with_deps/projects/" FAIL_REGULAR_EXPRESSION "\"file\": \"[^\"]*-src/")
   # Editing deps.lock or a PATCH file reconfigures (a pull brings the new deps).
   add_test(NAME nested_biga_tsan_lock_reconfigures COMMAND ${CMAKE_COMMAND} -D "BUILD=${nested}/.build/tsan"
-    -D "FILES=cmake/deps.lock;argparse.patch;utfcpp.cmake;utfcpp_cache.cmake" -P "${CMAKE_CURRENT_SOURCE_DIR}/configure_depends.cmake")
+    -D "FILES=cmake/biga/deps.lock;argparse.patch;utfcpp.cmake;utfcpp_cache.cmake" -P "${CMAKE_CURRENT_SOURCE_DIR}/configure_depends.cmake")
   set_tests_properties(nested_biga_tsan_lock_reconfigures PROPERTIES FIXTURES_REQUIRED nested_biga_tsan_lock)
   # Nested, libs_with_deps installs its runtime only: the SHARED lib, no
   # headers or package.
@@ -1446,24 +1459,24 @@ if(NOT WIN32)
     add_test(NAME new_project_list COMMAND ${biga_cli} list)
     set_tests_properties(new_project_list PROPERTIES WORKING_DIRECTORY "${new_project_dir}" FIXTURES_REQUIRED new_project_built
       PASS_REGULAR_EXPRESSION "app\n.*util\n.*test_vec\n.*No target list from a configure yet")
-    # biga user: a personal preset file (committed) and this machine's
+    # biga user-preset: a personal preset file (committed) and this machine's
     # CMakeUserPresets.json including it; again, both kept. With BIGA_DIR set in
     # the file (and not in the environment), biga builds with its preset: plain
     # CMake reads it through the stub (and biga's presets through the file's own
     # include of CMakePresets.json).
     add_test(NAME new_project_user
-      COMMAND sh -c "\"$0\" user ana && \"$0\" user ana && \"$1\" -D FILE=cmake/presets/users/ana.json -D \"BIGA_DIR=$2\" -P \"$3\""
+      COMMAND sh -c "\"$0\" user-preset ana && \"$0\" user-preset ana && \"$1\" -D FILE=cmake/biga/user_presets/ana.json -D \"BIGA_DIR=$2\" -P \"$3\""
         ${biga_cli} ${CMAKE_COMMAND} "${repo}/framework" "${CMAKE_CURRENT_SOURCE_DIR}/user_preset.cmake")
     set_tests_properties(new_project_list PROPERTIES FIXTURES_SETUP new_project_listed)
     set_tests_properties(new_project_user PROPERTIES WORKING_DIRECTORY "${new_project_dir}"
       FIXTURES_REQUIRED new_project_listed FIXTURES_SETUP new_project_user_done
-      PASS_REGULAR_EXPRESSION "wrote cmake/presets/users/ana\\.json.*includes cmake/presets/users/ana\\.json.*is there: kept.*already includes it")
+      PASS_REGULAR_EXPRESSION "wrote cmake/biga/user_presets/ana\\.json.*includes cmake/biga/user_presets/ana\\.json.*is there: kept.*already includes it")
     add_test(NAME new_project_user_build COMMAND ${biga_cli} build --preset ana)
     set_tests_properties(new_project_user_build PROPERTIES WORKING_DIRECTORY "${new_project_dir}"
       FIXTURES_REQUIRED new_project_user_done ENVIRONMENT_MODIFICATION BIGA_DIR=unset:
       PASS_REGULAR_EXPRESSION "biga +-> ${biga_version_regex} \\(${repo}/framework\\)\n[^\n]*Project +-> newproj\n[^\n]*Preset +-> ana \\(Debug"
       FAIL_REGULAR_EXPRESSION "CMake Error")
-    # biga user's build and test presets: plain cmake and ctest take them.
+    # biga user-preset's build and test presets: plain cmake and ctest take them.
     add_test(NAME new_project_user_cmake_build COMMAND ${CMAKE_COMMAND} --build --preset ana)
     add_test(NAME new_project_user_ctest COMMAND ${CMAKE_CTEST_COMMAND} --preset ana)
     set_tests_properties(new_project_user_build PROPERTIES FIXTURES_SETUP new_project_user_built)

@@ -12,6 +12,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -51,7 +52,7 @@ CHECKS = {
     "pch": ("BIGA_USE_PCH", "precompiled headers of targets with PCH (cold builds: CI)"),
     "deps_warnings": ("BIGA_DEPS_WARNINGS", "deps' own compiler warnings and configure messages"),
     "deps_cache": ("BIGA_DEPS_CACHE", "deps built once per machine, in ~/.biga/cache"),
-    "locked": ("BIGA_DEPS_LOCKED", "stop if a dep isn't in cmake/deps.lock, instead of adding it (CI)"),
+    "locked": ("BIGA_DEPS_LOCKED", "stop if a dep isn't in cmake/biga/deps.lock, instead of adding it (CI)"),
     "offline": ("BIGA_DEPS_OFFLINE", "fetch nothing: stop if a dep's sources aren't here"),
 }
 
@@ -138,7 +139,7 @@ def numbers(version):
 
 
 def pinned(loader):
-    """The biga release a cmake/biga/biga.cmake is for."""
+    """The biga release a cmake/biga/internal/biga.cmake is for."""
     m = re.search(r"\nset\(__biga_version (\d+\.\d+\.\d+)\)", loader)
     return m.group(1) if m else None
 
@@ -181,7 +182,7 @@ def origin():
 
 
 def repository(loader):
-    """The git repo a project's cmake/biga/biga.cmake fetches biga from."""
+    """The git repo a project's cmake/biga/internal/biga.cmake fetches biga from."""
     repo = os.environ.get("BIGA_GIT_REPOSITORY")
     if not repo:
         m = re.search(r"\n  set\(BIGA_GIT_REPOSITORY ([^)\n]+)\)", loader)
@@ -190,7 +191,7 @@ def repository(loader):
 
 
 def checked_out(path, version):
-    """A full biga checkout of that release (cmake/biga/biga.cmake fetches the
+    """A full biga checkout of that release (cmake/biga/internal/biga.cmake fetches the
     repo; a copy `seed` made holds framework/ only)."""
     try:
         meta = (path / "pyproject.toml").read_text(encoding="utf-8")
@@ -205,7 +206,7 @@ def repo_key(url):
 
 def seed(root, loader, setting=lambda name: os.environ.get(name, "")):
     """A project's first configure loads biga from <deps>/biga-v<version>, fetched
-    there if missing (cmake/biga/biga.cmake). Installed from that tag of that repo,
+    there if missing (cmake/biga/internal/biga.cmake). Installed from that tag of that repo,
     this biga ships the same framework/: copied there, nothing is fetched, and
     plain `cmake --preset` finds it too."""
     if pinned(loader) != VERSION or not (FRAMEWORK / "bigaConfig.cmake").is_file():
@@ -217,7 +218,7 @@ def seed(root, loader, setting=lambda name: os.environ.get(name, "")):
     dest = Path(root, setting("BIGA_DEPS_DIR") or ".deps") / f"biga-v{VERSION}"
     if (dest / "framework/bigaConfig.cmake").is_file():
         return
-    # Made here: ignored by git, as cmake/biga/biga.cmake does.
+    # Made here: ignored by git, as cmake/biga/internal/biga.cmake does.
     if not dest.parent.is_dir():
         dest.parent.mkdir(parents=True)
         (dest.parent / ".gitignore").write_text("*\n", encoding="utf-8")
@@ -245,19 +246,19 @@ class Project:
     def __init__(self, args):
         self.args = args
         here = Path.cwd().resolve()
-        root = next((d for d in [here, *here.parents] if (d / "cmake/biga/biga.cmake").is_file()), None)
+        root = next((d for d in [here, *here.parents] if (d / "cmake/biga/internal/biga.cmake").is_file()), None)
         if not root:
             die("not in a biga project: `biga init` creates one")
         if not shutil.which("cmake"):
             die("CMake isn't installed, or isn't on the PATH: https://cmake.org/download")
         self.root = root
-        self.loader = (root / "cmake/biga/biga.cmake").read_text(encoding="utf-8")
+        self.loader = (root / "cmake/biga/internal/biga.cmake").read_text(encoding="utf-8")
         self._settings = {}
 
     def setting(self, name):
         """name as the configure of the chosen preset sees it: its
         cacheVariables, else its environment, else this process's environment
-        (as cmake/biga/biga.cmake reads BIGA_DIR and BIGA_DEPS_DIR). CMake resolves the
+        (as cmake/biga/internal/biga.cmake reads BIGA_DIR and BIGA_DEPS_DIR). CMake resolves the
         preset (includes, inherits, macros): `cmake --preset <p> -N` prints it
         without configuring."""
         if self.preset not in self._settings:
@@ -715,7 +716,8 @@ def read_tree(p):
     preset, build_dir = p.active[:2]
     file = Path(build_dir) / "biga_tree.txt"
     current = preset == p.preset and build_dir and generated(Path(build_dir)) and file.is_file()
-    sources = [p.root / "CMakeLists.txt", *(p.root / "cmake").glob("*.cmake"), *(p.root / "tests").glob("**/CMakeLists.txt"),
+    sources = [p.root / "CMakeLists.txt", *(p.root / "cmake").glob("*.cmake"), *(p.root / "cmake/biga").glob("*.cmake"),
+               *(p.root / "tests").glob("**/CMakeLists.txt"),
                *(p.root / "examples").glob("**/CMakeLists.txt"),
                *(p.root / "projects").glob("**/CMakeLists.txt")]
     if not current or max((f.stat().st_mtime for f in sources if f.is_file()), default=0) > file.stat().st_mtime:
@@ -959,7 +961,7 @@ def clean_deps_cache(args):
     preset names. Asks which, all marked, unless --yes."""
     store = os.environ.get("BIGA_DEPS_CACHE_DIR", "")
     here = Path.cwd().resolve()
-    if any((d / "cmake/biga/biga.cmake").is_file() for d in (here, *here.parents)):
+    if any((d / "cmake/biga/internal/biga.cmake").is_file() for d in (here, *here.parents)):
         p = Project(args)
         store = p.configured("BIGA_DEPS_CACHE_DIR") or p.setting("BIGA_DEPS_CACHE_DIR")
     clean = ["cmake", "-D", f"BIGA_DEPS_CACHE_DIR={store}", "-D", f"DAYS={args.days}"]
@@ -1043,7 +1045,7 @@ def cmd_clean(p, args, rest):
                                                   for end in (".stamp", ".own")):
                     remove_tree(each) if each.is_dir() and not each.is_symlink() else each.unlink()
             print("biga: left there, as they have changes that would be lost, or git can't tell. Save them as a patch "
-                  "(cmake/patches/README.md), or delete them by hand:\n"
+                  "(cmake/biga/patches/README.md), or delete them by hand:\n"
                   + "\n".join(f"  {rel}/{d.name}" for d in edited), file=sys.stderr)
         elif path.is_dir() and not path.is_symlink():
             remove_tree(path)
@@ -1052,20 +1054,20 @@ def cmd_clean(p, args, rest):
 
 
 def cmd_upgrade(p, args, rest):
-    current = pinned(p.loader) or die("cmake/biga/biga.cmake has no 'set(__biga_version x.y.z)' line")
+    current = pinned(p.loader) or die("cmake/biga/internal/biga.cmake has no 'set(__biga_version x.y.z)' line")
     if numbers(current) == numbers(VERSION):
-        print(f"biga: cmake/biga/ is already biga {VERSION}")
+        print(f"biga: cmake/biga/internal/ is already biga {VERSION}")
         return
     if numbers(current) > numbers(VERSION):
-        die(f"cmake/biga/ is biga {current}, newer than this biga ({VERSION}): `biga self update` first")
+        die(f"cmake/biga/internal/ is biga {current}, newer than this biga ({VERSION}): `biga self update` first")
     # Kept as it was, local edits included (never meant, but nothing stops
-    # them): cmake/biga_<old>.bak/, git-ignored by the template's *.bak.
+    # them): cmake/biga/internal_<old>.bak/, git-ignored by the template's *.bak.
     root = p.root
-    backup = root / f"cmake/biga_{current}.bak"
+    backup = root / f"cmake/biga/internal_{current}.bak"
     if backup.exists():
         remove_tree(backup)
-    shutil.move(root / "cmake/biga", backup)
-    shutil.copytree(TEMPLATE / "cmake/biga", root / "cmake/biga")
+    shutil.move(root / "cmake/biga/internal", backup)
+    shutil.copytree(TEMPLATE / "cmake/biga/internal", root / "cmake/biga/internal")
 
     # The release notes after the current version, up to this one.
     log = SHIPPED / "CHANGELOG.md"
@@ -1074,8 +1076,8 @@ def cmd_upgrade(p, args, rest):
         if m and numbers(current) < numbers(m.group(1)) <= numbers(VERSION):
             print(section.rstrip() + "\n")
 
-    print(f"biga: cmake/biga/ upgraded from biga {current} to {VERSION}; the old one is in "
-          f"cmake/{backup.name}/ (delete it once nothing there is missed).")
+    print(f"biga: cmake/biga/internal/ upgraded from biga {current} to {VERSION}; the old one is in "
+          f"cmake/biga/{backup.name}/ (delete it once nothing there is missed).")
     if compat(current) != compat(VERSION):
         print("biga: a release that may break the project: the notes above say what to change.")
     # The project's own copies of template files: left as they are.
@@ -1112,8 +1114,8 @@ USER_PRESET = """{{
 """
 
 
-def cmd_user(p, args, rest):
-    """A personal preset file, committed (cmake/presets/users/<name>.json),
+def cmd_user_preset(p, args, rest):
+    """A personal preset file, committed (cmake/biga/user_presets/<name>.json),
     and this machine's CMakeUserPresets.json (ignored by git) including it:
     one's settings follow them to every clone."""
     name = args.name
@@ -1121,7 +1123,7 @@ def cmd_user(p, args, rest):
         die(f"a user name: letters, digits, '_', '-' or '.', got '{name}'")
     if name in ("base", "debug", "profile", "release", "test-base"):
         die(f"'{name}' is one of biga's presets: name the file after you")
-    rel = f"cmake/presets/users/{name}.json"
+    rel = f"cmake/biga/user_presets/{name}.json"
     file = p.root / rel
     stub, data = p.user_presets(f'add "{rel}" to its include list')
     if rel not in data.get("include", []):
@@ -1311,7 +1313,8 @@ def cmake_calls(text):
 CMAKE_TOKEN = re.compile(r'#\[(=*)\[.*?\]\1\]|#[^\n]*|\[(=*)\[.*?\]\2\]|[()]|(?:[^\s()#"\\]|\\.|"(?:[^"\\]|\\.)*")+', re.S)
 # What ends a DEPS list in a biga_make_* call (framework/utils/scaffolding.cmake).
 BIGA_KEYWORDS = {"DEPS", "PRIVATE_DEPS", "EXCLUDE", "LTO", "PCH", "NO_INSTALL", "INSTALL", "GUI", "LEGACY_INCLUDES",
-               "VERSION", "DUPLICATE_OK", "INTERNALS_OF", "ARGS", "NO_CTEST", "EXPORTS", "PRIVATE_HEADERS", "INCLUDE_PREFIX"}
+               "VERSION", "DUPLICATE_OK", "INTERNALS_OF", "ARGS", "NO_CTEST", "EXPORTS", "PRIVATE_HEADERS", "INCLUDE_PREFIX",
+               "ONLY_WINDOWS", "ONLY_LINUX", "ONLY_MACOS", "ONLY_UNIX", "LAUNCHER"}
 
 
 def dep_lists(args):
@@ -1498,9 +1501,9 @@ def link_targets(root):
 
 
 def link_deps(root, targets):
-    """What a target can list in DEPS: cmake/deps.cmake's names, then the
+    """What a target can list in DEPS: cmake/biga/deps.cmake's names, then the
     project's own libs."""
-    deps = root / "cmake/deps.cmake"
+    deps = root / "cmake/biga/deps.cmake"
     names = [n for n in map(declares, cmake_calls(read_text(deps) if deps.is_file() else "")) if n]
     project = next((args[0][0] for command, args, *_ in cmake_calls(read_text(root / "CMakeLists.txt"))
                     if command == "project" and args), "").strip('"')
@@ -1628,7 +1631,7 @@ def select(question, rows, marked=None):
 
 def quiet_configure(p, relock=True, defs=(), **env):
     """Not the project's configure log: the user asked for something else. With
-    relock, an edit of deps.cmake: cmake/deps.lock follows it, --locked or not."""
+    relock, an edit of deps.cmake: cmake/biga/deps.lock follows it, --locked or not."""
     if relock:
         env["__BIGA_RELOCK"] = "1"
     return subprocess.run(["cmake", "-S", str(p.root), "--preset", p.preset, *(a for d in defs for a in ("-D", d))],
@@ -1648,13 +1651,13 @@ def export_hint(p, run, tried=None):
     text = " ".join(run.stdout.split())
     clash = re.search(r'cannot create (?:ALIAS|imported) target "([^"]+)" because another target with the same name', text)
     if clash:
-        deps = p.root / "cmake/deps.cmake"
+        deps = p.root / "cmake/biga/deps.cmake"
         source = read_text(deps) if deps.is_file() else ""
         line = next((source.count("\n", 0, c[2]) + 1 for c in cmake_calls(source)
                      if (declares(c) or "").split("::")[0] == clash[1].split("::")[0]), None)
         # biga's own warning, before the error, says it better.
         fetched = re.search(r"\S+, imported before, already fetched its own.*?both use it", text)
-        return (f"\nbiga: two dependencies bring {clash[1]}" + (f", one declared in cmake/deps.cmake:{line}" if line else "")
+        return (f"\nbiga: two dependencies bring {clash[1]}" + (f", one declared in cmake/biga/deps.cmake:{line}" if line else "")
                 + (f": {fetched[0]}" if fetched else ". Keep one: biga remove <dependency>"))
     missing = missing_packages(run)
     if missing:
@@ -1666,7 +1669,7 @@ def export_hint(p, run, tried=None):
     options = install_options(p, "_".join(dep.groups()) if dep else "")
     option = next((o for o, near in options if near), options[0][0] if len(options) == 1 else "<name>_INSTALL=ON")
     failed = f", and no option of it turned them on (tried {', '.join(tried)})" if tried else ""
-    turn_on = "" if tried else f"  turn them on in cmake/deps.cmake, with its own option: OPTIONS {option}\n"
+    turn_on = "" if tried else f"  turn them on in cmake/biga/deps.cmake, with its own option: OPTIONS {option}\n"
     return (f"\nbiga: an installed library needs the install rules of what it uses, off in this dependency{failed}. Any of:\n"
             f"{turn_on}"
             "  in a SHARED library, PRIVATE_DEPS: biga link <dependency> <library> --private\n"
@@ -1788,33 +1791,33 @@ def show_choices(title, rows, *commands):
 
 
 def sync_vendor(p):
-    """`biga vendor`, after an edit of cmake/deps.cmake: only in projects that use it."""
-    if not (p.root / "cmake/vendor").is_dir():
+    """`biga vendor`, after an edit of cmake/biga/deps.cmake: only in projects that use it."""
+    if not (p.root / "cmake/biga/vendor").is_dir():
         return
     run = quiet_configure(p, defs=["BIGA_VENDOR=ON"])
     if run.returncode:
-        print(configure_error(run) + "\nbiga: cmake/vendor/ isn't up to date (above): `biga vendor`", file=sys.stderr)
+        print(configure_error(run) + "\nbiga: cmake/biga/vendor/ isn't up to date (above): `biga vendor`", file=sys.stderr)
         return
     for warning in re.findall(r"^\s*(biga\s+vendor:\s.*?)(?=\n\s*\n|\nCall Stack)", run.stdout, re.S | re.M):
         print(" ".join(warning.split()), file=sys.stderr)
-    written = re.findall(r"Written -> (cmake/vendor/\S+)", run.stdout)
+    written = re.findall(r"Written -> (cmake/biga/vendor/\S+)", run.stdout)
     if written:
         print(f"Written: {', '.join(written)}")
 
 
 def drop_vendored(p, gone):
-    """Deletes from cmake/vendor/ the sources of the repo of `gone`, an Imported,
-    unless cmake/deps.cmake still imports it."""
-    if any(same_repo(d.url, gone.url) for d in imported_deps(read_text(p.root / "cmake/deps.cmake"))):
+    """Deletes from cmake/biga/vendor/ the sources of the repo of `gone`, an Imported,
+    unless cmake/biga/deps.cmake still imports it."""
+    if any(same_repo(d.url, gone.url) for d in imported_deps(read_text(p.root / "cmake/biga/deps.cmake"))):
         return
-    for record in (p.root / "cmake/vendor").glob("*.txt"):
+    for record in (p.root / "cmake/biga/vendor").glob("*.txt"):
         # <url>@<tag> [submodules:...]
         url = (read_text(record).split() or [""])[0].rpartition("@")[0]
         copy = record.with_suffix("")
         if same_repo(url, gone.url) and copy.is_dir() and not copy.is_symlink():
             remove_tree(copy)
             record.unlink()
-            print(f"Deleted: cmake/vendor/{copy.name}")
+            print(f"Deleted: cmake/biga/vendor/{copy.name}")
             # Back, if a biga project in this one imports it.
             sync_vendor(p)
 
@@ -1823,7 +1826,7 @@ def try_edits(p, edits):
     """Writes {file: text} and configures: the run. If that fails, the files
     are put back."""
     before = {f: f.read_bytes() for f in edits}
-    lock = p.root / "cmake/deps.lock"
+    lock = p.root / "cmake/biga/deps.lock"
     if lock.is_file():  # configure rewrites it
         before[lock] = lock.read_bytes()
     done, written = False, {}
@@ -1868,7 +1871,7 @@ def write_install_options(p, run):
     """In deps.cmake, the options that turn on the install rules an installed
     library needs, when only the deps cache did (utils/export.cmake warns): the
     project is then the same without it."""
-    deps = p.root / "cmake/deps.cmake"
+    deps = p.root / "cmake/biga/deps.cmake"
     found = re.findall(r"biga_import_dependency\((\S+)\): an installed library needs its install rules, which only "
                        r"BIGA_DEPS_CACHE turned on:.*?OPTIONS ((?:\w+=\w+ ?)+)", " ".join(run.stdout.split()))
     text = was = read_text(deps) if found else ""
@@ -1879,7 +1882,7 @@ def write_install_options(p, run):
                 text = with_option(text, dep, option)
             added.append(f"OPTIONS {options.strip()} to {dep}")
     if text != was and try_edits(p, {deps: text}).returncode == 0:
-        print(f"Added {', '.join(added)} in cmake/deps.cmake: an installed library needs its install rules")
+        print(f"Added {', '.join(added)} in cmake/biga/deps.cmake: an installed library needs its install rules")
 
 
 # What ends an OPTIONS list in biga_import_dependency (framework/utils/importer.cmake).
@@ -1917,7 +1920,7 @@ def with_install_rules(p, edits, run, tried):
     configuring with it, and adds it to deps.cmake once told to (without a
     terminal, says so). True if the edits are in place; else what it tried is in
     tried."""
-    deps = p.root / "cmake/deps.cmake"
+    deps = p.root / "cmake/biga/deps.cmake"
     text = edits.get(deps) or (read_text(deps) if deps.is_file() else "")
 
     def off(run):
@@ -1927,7 +1930,7 @@ def with_install_rules(p, edits, run, tried):
         return next((declares(c) for c in cmake_calls(text) if found and c[0] == "biga_import_dependency"
                      and found[1] == "__biga_dep_" + (declares(c) or "").replace("::", "_")), None)
 
-    before = {f: f.read_bytes() for f in {*edits, deps, p.root / "cmake/deps.lock"} if f.is_file()}
+    before = {f: f.read_bytes() for f in {*edits, deps, p.root / "cmake/biga/deps.lock"} if f.is_file()}
     written = {}
     added = {}
     accepted = False
@@ -1952,13 +1955,13 @@ def with_install_rules(p, edits, run, tried):
                     return False
             what = ", ".join(f"OPTIONS {option} to {dep}" for dep, option in added.items())
             try:
-                accepted = not terminal() or yes(f"It configures with {what}. Add it in cmake/deps.cmake?")
+                accepted = not terminal() or yes(f"It configures with {what}. Add it in cmake/biga/deps.cmake?")
             except EOFError:
                 pass
             if not accepted:
                 die("nothing changed. In a SHARED library whose headers don't include it, it isn't needed with "
                     "PRIVATE_DEPS: biga link <dependency> <library> --private")
-            print(f"Added {what} in cmake/deps.cmake")
+            print(f"Added {what} in cmake/biga/deps.cmake")
             return True
         finally:
             if not accepted:
@@ -1985,11 +1988,11 @@ def mentions(root, dep, edits=None):
     edits: {file: text}, in place of what's on disk."""
     # After one `:`, a generator expression's: $<$<CONFIG:Debug>:fmt::fmt>.
     word = re.compile(rf"(?<![\w.+-])(?<!::){re.escape(dep)}(?![\w:.+-])")
-    files = [root / "CMakeLists.txt", *sorted((root / "cmake").glob("*.cmake")),
+    files = [root / "CMakeLists.txt", *sorted((root / "cmake").glob("*.cmake")), *sorted((root / "cmake/biga").glob("*.cmake")),
              *(f for top in ("projects", "tests", "examples") for f in sorted((root / top).rglob("CMakeLists.txt")))]
     out = []
     for file in files:
-        if file == root / "cmake/deps.cmake" or not file.is_file():
+        if file == root / "cmake/biga/deps.cmake" or not file.is_file():
             continue
         text = (edits or {}).get(file) or read_text(file)
         out += [f"{file.relative_to(root).as_posix()}:" + str(text.count("\n", 0, at) + 1)
@@ -1998,8 +2001,8 @@ def mentions(root, dep, edits=None):
 
 
 def undeclared(root, dep):
-    """cmake/deps.cmake without dep: its call, and the comment right above."""
-    file = root / "cmake/deps.cmake"
+    """cmake/biga/deps.cmake without dep: its call, and the comment right above."""
+    file = root / "cmake/biga/deps.cmake"
     text = read_text(file)
     while True:
         call = next((c for c in cmake_calls(text) if declares(c) == dep), None)
@@ -2009,7 +2012,7 @@ def undeclared(root, dep):
         start = re.search(r"\w+\s*\(\Z", text[:start]).start()
         if nested:
             die(f"{dep} is declared in an if(), a loop or a function: remove it by hand, "
-                f"cmake/deps.cmake:{text.count(chr(10), 0, start) + 1}")
+                f"cmake/biga/deps.cmake:{text.count(chr(10), 0, start) + 1}")
         start = text.rfind("\n", 0, start) + 1
         end = re.compile(r"\)[^\n]*\n?").match(text, end).end()
         above = re.search(r"(?:^[ \t]*#[^\n]*\n)+\Z", text[:start], re.M)
@@ -2026,7 +2029,7 @@ def undeclared(root, dep):
 
 
 def declares(call):
-    """The dependency a cmake/deps.cmake call declares, or None."""
+    """The dependency a cmake/biga/deps.cmake call declares, or None."""
     command, args, *_ = call
     if command in ("biga_import_dependency", "biga_find_dependency", "biga_import_prebuilt") and args:
         return args[0][0].strip('"')
@@ -2038,11 +2041,11 @@ def unused(p, dep, menu):
     its declaration, or says how when the targets were given, not chosen."""
     if mentions(p.root, dep):
         return
-    if menu and yes(f"Nobody uses {dep} now. Remove it from cmake/deps.cmake too?", False):
-        if apply_edits(p, {p.root / "cmake/deps.cmake": undeclared(p.root, dep)}):
-            print(f"Removed {dep} from cmake/deps.cmake")
+    if menu and yes(f"Nobody uses {dep} now. Remove it from cmake/biga/deps.cmake too?", False):
+        if apply_edits(p, {p.root / "cmake/biga/deps.cmake": undeclared(p.root, dep)}):
+            print(f"Removed {dep} from cmake/biga/deps.cmake")
     else:
-        print(f"Nobody uses {dep} now: `biga remove {dep}` removes it from cmake/deps.cmake")
+        print(f"Nobody uses {dep} now: `biga remove {dep}` removes it from cmake/biga/deps.cmake")
 
 
 def cmd_link(p, args, rest):
@@ -2111,7 +2114,7 @@ def cmd_remove(p, args, rest):
     targets = link_targets(p.root)
     deps, own = link_deps(p.root, targets)
     if not deps:
-        die("no dependency in cmake/deps.cmake")
+        die("no dependency in cmake/biga/deps.cmake")
     if args.dep:
         mine = next((n for n in own if args.dep in (n, n.split("::")[-1])), None)
         if mine and args.dep not in [n for d in deps for n in (d, d.split("::")[-1])]:
@@ -2127,16 +2130,16 @@ def cmd_remove(p, args, rest):
     left = mentions(p.root, dep, edits)
     if left:
         die(f"{dep} is also used where biga doesn't edit, remove it there first: {', '.join(left)}")
-    edits[p.root / "cmake/deps.cmake"] = undeclared(p.root, dep)
-    gone = next((d for d in imported_deps(read_text(p.root / "cmake/deps.cmake")) if dep in d.names), None)
+    edits[p.root / "cmake/biga/deps.cmake"] = undeclared(p.root, dep)
+    gone = next((d for d in imported_deps(read_text(p.root / "cmake/biga/deps.cmake")) if dep in d.names), None)
     names = ", ".join(t.name for t in users)
-    question = (f"{dep} is used by {names}. Remove it from them and from cmake/deps.cmake?" if users
-                else f"Remove {dep} from cmake/deps.cmake?")
+    question = (f"{dep} is used by {names}. Remove it from them and from cmake/biga/deps.cmake?" if users
+                else f"Remove {dep} from cmake/biga/deps.cmake?")
     if terminal() and not yes(question, False):
         print("biga: nothing changed")
         return
     if apply_edits(p, edits):
-        print(f"Removed {dep} from cmake/deps.cmake" + (f" and from {names}: their code may still include it" if users else ""))
+        print(f"Removed {dep} from cmake/biga/deps.cmake" + (f" and from {names}: their code may still include it" if users else ""))
         if gone:
             drop_vendored(p, gone)
 
@@ -2243,7 +2246,8 @@ def system_block(spec, info, known, asked, every):
         part = f" with {target}" if target and package in known else ""
         die(f"CMake finds no package {package}{part}" + (f": did you mean {near}?" if near else
             ": is it installed, with its development files? From vcpkg or Conan, the preset needs their toolchain file "
-            '(biga self docs dependencies, "vcpkg and Conan")'))
+            '(biga self docs dependencies, "vcpkg and Conan"). If it comes without a CMake package, biga finds it by its '
+            f"file and its header, in cmake/biga/deps.cmake: {library_block(package, target)}"))
     # What to ask about: every library of its own, those named as it first. Only with
     # --all, or by name: a package generator's own pieces and, if it has others, what
     # the packages it uses define. Shown last, and no reason to ask: those with nothing
@@ -2274,11 +2278,12 @@ def system_block(spec, info, known, asked, every):
     if "part" in info and (target or not any(t.lower() == f"{package}::{package}".lower() for t in named_)):
         named_ = info["part"] + [t for t in named_ if target and t not in info["part"]]
     if not named_:
-        if target:
+        if target and targets:
             die(f"{package} is there, without {package}::{target}. If a component of another name brings it, by hand: "
-                f"biga_find_dependency({package}::{target} COMPONENTS <component>) in cmake/deps.cmake")
+                f"biga_find_dependency({package}::{target} COMPONENTS <component>) in cmake/biga/deps.cmake")
         die(f"{package} is there, but CMake lists no library of it without its name: biga add --system {package}::<library>, "
-            "as Qt6::Widgets")
+            "as Qt6::Widgets. If it only sets variables, by its file and its header, in cmake/biga/deps.cmake: "
+            + library_block(package, ""))
     # The rest it defines, and the component each is in: Qt6::GuiPrivate, in Gui.
     within = dict(line.split(" ") for line in info.get("in", []))
     if "part" in info:
@@ -2329,6 +2334,113 @@ def system_block(spec, info, known, asked, every):
     return name, component, f"biga_find_dependency({' '.join(words)})\n", others
 
 
+def bare(name):
+    """botan-2, lua5.4, libusb-1.0, Botan: the library's name, to compare."""
+    name = re.sub(r"([-_.]\d[\d.]*|\d+(\.\d+)+)$", "", name.lower())
+    return (name.removeprefix("lib") or name).replace("_", "-")
+
+
+def library_block(package, target, library="<its file's name, without lib and extension>",
+                  header="<what your #include says>", include_dir=""):
+    """biga_find_dependency's call for a library without a CMake package."""
+    ns = re.sub(r"([-_.]\d[\d.]*|\d+(\.\d+)+)$", "", package) or package
+    return (f"biga_find_dependency({ns}::{target or ns} LIBRARY {library} HEADER {header}"
+            + (f" INCLUDE_DIR {include_dir}" if include_dir else "") + ")")
+
+
+def project_includes(root):
+    """What the project's code includes: {path: times}."""
+    found = Counter()
+    for top in ("projects", "tests", "examples"):
+        for file in (root / top).rglob("*"):
+            if file.suffix.lower() in (".h", ".hh", ".hpp", ".hxx", ".inl", ".c", ".cc", ".cpp", ".cxx", ".cppm", ".ixx", ".m", ".mm") and file.is_file():
+                found.update(re.findall(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', read_text(file), re.M))
+    return found
+
+
+def pkg_config_library(p, package):
+    """(file's name, header, INCLUDE_DIR, version) of a library this machine's
+    pkg-config knows, or None: here only, to write a line that doesn't use it."""
+    tool = shutil.which("pkg-config") or shutil.which("pkgconf")
+    if not tool:
+        return None
+
+    def ask(*args):
+        run = subprocess.run([tool, *args], capture_output=True, text=True,
+                             env={**os.environ, "PKG_CONFIG_ALLOW_SYSTEM_CFLAGS": "1"})
+        return run.stdout.strip() if run.returncode == 0 else ""
+
+    names = [line.split()[0] for line in ask("--list-all").splitlines() if line.strip()]
+    same = [n for n in names if n.lower() == package.lower()] or [n for n in names if bare(n) == bare(package)]
+    # lua5.4 and lua-5.4: one library.
+    flags = {}
+    for name in sorted(same, reverse=True):
+        flags.setdefault((ask("--libs", name), ask("--cflags", name)), name)
+    if len(flags) > 1:
+        same = sorted(flags.values())
+        if not terminal():
+            die(f"{package} is several here: name one, biga add --system <library>\n" + "\n".join(f"  {n}" for n in same))
+        chosen = same[select(f"{package} is several here. Which one?", same)]
+        flags = {k: n for k, n in flags.items() if n == chosen}
+    if not flags:
+        return None
+    (libs, cflags), name = next(iter(flags.items()))
+    files = [w[2:] for w in shlex.split(libs) if w.startswith("-l")]
+    # One file and one dir of headers is all that LIBRARY and HEADER say.
+    if len(files) != 1 or any(w.startswith("-D") for w in shlex.split(cflags)):
+        return None
+    dirs = [Path(w[2:]) for w in shlex.split(cflags) if w.startswith("-I")] or [Path(ask("--variable=includedir", name) or "/usr/include")]
+    used = project_includes(p.root)
+    known = {bare(name), bare(files[0]), bare(package)}
+
+    def named(header):
+        return any(k in header.lower() for k in known)
+
+    for folder in dirs:
+        # Relative to include/, or to its dir for one processor (x86_64-linux-gnu).
+        parts = folder.parts[len(folder.parts) - folder.parts[::-1].index("include"):] if "include" in folder.parts else None
+        if parts is None:
+            continue
+        inside = "/".join(parts[1:] if parts and re.fullmatch(r"[\w.]+-linux-\w+", parts[0]) else parts)
+        # Another library's header may be in include/ itself.
+        headers = [h for h in used if not h.startswith((".", "/")) and (folder / h).is_file() and (inside or named(h))]
+        headers = sorted(headers, key=lambda h: (not named(h), -used[h], h))
+        if not headers and folder.is_dir():
+            there = sorted(f.name for f in folder.iterdir() if f.suffix in (".h", ".hpp", ".hh"))
+            headers = [h for h in there if bare(Path(h).stem) in known] or (there if inside else [])
+        if headers:
+            return files[0], headers[0], inside, ask("--modversion", name)
+    return None
+
+
+def system_library(p, spec, info, known):
+    """For a library without a CMake package, or whose find module makes no target:
+    (its target, the call, its version), or None to say what system_block does."""
+    package, _, version = spec.partition("@")
+    package, _, target = package.partition("::")
+    if version or "other" in info or "refused" in info or "found" in info and any(k in info for k in ("target", "part")):
+        return None
+    if "found" not in info and any(k.lower() == package.lower() and k != package for k in known):
+        return None
+    found = pkg_config_library(p, package)
+    if not found:
+        near = "found" not in info and difflib.get_close_matches(package.lower(), [k.lower() for k in known if k != package], n=1, cutoff=0.75)
+        if near or not terminal():
+            return None
+        print(f"{package} has no CMake package here, nor does pkg-config know it. If it is installed, biga finds it by its "
+              "header and its file.")
+        header = input("  its header, as in your #include (empty: stop): ").strip().strip('<>"')
+        library = header and input("  its file's name, without lib and extension (usb-1.0, for libusb-1.0.so): ").strip()
+        if not library:
+            return None
+        found = library, header, "", ""
+    library, header, include_dir, version = found
+    block = library_block(package, target, library, header, include_dir)
+    print(f"biga: {package} has no CMake target: found by its file, {library}, and its header, "
+          + "/".join(x for x in (include_dir, header) if x))
+    return block[len("biga_find_dependency("):].split(" ")[0], block + "\n", version
+
+
 def add_system(p, args):
     if args.include_dir or args.keep:
         die(f"{'--keep' if args.keep else '--include-dir'} is for a repository, not for --system")
@@ -2337,7 +2449,7 @@ def add_system(p, args):
     for spec in args.repo:
         if not re.fullmatch(r"[\w.+-]+(::[\w.+-]+)*(@\d+(\.\d+){0,3})?", spec):
             die(f"--system takes a CMake package, <package>[::<library>][@<minimum version>]: OpenSSL::SSL, Qt6::Widgets@6.5; got '{spec}'")
-    deps = p.root / "cmake/deps.cmake"
+    deps = p.root / "cmake/biga/deps.cmake"
     text = read_text(deps) if deps.is_file() else ""
     declared, used = {}, {}  # targets, and packages, to their line
     for call in cmake_calls(text):
@@ -2350,7 +2462,7 @@ def add_system(p, args):
 
     def new(name):
         if name.lower() in declared:
-            die(f"{name} is already in cmake/deps.cmake:{declared[name.lower()]}")
+            die(f"{name} is already in cmake/biga/deps.cmake:{declared[name.lower()]}")
 
     for spec in args.repo:
         new(spec.partition("@")[0])
@@ -2362,9 +2474,14 @@ def add_system(p, args):
         package = spec.partition("@")[0]
         if package in used and "found" in info and not args.target and not args.all:
             left = [t for t in info.get("part", info.get("target", [])) if t.startswith(f"{package}::") and t.lower() not in declared]
-            die(f"{package} is already in cmake/deps.cmake:{used[package]}"
+            die(f"{package} is already in cmake/biga/deps.cmake:{used[package]}"
                 + (f"; another of its libraries, by name: {', '.join(left)}" if left else ""))
-        name, component, block, others = system_block(spec, info, known, args.target, args.all)
+        plain = None if args.target or args.all else system_library(p, spec, info, known)
+        if plain:
+            name, block, version = plain
+            component, others, info = "", [], {"found": [version]}
+        else:
+            name, component, block, others = system_block(spec, info, known, args.target, args.all)
         new(name)
         if name not in added:
             inside = f", in component {component}" if component not in ("", name.split("::")[-1]) else ""
@@ -2394,10 +2511,10 @@ def add_system(p, args):
         if was.returncode:
             die_configure(p, was, "the project doesn't configure as it is (above): nothing changed")
         print(error, flush=True)  # before die's, on stderr
-        die(f"can't use {', '.join(names)} (above); cmake/deps.cmake is as it was")
+        die(f"can't use {', '.join(names)} (above); cmake/biga/deps.cmake is as it was")
     for name, (version, inside) in added.items():
         version = (f" {version}" if version else "") + inside
-        print(f"Added {name} to cmake/deps.cmake (found{version})")
+        print(f"Added {name} to cmake/biga/deps.cmake (found{version})")
         others = [t for t in more.get(name, []) if t != name]
         if others:
             print(f"  its other libraries: {', '.join(others)}")
@@ -2426,7 +2543,7 @@ def cmd_add(p, args, rest):
         try:
             add_system(p, args)
         except EOFError:
-            die("no answer; cmake/deps.cmake is as it was")
+            die("no answer; cmake/biga/deps.cmake is as it was")
         return
     if args.all:
         die("--all is for --system")
@@ -2435,15 +2552,15 @@ def cmd_add(p, args, rest):
         die("biga add takes one repository at a time")
     keyword, value, url, version = dep_source(args.repo[0])
     repo = re.split(r"[/:]", value.removesuffix(".git"))[-1]
-    deps = p.root / "cmake/deps.cmake"
-    lock = p.root / "cmake/deps.lock"
+    deps = p.root / "cmake/biga/deps.cmake"
+    lock = p.root / "cmake/biga/deps.lock"
     before = {f: f.read_bytes() if f.is_file() else None for f in (deps, lock)}
     text = (before[deps] or b"").decode("utf-8", "surrogateescape")
     declared = re.sub(r"#\[(=*)\[.*?\]\1\]|#[^\n]*", "", text, flags=re.S)
     m = re.search(rf"\b(?:{keyword}\s+\"?{re.escape(value.removesuffix('.git'))}|REPOSITORY\s+\"?{re.escape(url.removesuffix('.git'))})"
                   r"(?:\.git)?\"?[\s)]", declared, re.I)
     if m:
-        die(f"{value} is already in cmake/deps.cmake: `biga update` changes its version; or import another "
+        die(f"{value} is already in cmake/biga/deps.cmake: `biga update` changes its version; or import another "
             'of its targets by hand (biga self docs dependencies, "Naming a dependency")')
     tag = dep_tag(url, repo, version, p.setting("BIGA_DEPS_MIRROR"))
     print(f"biga: {value} {tag}: fetching and configuring", flush=True)
@@ -2490,13 +2607,13 @@ def cmd_add(p, args, rest):
     def keep(name, include_dir, run, what):
         """After run failed: its block left there to finish by hand, if told so."""
         print(configure_error(run) + export_hint(p, run), flush=True)  # before die's, on stderr
-        if not (args.keep or (terminal() and yes(f"{what} (above). Leave it in cmake/deps.cmake for you to finish?", False))):
-            die(f"{what} (above); cmake/deps.cmake is as it was"
+        if not (args.keep or (terminal() and yes(f"{what} (above). Leave it in cmake/biga/deps.cmake for you to finish?", False))):
+            die(f"{what} (above); cmake/biga/deps.cmake is as it was"
                 + ("" if terminal() else "; --keep leaves it there, for you to finish"))
         write(name, include_dir, True)
         text = read_text(deps)
         line = next(text.count("\n", 0, c[2]) + 1 for c in cmake_calls(text) if declares(c) == name)
-        print(f"Left {name} {tag} in cmake/deps.cmake:{line}. The project doesn't configure until it does: "
+        print(f"Left {name} {tag} in cmake/biga/deps.cmake:{line}. The project doesn't configure until it does: "
               f"edit it, then `biga config`; or `biga remove {name}`")
 
     seed(p.root, p.loader, p.setting)
@@ -2527,7 +2644,7 @@ def cmd_add(p, args, rest):
                 options = ""
         if lines is False:
             die_configure(p, run, f"can't fetch {value}, or the project doesn't configure as it is (above); "
-                          "cmake/deps.cmake is as it was")
+                          "cmake/biga/deps.cmake is as it was")
         rows = [line.partition(" ")[::2] for line in lines]
         if ("fetched", "") in rows:
             guesses = [v for k, v in rows if k == "guess"]
@@ -2563,7 +2680,7 @@ def cmd_add(p, args, rest):
             return
         done = True
     except EOFError:
-        die("no answer; cmake/deps.cmake is as it was")
+        die("no answer; cmake/biga/deps.cmake is as it was")
     finally:
         probe.unlink(missing_ok=True)
         if not done:
@@ -2589,13 +2706,13 @@ def cmd_add(p, args, rest):
     if broken:
         print("\n".join(broken[0].splitlines()[:30]), flush=True)
         print(f"biga: {name} doesn't build (above); it may need CMake options, its OPTIONS")
-    print(f"Added {name} {tag} to cmake/deps.cmake{headers}" + (f", with OPTIONS {options}" if options else ""))
+    print(f"Added {name} {tag} to cmake/biga/deps.cmake{headers}" + (f", with OPTIONS {options}" if options else ""))
     sync_vendor(p)
     offer_links(p, [name], args.dev)
 
 
 class Imported:
-    """A git repo cmake/deps.cmake imports: the names imported from it (one per
+    """A git repo cmake/biga/deps.cmake imports: the names imported from it (one per
     library), its URL and TAG; `why` biga can't change that TAG, if so."""
     def __init__(self, name, url, tag, line):
         self.names, self.url, self.tag, self.line, self.why = [name], url, tag, line, ""
@@ -2658,7 +2775,7 @@ def may_break(old, new, repo):
 
 
 def lock_line(lock, dep):
-    """dep's line in cmake/deps.lock, split (name, URL@TAG, commit), or None."""
+    """dep's line in cmake/biga/deps.lock, split (name, URL@TAG, commit), or None."""
     for line in lock.splitlines():
         # The URL may have a space.
         words = [line.partition(" ")[0], *line.partition(" ")[2].rpartition(" ")[::2]]
@@ -2674,7 +2791,7 @@ def find_update(dep, refs, lock):
     if dep.tag in heads and dep.tag not in tags:
         line = lock_line(lock, dep)
         if not line:
-            dep.why = f"the commit of its branch, {dep.tag}, isn't in cmake/deps.lock (`biga config` writes it)"
+            dep.why = f"the commit of its branch, {dep.tag}, isn't in cmake/biga/deps.lock (`biga config` writes it)"
         elif line[2] != heads[dep.tag]:
             dep.new, dep.commit = dep.tag, heads[dep.tag]
             dep.note = f"{line[2][:9]} -> {dep.commit[:9]}, may break"
@@ -2710,12 +2827,12 @@ def retagged(text, dep):
 
 
 def cmd_update(p, args, rest):
-    file, lock_file = p.root / "cmake/deps.cmake", p.root / "cmake/deps.lock"
+    file, lock_file = p.root / "cmake/biga/deps.cmake", p.root / "cmake/biga/deps.lock"
     text = read_text(file) if file.is_file() else ""
     deps = imported_deps(text)
     lock = read_text(lock_file) if lock_file.is_file() else ""
     if not deps:
-        die("no fetched dependency in cmake/deps.cmake: `biga add <org>/<repo>` declares one")
+        die("no fetched dependency in cmake/biga/deps.cmake: `biga add <org>/<repo>` declares one")
     mirrors = p.setting("BIGA_DEPS_MIRROR")
 
     if args.deps:
@@ -2729,7 +2846,7 @@ def cmd_update(p, args, rest):
             name = named(asked, fetched, "dependency")
             dep = next(d for d in deps if name in d.names)
             if dep.why:
-                die(f"{name}: {dep.why}, change it by hand: cmake/deps.cmake:{dep.line}")
+                die(f"{name}: {dep.why}, change it by hand: cmake/biga/deps.cmake:{dep.line}")
             if version and version != dep.tag:
                 dep.new = dep_tag(dep.url, dep.repo, version, mirrors)
                 dep.new = "" if dep.new == dep.tag else dep.new
@@ -2759,7 +2876,7 @@ def cmd_update(p, args, rest):
             list(pool.map(look, deps))
         for dep in deps:
             if dep.why:
-                print(f"biga: {dep.name} isn't listed, {dep.why} (cmake/deps.cmake:{dep.line})")
+                print(f"biga: {dep.name} isn't listed, {dep.why} (cmake/biga/deps.cmake:{dep.line})")
         newer = [d for d in deps if d.new]
         current = sum(not d.new and not d.why for d in deps)
         if current:
@@ -3035,14 +3152,14 @@ def cmd_init(args):
             die("aborted")
     git_exe = git()
 
-    # cmake/biga/ is biga's: replaced, as `biga upgrade` does, never moved back.
-    loader = dest / "cmake/biga/biga.cmake"
+    # cmake/biga/internal/ is biga's: replaced, as `biga upgrade` does, never moved back.
+    loader = dest / "cmake/biga/internal/biga.cmake"
     if loader.is_file():
         current = pinned(loader.read_text(encoding="utf-8", errors="replace"))
         if current and numbers(current) > numbers(VERSION):
-            die(f"{dest}'s cmake/biga/ is biga {current}, newer than this biga ({VERSION}): `biga self update` first")
-    if (dest / "cmake/biga").is_dir():
-        remove_tree(dest / "cmake/biga")
+            die(f"{dest}'s cmake/biga/internal/ is biga {current}, newer than this biga ({VERSION}): `biga self update` first")
+    if loader.parent.is_dir():
+        remove_tree(loader.parent)
 
     # The dir's own files win: merging them (.gitignore, a CMakeLists.txt) is the user's call.
     kept = []
@@ -3117,7 +3234,7 @@ def merge_gitignore(path):
 def merge_presets(path):
     """Includes biga's presets in a project's own CMakePresets.json; False when
     it can't (not JSON, or a preset of biga's names): said, left as it is."""
-    rel = "cmake/biga/presets.json"
+    rel = "cmake/biga/internal/presets.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except ValueError:
@@ -3254,7 +3371,7 @@ def parser():
     kind.add_argument("--test", action="store_true", help="test in tests/test_<name>.cpp (test_ added if missing)")
     kind.add_argument("--example", action="store_true", help="program in examples/<name>.cpp, not installed")
 
-    s = add("add", cmd_add, "add a dependency to cmake/deps.cmake: biga add <org>/<repo>[@<version>] (GitHub; gl:, bb:, cb: "
+    s = add("add", cmd_add, "add a dependency to cmake/biga/deps.cmake: biga add <org>/<repo>[@<version>] (GitHub; gl:, bb:, cb: "
             "before it for GitLab, Bitbucket, Codeberg), a git URL, or --system <package>", [preset])
     s.usage = "biga add [options] <repo>[@<version>]\n       biga add [options] --system <package>[@<version>]..."
     s.add_argument("repo", nargs="+", metavar="<repo>[@<version>]", help="the latest release without a version")
@@ -3268,7 +3385,7 @@ def parser():
     s.add_argument("--target", help="which of its libraries (SDL3::SDL3), when it has several")
     s.add_argument("--include-dir", metavar="DIR", help="its include dir in the repo, when biga can't tell")
     s.add_argument("--keep", action="store_true",
-                   help="fetched, but it doesn't configure: leave it in cmake/deps.cmake to finish by hand, without asking")
+                   help="fetched, but it doesn't configure: leave it in cmake/biga/deps.cmake to finish by hand, without asking")
     for name, what in (("link", "choose which targets use a dependency, or a library of the project"),
                        ("unlink", "choose which targets stop using it")):
         s = add(name, cmd_link, f"{what}: biga {name} [<dependency> [<targets>]]", [preset])
@@ -3278,7 +3395,7 @@ def parser():
         if name == "link":
             s.add_argument("--private", action="store_true",
                            help="PRIVATE_DEPS in shared and static libraries: only their .cpp files use it")
-    s = add("remove", cmd_remove, "remove a dependency from cmake/deps.cmake and from the targets using it", [preset])
+    s = add("remove", cmd_remove, "remove a dependency from cmake/biga/deps.cmake and from the targets using it", [preset])
     s.add_argument("dep", nargs="?", metavar="<dependency>", help="fmt or fmt::fmt; asked without it")
     s = add("update", cmd_update, "raise the versions of the fetched dependencies: biga update [<dependency>[@<version>]...] "
             "(biga upgrade: the project's biga)", [preset])
@@ -3292,7 +3409,7 @@ def parser():
     group = s.add_mutually_exclusive_group()
     group.add_argument("target", nargs="?", help="only what this target, or dependency, uses")
     group.add_argument("--who", metavar="<dependency>", help="the tree the other way: who uses it (a dependency, or a library of the project)")
-    add("vendor", cmd_vendor, "copy the sources of the fetched dependencies into cmake/vendor/, to build without network "
+    add("vendor", cmd_vendor, "copy the sources of the fetched dependencies into cmake/biga/vendor/, to build without network "
         "(update them: again after biga update)", [preset])
     add("config", cmd_config, "configure (also after editing CMakePresets.json)", [preset, compiler, checks])
     s = add("build", cmd_build, "build the given targets, or all: biga build [<targets>] [-- <build tool args>]", [build])
@@ -3324,8 +3441,8 @@ def parser():
             "compare the sources this build compiles with an old build's, or the symbols of an old and a new shared library")
     s.add_argument("old", help="the old build's compile_commands.json, or its shared library")
     s.add_argument("new", nargs="?", help="with an old library: this build's (.build/<preset>/lib/...)")
-    add("upgrade", cmd_upgrade, "update the project's cmake/biga/ to this biga's release (newer biga: biga self update; dependencies: biga update)")
-    add("user", cmd_user, "personal presets: cmake/presets/users/<name>.json (committed), "
+    add("upgrade", cmd_upgrade, "update the project's cmake/biga/internal/ to this biga's release (newer biga: biga self update; dependencies: biga update)")
+    add("user-preset", cmd_user_preset, "personal presets: cmake/biga/user_presets/<name>.json (committed), "
         "included by this machine's CMakeUserPresets.json").add_argument("name", help="your name, as the file's")
     add("set-remote", cmd_set_remote, "set the project's git remote origin (added, or replaced)").add_argument("url")
     add("fmt", cmd_fmt, "clang-format over projects/, tests/ and examples/").add_argument(
@@ -3355,7 +3472,7 @@ def parser():
 
 # --- biga completions ---
 
-# What a command's names are: kinds of row in biga_targets.txt, or dep (cmake/deps.cmake).
+# What a command's names are: kinds of row in biga_targets.txt, or dep (cmake/biga/deps.cmake).
 COMPLETED = {"build": "exe lib test manual example", "run": "exe example test manual", "test": "test", "crash": "exe example test manual",
              "tree": "exe lib test manual example dep", "link": "dep exe lib", "unlink": "dep exe lib", "remove": "dep",
              "update": "dep"}
@@ -3388,7 +3505,7 @@ _biga() {
     kinds="${has%%|*}" words="${has#*|}"
     if [ -n "$kinds" ] && [ "${cur#-}" = "$cur" ]; then
         words=""
-        while [ -n "$dir" ] && [ ! -f "$dir/cmake/biga/biga.cmake" ]; do dir="${dir%/*}"; done
+        while [ -n "$dir" ] && [ ! -f "$dir/cmake/biga/internal/biga.cmake" ]; do dir="${dir%/*}"; done
         build="$(sed -n 2p "$dir/.build/active_preset" 2>/dev/null | tr -d '\r')"
         if [ -f "$build/biga_targets.txt" ]; then
             while read -r kind name rest; do
@@ -3396,7 +3513,7 @@ _biga() {
             done < <(tr -d '\r' < "$build/biga_targets.txt")
         fi
         case " $kinds " in *" dep "*)
-            for name in $(sed -n 's/^[[:space:]]*biga_[a-z]*_dependency([[:space:]]*\([^[:space:])]*\).*/\1/p' "$dir/cmake/deps.cmake" 2>/dev/null); do
+            for name in $(sed -n 's/^[[:space:]]*biga_[a-z]*_dependency([[:space:]]*\([^[:space:])]*\).*/\1/p' "$dir/cmake/biga/deps.cmake" 2>/dev/null); do
                 words="$words ${name##*::}"
             done ;;
         esac
@@ -3432,7 +3549,7 @@ function __biga_complete
         return
     end
     set -l dir $PWD
-    while test -n "$dir"; and not test -f "$dir/cmake/biga/biga.cmake"
+    while test -n "$dir"; and not test -f "$dir/cmake/biga/internal/biga.cmake"
         set dir (string replace -r '/[^/]*$' '' -- $dir)
     end
     set -l build (sed -n 2p "$dir/.build/active_preset" 2>/dev/null)
@@ -3441,8 +3558,8 @@ function __biga_complete
             contains -- $kind $kinds; and echo $name
         end <"$build/biga_targets.txt"
     end
-    if contains dep $kinds; and test -f "$dir/cmake/deps.cmake"
-        string match -rg '^\s*biga_[a-z]*_dependency\(\s*([^\s)]+)' <"$dir/cmake/deps.cmake" | string replace -r '.*::' ''
+    if contains dep $kinds; and test -f "$dir/cmake/biga/deps.cmake"
+        string match -rg '^\s*biga_[a-z]*_dependency\(\s*([^\s)]+)' <"$dir/cmake/biga/deps.cmake" | string replace -r '.*::' ''
     end
 end
 complete -c biga -f -a "(__biga_complete)"
@@ -3464,7 +3581,7 @@ Register-ArgumentCompleter -Native -CommandName biga -ScriptBlock {
     elseif ($kinds -and -not $cur.StartsWith('-')) {
         $found = @()
         $dir = (Get-Location).ProviderPath
-        while ($dir -and -not (Test-Path -LiteralPath (Join-Path $dir 'cmake/biga/biga.cmake'))) { $dir = Split-Path $dir }
+        while ($dir -and -not (Test-Path -LiteralPath (Join-Path $dir 'cmake/biga/internal/biga.cmake'))) { $dir = Split-Path $dir }
         if (-not $dir) { return }
         $active = Join-Path $dir '.build/active_preset'
         $build = if (Test-Path -LiteralPath $active) { @(Get-Content -LiteralPath $active)[1] }
@@ -3474,7 +3591,7 @@ Register-ArgumentCompleter -Native -CommandName biga -ScriptBlock {
                 if ($kinds -ccontains $kind) { $name }
             })
         }
-        $deps = Join-Path $dir 'cmake/deps.cmake'
+        $deps = Join-Path $dir 'cmake/biga/deps.cmake'
         if ($kinds -ccontains 'dep' -and (Test-Path -LiteralPath $deps)) {
             $found += @(Select-String -LiteralPath $deps -Pattern '^\s*biga_[a-z]*_dependency\(\s*([^\s)]+)' |
                 ForEach-Object { $_.Matches[0].Groups[1].Value -replace '.*::' })
@@ -3583,7 +3700,7 @@ def main():
         p = Project(args)
         # upgrade moves the project to this biga's release: never another biga's;
         # set-remote and user don't depend on the release.
-        if args.command not in ("upgrade", "set-remote", "user"):
+        if args.command not in ("upgrade", "set-remote", "user-preset"):
             p.delegate(sys.argv[1:])
         if getattr(args, "compiler", None) and args.command != "coverage":
             p.use_compiler(args.compiler)

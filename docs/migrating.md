@@ -29,6 +29,8 @@ You can also do it [a target at a time](#a-target-at-a-time).
 | Includes that came from another target | Each target lists what it uses. |
 | Every symbol exported (Linux) | Only what has the `<PROJECT>_<NAME>_API` macro: [Exporting symbols](targets.md#exporting-symbols). To keep exporting everything, `EXPORTS ALL`. |
 | Tests that `add_test` runs with arguments | `ARGS`: [Tests](targets.md#tests). |
+| Tests that another program starts | `LAUNCHER`: [Tests](targets.md#tests). |
+| `if(WIN32)` around a list of sources | `ONLY_WINDOWS` and the others: [Files of one system](targets.md#files-of-one-system). |
 | `catch_discover_tests`, `gtest_discover_tests` | Keep them, with `NO_CTEST`: [Tests](targets.md#tests). |
 | Every dependency given `BUILD_SHARED_LIBS=OFF` | `set(BIGA_DEPS_SHARED OFF)`: [Shared or static](dependencies.md#shared-or-static). |
 | `Q_OBJECT` classes in headers that several targets include | In a SHARED library: [Qt](targets.md#q_object-in-a-librarys-headers). |
@@ -149,6 +151,7 @@ and `Q_OBJECT` in a header-only library. After the first time, they are one line
 | Before | With biga |
 |---|---|
 | Libraries built from source | [`biga_import_dependency`](dependencies.md). |
+| System libraries found by `pkg-config`, or by a `Find` module that only sets variables | [`LIBRARY` and `HEADER`](dependencies.md#libraries-without-a-cmake-package). |
 | Qt, Boost, OpenSSL, packages from vcpkg or Conan | [`biga_find_dependency`](dependencies.md#system-packages). |
 | SDKs that are only binaries | [`biga_import_prebuilt`](dependencies.md#prebuilt-libraries). |
 | Files copied next to the app | [`biga_runtime_files`](dependencies.md#files-loaded-at-run-time). |

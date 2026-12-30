@@ -54,6 +54,27 @@ c++ main.cpp $(pkg-config --cflags --libs myproj_util)
 - System packages found with `biga_find_dependency()` are written as they were on your
   machine. Build the package on a system like the user's.
 
+## Installing somewhere else
+
+`biga install` and `cmake --install` use the preset's `installDir`, `.install/<preset>/`.
+To install in another place once, give it then:
+
+```sh
+cmake --install .build/release --prefix /opt/myproj
+```
+
+To always use another one, write it in a preset of yours, in `CMakePresets.json`:
+
+```json
+"configurePresets": [
+  {"name": "package", "inherits": "release", "installDir": "/usr"}
+]
+```
+
+Don't use `-D CMAKE_INSTALL_PREFIX=/usr`: `installDir` puts its own back the next time the
+preset configures. You need the preset if your code has the path in it, through
+`CMAKE_INSTALL_FULL_DATADIR` or the like, because `--prefix` comes too late for that.
+
 ## What is installed
 
 Every executable and library in `projects/`, with two exceptions:

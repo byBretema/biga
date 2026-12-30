@@ -9,14 +9,6 @@ done (the CHANGELOG has it then).
   has a cross-platform script to start from: ask for it before planning.
 - **Real projects**: moving the user's own projects to biga. What fails there goes before new features.
 
-- **biga's files in `cmake/biga/`**: `deps.cmake`, `deps.lock`, `doxygen.cmake`, `patches/` and
-  `presets/users/` have plain names a project may have already (Daxa has its own
-  `cmake/deps.cmake`, which `biga_post_project()` would include and `biga add` would edit).
-  Decided: they move to `cmake/biga/` (the project's; `presets/users/` becomes `user_presets/`), and `biga.cmake` and `presets.json` to
-  `cmake/biga/internal/` (biga's, what `biga upgrade` replaces). It breaks, as 0.x can: the old
-  places aren't read, looked for nor moved by `biga upgrade`. In 0.19, after KeePassXC's review
-  and before ImHex's.
-
 ## Later
 - **`biga publish`**: after everything else.
 - **Build times chart**: an idea, on top of `biga build --timings`.
@@ -34,6 +26,8 @@ Don't propose these again unless the user brings them up.
 - A `check` command, `proof`, `audit`, styles, `biga add <name>` without its owner.
 - `biga_topping()`, and pizza words (topping, menu, kitchen, slices, pantry) as names in the CLI or API.
 - `biga doc --missing`; renaming `--tidy` to `vet`.
-- `cmake/deps.lock` as JSON: it stays plain text.
+- `cmake/biga/deps.lock` as JSON: it stays plain text.
 - Code or rules for one library in particular: fixes are generic.
+- Making a target from a find module's variables by guessing their names: each module names them its
+  own way. `LIBRARY` and `HEADER` instead.
 - Hidden commands, flags or aliases: what exists is in the help and the docs.

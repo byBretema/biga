@@ -9,7 +9,7 @@ target_include_directories(oldcore PUBLIC
 # No export macros: built with the compiler's default visibility.
 add_library(oldshared SHARED shared.cpp)
 set_target_properties(oldshared PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
-# fmt::fmt is biga's dep (cmake/deps.cmake): linked through biga's wrapper.
+# fmt::fmt is biga's dep (cmake/biga/deps.cmake): linked through biga's wrapper.
 target_link_libraries(oldshared PUBLIC oldcore PRIVATE fmt::fmt)
 
 add_executable(oldtool tool.cpp)

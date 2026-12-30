@@ -132,7 +132,7 @@ if(NOT "${DOXYGEN_WARN_LOGFILE}" STREQUAL "") # the project's own file, too; -: 
   endif()
 endif()
 if(text MATCHES "_formula" AND NOT DOXYGEN_USE_MATHJAX)
-  message("Formulas need LaTeX installed, or set(DOXYGEN_USE_MATHJAX YES) in cmake/doxygen.cmake")
+  message("Formulas need LaTeX installed, or set(DOXYGEN_USE_MATHJAX YES) in cmake/biga/doxygen.cmake")
 endif()
 # Some take several lines.
 string(REGEX MATCHALL "(warning|error): " found "${text}")

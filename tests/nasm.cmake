@@ -17,7 +17,7 @@ foreach(args "init -q" "add -A" "-c user.name=biga -c user.email=biga@localhost 
 endforeach()
 set(src "${WORK}/proj")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
-file(WRITE "${src}/cmake/deps.cmake" "biga_import_dependency(asmdep::asmdep REPOSITORY \"${dep}\" TAG v1)\n")
+file(WRITE "${src}/cmake/biga/deps.cmake" "biga_import_dependency(asmdep::asmdep REPOSITORY \"${dep}\" TAG v1)\n")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(app)\n")
 file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS asmdep::asmdep)\n")
 file(WRITE "${src}/projects/app/main.cpp" "extern \"C\" {\n#include <asmdep.h>\n}\nint main() { return asmdep(); }\n")

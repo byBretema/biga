@@ -14,7 +14,7 @@ set(__biga_base_dir ${CMAKE_CURRENT_LIST_DIR})
 # behaviour of that release where a later one changed it (__biga_compat_before);
 # in 0.x changes apply directly.
 macro(biga_pre_project)
-  # As in cmake/biga/biga.cmake, for a project whose copy is older: git gives its hooks
+  # As in cmake/biga/internal/biga.cmake, for a project whose copy is older: git gives its hooks
   # and `rebase --exec` the repo they run for, which every git call would work on.
   foreach(__biga_var GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX GIT_NAMESPACE)
     unset(ENV{${__biga_var}})
@@ -166,8 +166,8 @@ macro(biga_post_project)
   if(NOT "$ENV{__BIGA_PROBE_SYSTEM}" STREQUAL "" AND PROJECT_IS_TOP_LEVEL)
     __biga_probe_system(OFF)
   endif()
-  set_property(GLOBAL APPEND PROPERTY __biga_deps_dirs "${PROJECT_SOURCE_DIR}/cmake")
-  include(${PROJECT_SOURCE_DIR}/cmake/deps.cmake OPTIONAL)
+  set_property(GLOBAL APPEND PROPERTY __biga_deps_dirs "${PROJECT_SOURCE_DIR}")
+  include(${PROJECT_SOURCE_DIR}/cmake/biga/deps.cmake OPTIONAL)
   get_cmake_property(__biga_vars_after_deps VARIABLES)
   __biga_probe_new_dep()
 
@@ -203,7 +203,7 @@ endmacro()
 # State biga's later calls (biga_make_*, biga_setup_export, deferred ones) and a
 # nested biga project read: kept in the project's directory scope, inherited
 # by its subdirs. Every other __ variable biga_post_project() set is dropped,
-# but not those the project's cmake/deps.cmake set.
+# but not those the project's cmake/biga/deps.cmake set.
 set(__biga_state
   __biga_multi_config __biga_cxx_std __biga_header_exts __biga_source_exts __biga_inline_ext_regex __biga_module_exts
   __biga_origin __biga_default_rpath __biga_lto __biga_thinlto_cache __biga_ccache __biga_cache_launcher __biga_linker_flag __biga_msvc_debug_format

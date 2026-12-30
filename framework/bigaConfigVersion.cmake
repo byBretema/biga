@@ -17,7 +17,7 @@ elseif(PACKAGE_FIND_VERSION VERSION_LESS_EQUAL BIGA_VERSION
   set(PACKAGE_VERSION_COMPATIBLE TRUE)
 endif()
 # A range's upper end (find_package(biga 0.10.0...<0.11)): the project's
-# cmake/biga/biga.cmake asks an installed biga for its own minor only.
+# cmake/biga/internal/biga.cmake asks an installed biga for its own minor only.
 if(PACKAGE_VERSION_COMPATIBLE AND PACKAGE_FIND_VERSION_RANGE)
   if((PACKAGE_FIND_VERSION_RANGE_MAX STREQUAL "EXCLUDE" AND BIGA_VERSION VERSION_GREATER_EQUAL PACKAGE_FIND_VERSION_MAX)
      OR (PACKAGE_FIND_VERSION_RANGE_MAX STREQUAL "INCLUDE" AND BIGA_VERSION VERSION_GREATER PACKAGE_FIND_VERSION_MAX))

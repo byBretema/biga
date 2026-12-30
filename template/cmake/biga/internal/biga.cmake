@@ -1,4 +1,4 @@
-# Loads biga, before project(). Owned by biga: `biga upgrade` replaces cmake/biga/.
+# Loads biga, before project(). Owned by biga: `biga upgrade` replaces this directory.
 # In order:
 #   1. BIGA_DIR (cache or env): a biga checkout's framework/ dir, for biga work;
 #   2. an installed biga of this minor (find_package);

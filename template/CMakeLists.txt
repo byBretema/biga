@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 
-include(cmake/biga/biga.cmake)
+include(cmake/biga/internal/biga.cmake)
 
 biga_pre_project(BIGA_VERSION 0.19)
 project(myproj VERSION 0.1.0 DESCRIPTION "")

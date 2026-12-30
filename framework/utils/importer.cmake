@@ -11,7 +11,7 @@
 #   DEFINES          macros for biga targets using the dep; the dep's own build
 #                    never sees them (ABI switches go in OPTIONS)
 #   PATCH            .patch/.diff files or CMake scripts (BIGA_DEP_SOURCE_DIR:
-#                    the checkout), applied in order; see cmake/patches/README.md
+#                    the checkout), applied in order; see cmake/biga/patches/README.md
 #   SUBMODULES       OFF, or the submodule paths to fetch; default: all of them
 #                    (as FetchContent), recursive, shallow
 #   BUILD_TYPE       overrides BIGA_DEPS_BUILD_TYPE (empty: the project's)
@@ -41,7 +41,7 @@
 # usable rules, generate fails with "requires target <x> that is not in any
 # export set": turn them on, or keep the dep in PRIVATE_DEPS of a SHARED lib.
 #
-# cmake/deps.lock (BIGA_DEPS_LOCK, empty: none): the commit each dep's URL@TAG
+# cmake/biga/deps.lock (BIGA_DEPS_LOCK, empty: none): the commit each dep's URL@TAG
 # resolved to, written on configure. A dep whose URL@TAG matches its line is
 # fetched at that commit, so a moved tag or branch doesn't change the build.
 # `biga update` moves one: a line only dropped keeps sources already in BIGA_DEPS_DIR.
@@ -79,7 +79,7 @@ endif()
 get_property(__lock_set GLOBAL PROPERTY __biga_lock SET)
 if(NOT __lock_set)
   if(NOT DEFINED BIGA_DEPS_LOCK)
-    set(BIGA_DEPS_LOCK "${PROJECT_SOURCE_DIR}/cmake/deps.lock")
+    set(BIGA_DEPS_LOCK "${PROJECT_SOURCE_DIR}/cmake/biga/deps.lock")
   endif()
   set(__lock_lines "")
   if(BIGA_DEPS_LOCK AND EXISTS "${BIGA_DEPS_LOCK}")
@@ -372,7 +372,7 @@ endfunction()
 function(biga_dep_source_dir qualified out)
   __biga_dep_wrapper(wrapper ${qualified})
   if(NOT TARGET ${wrapper})
-    biga_log_fatal("biga_dep_source_dir(${qualified}): not imported with biga_import_dependency (yet: cmake/deps.cmake runs first)")
+    biga_log_fatal("biga_dep_source_dir(${qualified}): not imported with biga_import_dependency (yet: cmake/biga/deps.cmake runs first)")
   endif()
   get_target_property(src ${wrapper} __biga_dep_source)
   if(NOT src)
@@ -470,6 +470,8 @@ endfunction()
 #-------------------------------------------------------------------------------
 # biga_find_dependency(<package target> [PACKAGE <name>] [VERSION <min>]
 #                    [COMPONENTS ...] [COMPILERS ...] [OPTIONAL] [DEV])
+# biga_find_dependency(<ns>::<name> LIBRARY <names>... HEADER <header>
+#                    [INCLUDE_DIR <dirs>...] [COMPILERS ...] [OPTIONAL] [DEV])
 #
 #   <package target>  the package's own target (Qt6::Widgets, Threads::Threads,
 #                     or without :: as glfw), linked by that name in DEPS
@@ -480,6 +482,11 @@ endfunction()
 #   COMPILERS         minimum versions, <CMAKE_CXX_COMPILER_ID>=<version>
 #   OPTIONAL          not found: skipped, no target (if(TARGET <it>))
 #   DEV               as biga_import_dependency's
+#   LIBRARY           for a library without a CMake package (or whose find module
+#                     makes no target): its file's name, without lib and extension
+#                     (usb-1.0); several: the first there is
+#   HEADER            what the code writes in its #include (libusb.h)
+#   INCLUDE_DIR       where that starts, if not in include/ itself (libusb-1.0)
 #
 # A system (or vcpkg/Conan) package: found with find_package in the calling
 # directory's scope, so its variables and functions are there as after a
@@ -493,6 +500,7 @@ endfunction()
 macro(biga_find_dependency)
   __biga_find_dependency_args(__biga_find_args ${ARGN})
   if(__biga_find_args)
+    get_directory_property(__biga_find_before IMPORTED_TARGETS)
     if(NOT __biga_find_args_found)
       find_package(${__biga_find_args})
       __biga_remember_found(${__biga_find_args})
@@ -501,6 +509,7 @@ macro(biga_find_dependency)
   endif()
   unset(__biga_find_args)
   unset(__biga_find_args_found)
+  unset(__biga_find_before)
 endmacro()
 
 
@@ -840,7 +849,7 @@ endfunction()
 function(__biga_check_dev target dep)
   get_property(skipped GLOBAL PROPERTY __biga_dev_skipped_${PROJECT_NAME})
   if(dep IN_LIST skipped)
-    biga_log_fatal("${target} uses ${dep}, which ${PROJECT_NAME}'s cmake/deps.cmake has as DEV: not there when "
+    biga_log_fatal("${target} uses ${dep}, which ${PROJECT_NAME}'s cmake/biga/deps.cmake has as DEV: not there when "
       "${PROJECT_NAME} is inside another project. Remove DEV, or add the target only if(PROJECT_IS_TOP_LEVEL)")
   endif()
   get_property(dev GLOBAL PROPERTY __biga_dev_${PROJECT_NAME})
@@ -848,7 +857,7 @@ function(__biga_check_dev target dep)
     set(projects "${PROJECT_SOURCE_DIR}/projects")
     cmake_path(IS_PREFIX projects "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE inside)
     if(inside)
-      biga_log_fatal("${target} uses ${dep}, which is DEV in cmake/deps.cmake: only for tests/ and examples/. Projects "
+      biga_log_fatal("${target} uses ${dep}, which is DEV in cmake/biga/deps.cmake: only for tests/ and examples/. Projects "
         "that use this one build projects/ without it: remove DEV")
     endif()
   endif()
@@ -861,7 +870,7 @@ endfunction()
 # again runs the find module again, and many make their targets without looking
 # if they are there.
 function(__biga_find_dependency_args out target)
-  cmake_parse_arguments(ARG "OPTIONAL;DEV" "PACKAGE;VERSION" "COMPONENTS;COMPILERS" ${ARGN})
+  cmake_parse_arguments(ARG "OPTIONAL;DEV" "PACKAGE;VERSION;HEADER" "COMPONENTS;COMPILERS;LIBRARY;INCLUDE_DIR" ${ARGN})
   set(${out} "" PARENT_SCOPE)
   set(${out}_found OFF PARENT_SCOPE)
   if(ARG_UNPARSED_ARGUMENTS)
@@ -887,6 +896,14 @@ function(__biga_find_dependency_args out target)
     biga_log_status("Already found -> ${target}")
     return()
   endif()
+  if("LIBRARY" IN_LIST ARGN OR "HEADER" IN_LIST ARGN OR "INCLUDE_DIR" IN_LIST ARGN)
+    if(ARG_PACKAGE OR ARG_VERSION OR ARG_COMPONENTS)
+      biga_log_fatal("biga_find_dependency(${target}): PACKAGE, VERSION and COMPONENTS are for a CMake package, "
+        "LIBRARY and HEADER for a library without one: its file doesn't tell its version")
+    endif()
+    __biga_find_library(${target} "${ARG_LIBRARY}" "${ARG_HEADER}" "${ARG_INCLUDE_DIR}" "${ARG_OPTIONAL}")
+    return()
+  endif()
   set(args ${package} ${ARG_VERSION} QUIET)
   if(ARG_COMPONENTS)
     list(APPEND args COMPONENTS ${ARG_COMPONENTS})
@@ -898,6 +915,92 @@ function(__biga_find_dependency_args out target)
   if(TARGET ${target} AND before STREQUAL "${args}" AND (${package}_FOUND OR ${upper}_FOUND))
     set(${out}_found ON PARENT_SCOPE)
   endif()
+endfunction()
+
+
+# biga_find_dependency(LIBRARY HEADER INCLUDE_DIR): the target, of the file and the
+# dir found. Looked for in every configure: no cache entry keeps an old answer.
+function(__biga_find_library target names header dirs optional)
+  set(call "biga_find_dependency(${target})")
+  if(names STREQUAL "" OR header STREQUAL "")
+    biga_log_fatal("${call}: LIBRARY <its file's name, without lib and extension> and HEADER <what your #include says>, both")
+  endif()
+  foreach(path IN LISTS header dirs)
+    if(IS_ABSOLUTE "${path}" OR path MATCHES "(^|/)\\.\\.(/|$)")
+      biga_log_fatal("${call}: '${path}': HEADER and INCLUDE_DIR are paths in include/ (${header}); to look in another "
+        "place, CMAKE_PREFIX_PATH, e.g. in a user preset")
+    endif()
+  endforeach()
+  unset(library)
+  unset(include)
+  find_library(library NAMES ${names} NO_CACHE)
+  find_path(include NAMES "${header}" PATH_SUFFIXES ${dirs} NO_CACHE)
+  if(NOT library OR NOT include)
+    set(missing "")
+    if(NOT library)
+      list(JOIN names " or " text)
+      list(APPEND missing "a library file ${text}")
+    endif()
+    if(NOT include)
+      set(text "the header ${header}")
+      if(dirs)
+        list(JOIN dirs " or " in)
+        string(APPEND text " (in ${in})")
+      endif()
+      list(APPEND missing "${text}")
+    endif()
+    list(JOIN missing " nor " missing)
+    if(optional)
+      biga_log_status("Not found, OPTIONAL -> ${target} (no ${missing})")
+      return()
+    endif()
+    # There, in a dir of its own: what INCLUDE_DIR is for.
+    set(hint "")
+    if(library AND NOT include)
+      set(places "")
+      cmake_path(CONVERT "$ENV{CMAKE_PREFIX_PATH}" TO_CMAKE_PATH_LIST environment)
+      foreach(prefix IN LISTS CMAKE_PREFIX_PATH environment CMAKE_SYSTEM_PREFIX_PATH)
+        file(GLOB found RELATIVE "${prefix}/include" "${prefix}/include/*/${header}")
+        foreach(each IN LISTS found)
+          string(REGEX REPLACE "/.*" "" each "${each}")
+          list(APPEND places "INCLUDE_DIR ${each}")
+        endforeach()
+      endforeach()
+      list(REMOVE_DUPLICATES places)
+      list(JOIN places " or " places)
+      if(places)
+        set(hint " There is one with ${places}.")
+      endif()
+    endif()
+    biga_log_fatal("${call}: found no ${missing}.${hint} Install it, with its development files, or point "
+      "CMAKE_PREFIX_PATH at it, e.g. with a user preset (docs/dependencies.md)")
+  endif()
+  add_library(${target} INTERFACE IMPORTED)
+  set_target_properties(${target} PROPERTIES
+    INTERFACE_LINK_LIBRARIES "${library}" INTERFACE_INCLUDE_DIRECTORIES "${include}")
+  set_property(GLOBAL APPEND PROPERTY __biga_dep_names ${target})
+  set_property(GLOBAL PROPERTY __biga_system_${target} "${target}||")
+  # For who installs a lib that has it in its interface.
+  set(code "if(NOT TARGET ${target})
+  unset(__biga_library)
+  unset(__biga_include)
+  find_library(__biga_library NAMES ${names} NO_CACHE)
+  find_path(__biga_include NAMES \"${header}\" PATH_SUFFIXES ${dirs} NO_CACHE)
+  if(NOT __biga_library OR NOT __biga_include)
+    set(\${CMAKE_FIND_PACKAGE_NAME}_FOUND FALSE)
+    set(\${CMAKE_FIND_PACKAGE_NAME}_NOT_FOUND_MESSAGE \"it needs ${target}: a library file (${names}) and the header ${header}\")
+    return()
+  endif()
+  add_library(${target} INTERFACE IMPORTED)
+  set_target_properties(${target} PROPERTIES
+    INTERFACE_LINK_LIBRARIES \"\${__biga_library}\" INTERFACE_INCLUDE_DIRECTORIES \"\${__biga_include}\")
+  unset(__biga_library)
+  unset(__biga_include)
+endif()
+")
+  string(REPLACE ";" " " code "${code}")
+  set_property(GLOBAL PROPERTY __biga_system_library_${target} "${code}")
+  biga_log_status("System -> ${target} (${library}, ${include})")
 endfunction()
 
 
@@ -936,6 +1039,16 @@ function(__biga_register_system target)
   if(NOT TARGET ${target} OR missing)
     if(NOT missing AND ${package}_FOUND)
       get_directory_property(imported IMPORTED_TARGETS)
+      # A find module: what it made, not what was there.
+      if(NOT ${package}_DIR AND __biga_find_before)
+        list(REMOVE_ITEM imported ${__biga_find_before})
+      endif()
+      __biga_module_library(library ${package})
+      if(NOT imported AND NOT "${library}" STREQUAL "")
+        biga_log_fatal("biga_find_dependency(${target}): ${request} found, but its find module only sets variables, it makes "
+          "no target. Have biga look for the library itself, with the header your code includes: "
+          "biga_find_dependency(${target} LIBRARY ${library} HEADER <header>)")
+      endif()
       # Its own, else all: they may have another name (glfw3's glfw).
       set(of_ns ${imported})
       list(FILTER of_ns INCLUDE REGEX "^${ns}::")
@@ -1005,6 +1118,29 @@ function(__biga_register_system target)
   __biga_find_module_files(modules ${package})
   set_property(GLOBAL PROPERTY __biga_find_modules_${package} "${modules}")
   __biga_check_build_type(${real} ${target} ${package} "${${package}_DIR}")
+endfunction()
+
+
+# The library a find module that makes no target left in a variable, as its file's
+# name: only for a message, as these variables have no fixed names.
+function(__biga_module_library out package)
+  set(${out} "" PARENT_SCOPE)
+  string(TOUPPER "${package}" upper)
+  foreach(name ${package} ${upper})
+    foreach(var LIBRARY LIBRARIES)
+      foreach(file IN LISTS ${name}_${var})
+        if(IS_ABSOLUTE "${file}")
+          cmake_path(GET file FILENAME file)
+          string(REGEX REPLACE "\\.(so|a|dylib|tbd|lib|dll\\.a|framework)([.][0-9.]+)?$" "" file "${file}")
+          if(NOT WIN32)
+            string(REGEX REPLACE "^lib" "" file "${file}")
+          endif()
+          set(${out} "${file}" PARENT_SCOPE)
+          return()
+        endif()
+      endforeach()
+    endforeach()
+  endforeach()
 endfunction()
 
 
@@ -1162,7 +1298,7 @@ function(__biga_sync_source out qualified ns url tag patch submodules fetch_id s
   # Build dirs configured at once share BIGA_DEPS_DIR.
   if(NOT IS_DIRECTORY "${BIGA_DEPS_DIR}")
     # Made by biga: ignored by git, whatever repo it lands in (a plain parent's
-    # has no .deps/ in its .gitignore). As in cmake/biga/biga.cmake and biga's CLI.
+    # has no .deps/ in its .gitignore). As in cmake/biga/internal/biga.cmake and biga's CLI.
     file(WRITE "${BIGA_DEPS_DIR}/.gitignore" "*\n")
   endif()
   file(LOCK "${BIGA_DEPS_DIR}/${fetch_id}.lock" GUARD FUNCTION TIMEOUT 600 RESULT_VARIABLE lock_rc)
@@ -1216,7 +1352,7 @@ function(__biga_sync_source out qualified ns url tag patch submodules fetch_id s
   __biga_mirror_url(fetch_url "${url}")
   get_property(vendored GLOBAL PROPERTY __biga_from_vendor_${fetch_id})
   if(vendored)
-    string(APPEND status "  (cmake/vendor/)")
+    string(APPEND status "  (cmake/biga/vendor/)")
   elseif(NOT fetch_url STREQUAL url)
     string(APPEND status "  (mirror: ${fetch_url})")
   endif()
@@ -1300,20 +1436,20 @@ function(__biga_write_lock file)
   if(NOT lines AND NOT EXISTS "${file}")
     return()
   endif()
-  # Those of another system (if(WIN32)): not imported here, and deps.cmake or a file beside
-  # it, of this project or one inside it, still has them (with that TAG, or one in a
+  # Those of another system (if(WIN32)): not imported here, and deps.cmake or another
+  # .cmake file of cmake/, of this project or one inside it, still has them (with that TAG, or one in a
   # variable, unknown here).
   set(text "")
   get_property(dirs GLOBAL PROPERTY __biga_deps_dirs)
   set(root_text "")
   foreach(dir IN LISTS dirs)
-    file(GLOB files "${dir}/*.cmake")
+    file(GLOB files "${dir}/cmake/biga/*.cmake" "${dir}/cmake/*.cmake")
     foreach(each IN LISTS files)
       file(READ "${each}" more)
       string(APPEND text "\n${more}")
     endforeach()
-    if(EXISTS "${dir}/../CMakeLists.txt")
-      file(READ "${dir}/../CMakeLists.txt" more)
+    if(EXISTS "${dir}/CMakeLists.txt")
+      file(READ "${dir}/CMakeLists.txt" more)
       string(APPEND root_text "\n${more}")
     endif()
   endforeach()
@@ -2841,7 +2977,7 @@ function(__biga_submodules_note out dir)
     WORKING_DIRECTORY "${dir}"
     OUTPUT_VARIABLE lines
     ERROR_QUIET)
-  if(lines STREQUAL "") # from cmake/vendor/: its files, if any, are in the commit
+  if(lines STREQUAL "") # from cmake/biga/vendor/: its files, if any, are in the commit
     return()
   endif()
   string(REGEX MATCHALL "(^|\n)[ +U]" checked_out "${lines}")
@@ -3070,7 +3206,7 @@ endfunction()
 
 
 # The edits of a checkout are in one of the patches already: written from them
-# (cmake/patches/README.md).
+# (cmake/biga/patches/README.md).
 function(__biga_saved_as_patch out dir patches)
   set(${out} OFF PARENT_SCOPE)
   if(NOT patches)
@@ -3174,7 +3310,7 @@ function(__biga_check_clean dir ns fetch_id patches)
   string(APPEND changes "${commits}")
 
   __biga_base_tag(base "${dir}")
-  set(patch_file "${PROJECT_SOURCE_DIR}/cmake/patches/${ns}.patch")
+  set(patch_file "${PROJECT_SOURCE_DIR}/cmake/biga/patches/${ns}.patch")
   # Edits in submodules: staged there too, and their diffs inlined (git apply
   # takes them, the patch then needs the submodules).
   set(diff "    git -C \"${dir}\" diff --cached --binary ${base} > \"${patch_file}\"\n")
@@ -3190,7 +3326,7 @@ function(__biga_check_clean dir ns fetch_id patches)
     "  Keep them as a patch (full diff from upstream, includes the current PATCH files):\n"
     "    git -C \"${dir}\" add -A\n"
     ${diff}
-    "  and point this dep's PATCH at it alone in cmake/deps.cmake (it replaces the current ones).\n"
+    "  and point this dep's PATCH at it alone in cmake/biga/deps.cmake (it replaces the current ones).\n"
     "  Then (or to discard them) remove the checkout:\n"
     "    cmake -E rm -rf \"${dir}\"")
 endfunction()

@@ -1,6 +1,6 @@
 # cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> [-D BIGA=<biga>] -P doc.cmake
 # biga doc: the headers of the project's own libs and nothing else, how to include them, no
-# export macros; what has no comment; cmake/doxygen.cmake; no libs, no Doxygen.
+# export macros; what has no comment; cmake/biga/doxygen.cmake; no libs, no Doxygen.
 # What needs Doxygen is checked where it's installed, and said.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
@@ -25,9 +25,9 @@ function(expect text regex)
 endfunction()
 
 # Every option of the template's file, with its #: valid CMake, none twice, none on.
-file(READ "${TEMPLATE}/cmake/doxygen.cmake" options)
+file(READ "${TEMPLATE}/cmake/biga/doxygen.cmake" options)
 if(options MATCHES "(^|\n) *set\\(")
-  message(FATAL_ERROR "template/cmake/doxygen.cmake sets something")
+  message(FATAL_ERROR "template/cmake/biga/doxygen.cmake sets something")
 endif()
 string(REGEX REPLACE "(^|\n)# set\\(" "\\1set(" options "${options}")
 string(REGEX REPLACE "\n#   ([^\n]*)" "\n  \\1" options "${options}")
@@ -36,7 +36,7 @@ list(LENGTH names count)
 list(REMOVE_DUPLICATES names)
 list(LENGTH names unique)
 if(count LESS 300 OR NOT count EQUAL unique)
-  message(FATAL_ERROR "template/cmake/doxygen.cmake: ${count} options, ${unique} different")
+  message(FATAL_ERROR "template/cmake/biga/doxygen.cmake: ${count} options, ${unique} different")
 endif()
 
 # A space in the path; a biga project as a dependency, whose libs aren't ours.
@@ -57,7 +57,7 @@ set(src "${WORK}/my app")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
 file(WRITE "${src}/README.md" "# Read me first\n\nSee [the guide](docs/guide.md).\n")
 file(WRITE "${src}/docs/guide.md" "# The guide\n")
-file(WRITE "${src}/cmake/deps.cmake" "biga_import_dependency(other::theirs REPOSITORY \"file://${WORK}/dep\" TAG v1)\n")
+file(WRITE "${src}/cmake/biga/deps.cmake" "biga_import_dependency(other::theirs REPOSITORY \"file://${WORK}/dep\" TAG v1)\n")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(core)\nadd_subdirectory(hdr)\nadd_subdirectory(plug)\nadd_subdirectory(app)\n")
 file(WRITE "${src}/projects/core/CMakeLists.txt" "biga_make_lib(core SHARED EXCLUDE detail DEPS other::theirs)\n")
 file(WRITE "${src}/projects/core/shape.hpp" "#pragma once
@@ -177,7 +177,7 @@ if(doxygen)
   expect("${list}" "^projects/core/shape.hpp:10: sides\\(int max\\[4\\]\\) const [^\n]*Shape\nprojects/core/shape.hpp:12: count\\(int n\\)[^\n]*\nprojects/core/shape.hpp:14: loose\\(\\)[^\n]*\n$")
 
   # The project's options, more pages; a header gone, and its page.
-  file(WRITE "${src}/cmake/doxygen.cmake" "set(DOXYGEN_PROJECT_BRIEF \"All about shapes\")\nset(DOXYGEN_INPUT docs)\nset(DOXYGEN_PREDEFINED OTHER=1)\nset(DOXYGEN_NOT_ONE YES)\nset(DOXYGEN_HTML_EXTRA_STYLESHEET biga.css docs/web.css)\nset(DOXYGEN_HTML_COLORSTYLE DARK)\n")
+  file(WRITE "${src}/cmake/biga/doxygen.cmake" "set(DOXYGEN_PROJECT_BRIEF \"All about shapes\")\nset(DOXYGEN_INPUT docs)\nset(DOXYGEN_PREDEFINED OTHER=1)\nset(DOXYGEN_NOT_ONE YES)\nset(DOXYGEN_HTML_EXTRA_STYLESHEET biga.css docs/web.css)\nset(DOXYGEN_HTML_COLORSTYLE DARK)\n")
   file(WRITE "${src}/docs/web.css" "html:root { --accent: red; }\n")
   file(REMOVE_RECURSE "${src}/projects/hdr")
   file(READ "${src}/projects/CMakeLists.txt" text)
@@ -186,7 +186,7 @@ if(doxygen)
   run(OK "${CMAKE_COMMAND}" --build --preset debug --target myproj_doc)
   # docs/guide.md is there now; of the options, only the one Doxygen doesn't have.
   file(READ "${build}/doc/warnings.txt" list)
-  expect("${list}" "^cmake/doxygen.cmake: warning: Doxygen [0-9.]+ has no DOXYGEN_NOT_ONE, ignored\n$")
+  expect("${list}" "^cmake/biga/doxygen.cmake: warning: Doxygen [0-9.]+ has no DOXYGEN_NOT_ONE, ignored\n$")
   page(index index)
   expect("${index}" "All about shapes")
   if(version VERSION_GREATER_EQUAL 1.9.5)
@@ -199,7 +199,7 @@ if(doxygen)
   endif()
   find_program(dot NAMES dot)
   if(dot AND version VERSION_GREATER_EQUAL 1.9.5)
-    file(APPEND "${src}/cmake/doxygen.cmake" "set(DOXYGEN_HAVE_DOT YES)\n")
+    file(APPEND "${src}/cmake/biga/doxygen.cmake" "set(DOXYGEN_HAVE_DOT YES)\n")
     file(WRITE "${src}/docs/guide.md" "# The guide\n\n@dot\ndigraph g { a -> b; }\n@enddot\n")
     run(OK "${CMAKE_COMMAND}" --build --preset debug --target myproj_doc)
     file(GLOB diagrams "${build}/doc/html/*__incl.svg")
@@ -214,7 +214,7 @@ if(doxygen)
     endforeach()
   endif()
   file(WRITE "${src}/docs/guide.md" "# The guide\n")
-  file(APPEND "${src}/cmake/doxygen.cmake" "set(DOXYGEN_HTML_EXTRA_STYLESHEET \"\")\n")
+  file(APPEND "${src}/cmake/biga/doxygen.cmake" "set(DOXYGEN_HTML_EXTRA_STYLESHEET \"\")\n")
   run(OK "${CMAKE_COMMAND}" --build --preset debug --target myproj_doc)
   if(EXISTS "${build}/doc/html/biga.css")
     message(FATAL_ERROR "biga's look, without its file in HTML_EXTRA_STYLESHEET")
@@ -227,10 +227,10 @@ if(doxygen)
   endif()
 
   # What a project can set, one after the other: each starts from the template's file.
-  # doc(<OK|FAIL> <line>...): cmake/doxygen.cmake with those lines, and a run.
+  # doc(<OK|FAIL> <line>...): cmake/biga/doxygen.cmake with those lines, and a run.
   function(doc expected)
     string(JOIN "\n" lines ${ARGN})
-    file(WRITE "${src}/cmake/doxygen.cmake" "${lines}\n")
+    file(WRITE "${src}/cmake/biga/doxygen.cmake" "${lines}\n")
     run(${expected} "${CMAKE_COMMAND}" --build --preset debug --target myproj_doc)
     set(out "${out}" PARENT_SCOPE)
   endfunction()
@@ -363,7 +363,7 @@ if(doxygen)
   expect("${text}" "\nQUIET += YES\n")
 
   # One added later is seen by a build. A Doxygen that isn't where it was is looked for again.
-  file(REMOVE "${src}/cmake/doxygen.cmake" "${src}/README.md")
+  file(REMOVE "${src}/cmake/biga/doxygen.cmake" "${src}/README.md")
   run(OK "${CMAKE_COMMAND}" --build --preset debug --target myproj_doc)
   file(WRITE "${src}/README.md" "# Read me first\n\nSee [the guide](docs/guide.md).\n")
   doc(OK "set(DOXYGEN_PROJECT_BRIEF \"Added later\")")
@@ -376,10 +376,10 @@ if(doxygen)
   run(OK "${CMAKE_COMMAND}" --build --preset debug --target myproj_doc)
 
   # All of the template's options on: what there is without them.
-  file(REMOVE "${src}/cmake/doxygen.cmake")
+  file(REMOVE "${src}/cmake/biga/doxygen.cmake")
   run(OK "${CMAKE_COMMAND}" --build --preset debug --target myproj_doc)
   file(READ "${build}/biga_doc/run/Doxyfile.web" without)
-  file(WRITE "${src}/cmake/doxygen.cmake" "${options}")
+  file(WRITE "${src}/cmake/biga/doxygen.cmake" "${options}")
   run(OK "${CMAKE_COMMAND}" --build --preset debug --target myproj_doc)
   file(READ "${build}/biga_doc/run/Doxyfile.web" with)
   foreach(name EXTRACT_ALL JAVADOC_AUTOBRIEF QT_AUTOBRIEF SHOW_HEADERFILE SHOW_INCLUDE_FILES QUIET WARN_IF_UNDOCUMENTED RECURSIVE GENERATE_LATEX MACRO_EXPANSION
@@ -388,10 +388,10 @@ if(doxygen)
     string(REGEX MATCH "\n${name} [^\n]*" a "${without}")
     string(REGEX MATCH "\n${name} [^\n]*" b "${with}")
     if(NOT a STREQUAL b)
-      message(FATAL_ERROR "template/cmake/doxygen.cmake says another ${name} than biga:\n${b}\n${a}")
+      message(FATAL_ERROR "template/cmake/biga/doxygen.cmake says another ${name} than biga:\n${b}\n${a}")
     endif()
   endforeach()
-  file(COPY "${TEMPLATE}/cmake/doxygen.cmake" DESTINATION "${src}/cmake")
+  file(COPY "${TEMPLATE}/cmake/biga/doxygen.cmake" DESTINATION "${src}/cmake/biga")
 
   if(BIGA)
     # The hdr lib is gone, not core's three.
@@ -403,7 +403,7 @@ if(doxygen)
     run(OK ${BIGA} doc --show)
     expect("${out}" "Without documentation:\n\nprojects/core/shape.hpp\n    10  sides[^\n]*\n    12  count[^\n]*\n    14  loose[^\n]*\n\nWarnings:\n\nREADME.md\n     3  unable to resolve [^\n]*\n\nbiga: documentation")
     # A run that fails shows them too.
-    file(APPEND "${src}/cmake/doxygen.cmake" "set(DOXYGEN_WARN_AS_ERROR FAIL_ON_WARNINGS)\n")
+    file(APPEND "${src}/cmake/biga/doxygen.cmake" "set(DOXYGEN_WARN_AS_ERROR FAIL_ON_WARNINGS)\n")
     run(FAIL ${BIGA} doc --show)
     expect("${out}" "Doxygen failed")
     expect("${out}" "Warnings:\n\nREADME.md\n     3  unable")

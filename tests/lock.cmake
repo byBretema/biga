@@ -1,12 +1,12 @@
 # cmake -D MODE=repo|check|write -D DIR=<nested_biga_tsan_lock copy> -P lock.cmake
 # repo: makes DIR/lock_repo (once), a git repo whose tag v1 is one commit past
-# the commit DIR/cmake/deps.lock holds for it. check: the configure kept that
+# the commit DIR/cmake/biga/deps.lock holds for it. check: the configure kept that
 # commit in the lock. write (-D OUT=<file> -D COMMIT=<rev>): OUT locks the
 # dep to COMMIT (a full SHA is taken as is, even one the repo lacks).
 cmake_minimum_required(VERSION 3.28)
 
 set(repo "${DIR}/lock_repo")
-set(lock "${DIR}/cmake/deps.lock")
+set(lock "${DIR}/cmake/biga/deps.lock")
 
 function(git)
   execute_process(COMMAND git -c user.name=biga -c user.email=biga@localhost ${ARGN}

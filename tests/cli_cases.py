@@ -6,7 +6,7 @@ Things biga did wrong once, in projects made in <dir>:
 - biga run leaves Ctrl+C to the program; a preset without biga's base runs no other's;
 - output in an old code page; no CMake; biga fmt after clean --deps;
 - files in other encodings and line endings, comments, quoted project names;
-- biga remove sees names in generator expressions; biga user's two bad files."""
+- biga remove sees names in generator expressions; biga user-preset's two bad files."""
 import os
 import shutil
 import signal
@@ -175,7 +175,7 @@ listed.write_text(was)
 has(run("new", "install", cwd=demo, rc=1), "another name")
 
 # biga remove: a use in a generator expression; the comments that aren't the block's.
-deps = demo / "cmake/deps.cmake"
+deps = demo / "cmake/biga/deps.cmake"
 was = deps.read_text()
 deps.write_text(was + """
 # --- Threads ---
@@ -188,11 +188,11 @@ made.write_text("biga_make_exe(app EXCLUDE third_party)\n")
 run("remove", "Threads::Threads", cwd=demo)
 assert "Threads::" not in deps.read_text() and "# biga_find_dependency(Boost::json)" in deps.read_text(), deps.read_text()
 
-# biga user.
+# biga user-preset.
 mine = demo / "CMakeUserPresets.json"
 mine.write_text('{"version": 3, "configurePresets": [{"name": "ana", "displayName": "campeón", "inherits": "debug"}]}', encoding="utf-8")
-has(run("user", "ana", cwd=demo, rc=1), "there's a preset 'ana' already")
-run("user", "eva", cwd=demo)
+has(run("user-preset", "ana", cwd=demo, rc=1), "there's a preset 'ana' already")
+run("user-preset", "eva", cwd=demo)
 assert "campeón" in mine.read_text(encoding="utf-8")
 listed = subprocess.run(["cmake", "--list-presets"], cwd=demo, env=env, capture_output=True, text=True)
 assert listed.returncode == 0 and '"eva"' in listed.stdout, listed.stdout + listed.stderr

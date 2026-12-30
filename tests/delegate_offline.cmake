@@ -5,7 +5,7 @@
 #   cmake -D BIGA_CLI=<biga> -D DIR=<scratch dir> -P delegate_offline.cmake
 set(version 0.8.0)
 file(REMOVE_RECURSE "${DIR}")
-file(WRITE "${DIR}/cmake/biga/biga.cmake" "# pinned\nset(__biga_version ${version})\n")
+file(WRITE "${DIR}/cmake/biga/internal/biga.cmake" "# pinned\nset(__biga_version ${version})\n")
 set(checkout "${DIR}/.deps/biga-v${version}")
 file(WRITE "${checkout}/pyproject.toml" "[project]\nname = \"biga-cli\"\nversion = \"${version}\"\n")
 file(WRITE "${checkout}/cli/biga_cli/__init__.py"

@@ -57,7 +57,7 @@ publish_tag version:
         grep -qx "set($2 $v)" "$1" || { echo "no 'set($2 ...)' line in $1" >&2; exit 1; }
     }
     set_var framework/version.cmake BIGA_VERSION
-    set_var template/cmake/biga/biga.cmake __biga_version
+    set_var template/cmake/biga/internal/biga.cmake __biga_version
     tmp="$(mktemp)"
     sed "s/^version = \".*\"$/version = \"$v\"/" pyproject.toml > "$tmp" && cat "$tmp" > pyproject.toml
     grep -qx "version = \"$v\"" pyproject.toml || { echo "no 'version = \"...\"' line in pyproject.toml" >&2; exit 1; }

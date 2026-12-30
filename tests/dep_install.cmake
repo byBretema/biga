@@ -89,7 +89,7 @@ endforeach()
 
 set(src "${WORK}/project")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
-file(WRITE "${src}/cmake/deps.cmake" "biga_import_dependency(both::both REPOSITORY \"file://${dep}\" TAG 1.0 OPTIONS BOTH_DOCS=OFF both_MADE=ON OPENSSL_USE_STATIC_LIBS=ON CMAKE_X=1 COMPONENTS core)\n")
+file(WRITE "${src}/cmake/biga/deps.cmake" "biga_import_dependency(both::both REPOSITORY \"file://${dep}\" TAG 1.0 OPTIONS BOTH_DOCS=OFF both_MADE=ON OPENSSL_USE_STATIC_LIBS=ON CMAKE_X=1 COMPONENTS core)\n")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(app)\nadd_subdirectory(user)\nadd_subdirectory(old)\n")
 # A plain CMake dir's exe, named as one of the dep's.
 file(WRITE "${src}/projects/old/CMakeLists.txt" "biga_add_legacy(legacy)\n")
@@ -141,7 +141,7 @@ foreach(args "-S;${WORK}/consumer;-B;${WORK}/consumer/b;-G;Ninja;-D;CMAKE_BUILD_
   endif()
 endforeach()
 # Said at configure: a bare name, and headers alone of a compiled library.
-file(WRITE "${src}/cmake/deps.cmake" "biga_import_dependency(both::both REPOSITORY \"file://${dep}\" TAG 1.0 INSTALL_HEADERS OPTIONS BOTH_INSTALL=ON BOTH_DOCS=ON)\nadd_library(Bare::lib INTERFACE IMPORTED)\nset(Bare_DIR \"${WORK}/bare\")\nbiga_find_dependency(Bare::lib)\n")
+file(WRITE "${src}/cmake/biga/deps.cmake" "biga_import_dependency(both::both REPOSITORY \"file://${dep}\" TAG 1.0 INSTALL_HEADERS OPTIONS BOTH_INSTALL=ON BOTH_DOCS=ON)\nadd_library(Bare::lib INTERFACE IMPORTED)\nset(Bare_DIR \"${WORK}/bare\")\nbiga_find_dependency(Bare::lib)\n")
 file(WRITE "${WORK}/bare/BareConfig.cmake" "")
 file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS both::both Bare)\n")
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${WORK}/build" OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
@@ -178,7 +178,7 @@ file(WRITE "${dep}/more.cpp" "#include <bare.hpp>\nint more() { return common();
 foreach(args "init;-q" "add;-A" "-c;user.name=biga;-c;user.email=biga@localhost;commit;-qm;1" "tag;1.0")
   execute_process(COMMAND "${GIT}" ${args} WORKING_DIRECTORY "${dep}" COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)
 endforeach()
-file(WRITE "${src}/cmake/deps.cmake" "foreach(lib user more)\n  biga_import_dependency(bare::\${lib} REPOSITORY \"file://${dep}\" TAG 1.0)\nendforeach()\n")
+file(WRITE "${src}/cmake/biga/deps.cmake" "foreach(lib user more)\n  biga_import_dependency(bare::\${lib} REPOSITORY \"file://${dep}\" TAG 1.0)\nendforeach()\n")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(user)\n")
 file(WRITE "${src}/projects/user/CMakeLists.txt" "biga_make_lib(user STATIC DEPS bare::more PRIVATE_DEPS bare::user)\n")
 file(WRITE "${src}/projects/user/user.hpp" "#pragma once\n#include <bare.hpp>\nint user();\n")

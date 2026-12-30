@@ -42,6 +42,7 @@ If you create a directory by hand, add it to `projects/CMakeLists.txt`:
 | `DEPS` | all | What the target uses: [Linking](#linking). |
 | `PRIVATE_DEPS` | `SHARED`, `STATIC` | What only the `.cpp` files use: [Linking](#linking). |
 | `EXCLUDE` | all | Files or directories to leave out: [Which files are compiled](#which-files-are-compiled). |
+| `ONLY_WINDOWS`, `ONLY_LINUX`, `ONLY_MACOS`, `ONLY_UNIX` | all | Files of one system: [Files of one system](#files-of-one-system). |
 | `LTO ON` or `LTO OFF` | compiled targets | Link-time optimization of this target: [LTO](#lto). |
 | `PCH` | compiled targets | Precompiled headers: [Precompiled headers](#precompiled-headers). |
 | `GUI` | executables | A desktop app: [Desktop apps](#desktop-apps). |
@@ -54,6 +55,7 @@ If you create a directory by hand, add it to `projects/CMakeLists.txt`:
 | `LEGACY_INCLUDES` | libraries | Old include paths keep working: [Old include paths](#old-include-paths). |
 | `INCLUDE_PREFIX` | installed libraries | Only for a published library you move to biga: [Includes your users already write](migrating.md#includes-your-users-already-write). |
 | `ARGS` | `biga_make_test` | The test program's arguments: [Tests](#tests). |
+| `LAUNCHER` | `biga_make_test` | The program that starts the test: [Tests](#tests). |
 | `NO_CTEST` | `biga_make_test` | You add its tests to `ctest` yourself: [Tests](#tests). |
 | `INTERNALS_OF` | `biga_make_test` | A library's unexported code: [Testing unexported code](#testing-unexported-code). |
 
@@ -245,15 +247,31 @@ Adding or removing a file reconfigures at the next build.
 directory. A directory leaves out everything in it:
 
 ```cmake
-set(other_os win32)
-if(WIN32)
-  set(other_os posix)
-endif()
-biga_make_lib(osc STATIC EXCLUDE ip/${other_os} *_test.cpp)
+biga_make_lib(osc STATIC EXCLUDE samples *_test.cpp)
 ```
 
 A second `CMakeLists.txt` inside a target's directory is an error, unless its
 directory is excluded.
+
+### Files of one system
+
+`ONLY_WINDOWS`, `ONLY_LINUX`, `ONLY_MACOS` and `ONLY_UNIX` name the files that only that
+system compiles. They take the same patterns as `EXCLUDE`:
+
+```cmake
+biga_make_lib(gui STATIC
+  ONLY_WINDOWS  osutils/windows quickunlock/WindowsHello.*
+  ONLY_MACOS    osutils/macos quickunlock/TouchID.*
+  ONLY_LINUX    osutils/linux
+  DEPS          myproj::core)
+```
+
+- A file that isn't in any of them is compiled on every system.
+- `ONLY_UNIX` is every system but Windows, macOS too, as the
+  [`unix:` prefix](#system-libraries) in `DEPS`.
+- For two systems, put the file in both.
+- A pattern without files gives a warning, on every system.
+- For what depends on an option of your project, use `if()` and `EXCLUDE`.
 
 ### Sources shared by two programs
 
@@ -309,6 +327,16 @@ slow to load or changes how tests behave, give its tests their own directory (be
 A test program that needs arguments gets them with `ARGS`, in its own directory (below):
 `biga_make_test(test_net ARGS --port 8080 DEPS myproj::net)`.
 
+A test that another program must start, such as one that needs its own D-Bus session, takes
+that program and its arguments with `LAUNCHER`:
+
+```cmake
+biga_make_test(test_bus LAUNCHER dbus-run-session -- DEPS myproj::bus)
+```
+
+`biga test` and `ctest` run `dbus-run-session -- test_bus`. `biga run test_bus` runs the test
+alone. For a script of yours, write its whole path: `${CMAKE_CURRENT_SOURCE_DIR}/run.sh`.
+
 **Each test case on its own.** biga runs a test program once, as one test. Catch2 and
 GoogleTest can list every case of the program instead. Use `NO_CTEST`, so that biga doesn't
 add the program too:
@@ -334,6 +362,9 @@ biga_make_manual_test(db_test DEPS myproj::db)
 It builds with the rest, so it can't go out of date unnoticed, but `biga test` and `ctest`
 don't run it, and it is never installed. `biga list` shows it among the manual tests. You run
 it when what it needs is there: `biga run db_test`.
+
+**Headers in `tests/`** are for all the tests. One with the name of a test, `geo.h` beside
+`geo.cpp`, is only that test's. So Qt tests with their class in a header work as they are.
 
 **Shared code** goes in `tests/common/`. It is compiled once, linked by each test,
 and included as `"common/<file>"`.
@@ -630,7 +661,7 @@ installed headers include a generated one, install it yourself.
 
 Import a library if you can: [Dependencies](dependencies.md). To have the sources of your
 imports in your repository, use [`biga vendor`](dependencies.md#biga-vendor), which writes
-`cmake/vendor/`. `vendor/` is another thing: a directory you make for third-party code
+`cmake/biga/vendor/`. `vendor/` is another thing: a directory you make for third-party code
 that has no repository to import, such as a header generated for your project or a file you
 found and changed.
 
@@ -695,7 +726,7 @@ it. Its users compile the modules again, so they need the same C++ standard and
 
 ## Qt
 
-Find Qt in `cmake/deps.cmake`, one line per module:
+Find Qt in `cmake/biga/deps.cmake`, one line per module:
 
 ```cmake
 biga_find_dependency(Qt6::Widgets VERSION 6.5 COMPONENTS Widgets)

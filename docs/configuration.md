@@ -84,7 +84,7 @@ checks above are options too.
 | `BIGA_DEPS_CACHE_DIR` | `$BIGA_DEPS_CACHE_DIR`, or `~/.biga/cache` | Where they are kept. |
 | `BIGA_DEPS_ONE_COPY` | `ON` | A dependency that downloads a library you import gets yours: [Two versions of one dependency](dependencies.md#two-versions-of-one-dependency). |
 | `BIGA_INSTALL_LICENSES` | `ON` | Installs the [licenses of your dependencies](install.md#licenses-of-the-dependencies). |
-| `BIGA_DEPS_LOCK` | `cmake/deps.lock` | The [lock file](dependencies.md#lock-file). Empty: none. |
+| `BIGA_DEPS_LOCK` | `cmake/biga/deps.lock` | The [lock file](dependencies.md#lock-file). Empty: none. |
 | `BIGA_MSVC_ENV` | `ON` | Windows: finds [Visual Studio's compiler environment](#visual-studios-compiler-environment). |
 | `BIGA_DIR` | none | A biga `framework/` directory to use. Also from the environment. |
 | `BIGA_GIT_REPOSITORY`, `BIGA_GIT_TAG` | biga's repo and release | Where biga is fetched from: [Which biga a project loads](project.md#which-biga-a-project-loads). |
@@ -127,16 +127,16 @@ Settings only you need, such as a Qt directory, a compiler or a biga checkout, g
 your own presets:
 
 ```sh
-biga user ana
+biga user-preset ana
 biga build --preset ana
 ```
 
-`biga user ana` writes two files:
+`biga user-preset ana` writes two files:
 
-- `cmake/presets/users/ana.json`, with an `ana` preset based on `debug`. Commit it, so
+- `cmake/biga/user_presets/ana.json`, with an `ana` preset based on `debug`. Commit it, so
   you have it on every machine.
 - `CMakeUserPresets.json`, which includes the first one. Git ignores it. On another
-  machine, run `biga user ana` again to create it.
+  machine, run `biga user-preset ana` again to create it.
 
 Then edit your file. For example:
 
@@ -162,11 +162,11 @@ Then edit your file. For example:
   switch without rebuilding.
 - `biga build` and `biga test` need only the configure preset. For
   `cmake --build --preset` and some IDEs, add a build and a test preset too, like the
-  ones `biga user` writes for `ana`.
+  ones `biga user-preset` writes for `ana`.
 
 ## Customizing
 
-You change biga from your project, never by editing `cmake/biga/`. Most settings go in the
+You change biga from your project, never by editing `cmake/biga/internal/`. Most settings go in the
 root `CMakeLists.txt`, before `biga_post_project()`:
 
 ```cmake
@@ -187,12 +187,12 @@ biga_post_project()
 | `BIGA_EXTRA_WARNINGS`: flags added after biga's, so they can also turn one off | Before the targets it is for: in the root, or in one target's `CMakeLists.txt` before its `biga_make_*`. |
 | `CMAKE_RUNTIME_OUTPUT_DIRECTORY`, `CMAKE_LIBRARY_OUTPUT_DIRECTORY`, `CMAKE_ARCHIVE_OUTPUT_DIRECTORY` | Before `biga_post_project()`. |
 | `CMAKE_INSTALL_RPATH` | Before `biga_post_project()`. |
-| Variables a `find_package` needs | At the top of `cmake/deps.cmake`. |
+| Variables a `find_package` needs | At the top of `cmake/biga/deps.cmake`. |
 | Other CMake variables biga sets, such as `CMAKE_CXX_VISIBILITY_PRESET` | After `biga_post_project()`. For LTO, use [biga's own settings](targets.md#lto). |
 | `CPACK_*` | Before `biga_setup_export()`. |
 | One target | After its `biga_make_*`, with [`${BIGA_TARGET}`](targets.md#changing-a-target-further). |
 
-`biga_post_project()` runs `cmake/deps.cmake`. Variables you set there also reach
+`biga_post_project()` runs `cmake/biga/deps.cmake`. Variables you set there also reach
 `projects/`.
 
 ### When a default changes
@@ -349,7 +349,7 @@ It also writes two lists, next to the web, and the console says how many each ha
 `set(DOXYGEN_WARN_AS_ERROR FAIL_ON_WARNINGS)`, in the file below, and `biga doc --show`, so
 that the log has them.
 
-All of Doxygen's options are in `cmake/doxygen.cmake`, commented out, each with its value
+All of Doxygen's options are in `cmake/biga/doxygen.cmake`, commented out, each with its value
 and what it does. To change one, take off its `#`:
 
 ```cmake

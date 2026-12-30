@@ -213,7 +213,7 @@ them.
 
 - `framework/version.cmake`
 - `pyproject.toml`
-- `template/cmake/biga/biga.cmake`
+- `template/cmake/biga/internal/biga.cmake`
 - `template/CMakeLists.txt`, where `biga_pre_project` has only `X.Y`
 
 It also works if they already have that version.

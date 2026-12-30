@@ -6,9 +6,22 @@ for its own minor and, from 0.10, the one before it.
 
 ## 0.19.0
 
-From moving three known projects, spdlog, SFML and Drogon, to biga (`reviews/`).
+From moving four known projects, spdlog, SFML, Drogon and KeePassXC, to biga (`reviews/`).
 
 Breaking:
+- Everything of biga's in a project is in `cmake/biga/`, as `cmake/deps.cmake` is a name that
+  projects already use. biga doesn't look in the old places. To move a project:
+  1. In `cmake/`, move `deps.cmake`, `deps.lock`, `doxygen.cmake`, `patches/` and `vendor/` into
+     `cmake/biga/`, and `presets/users/` to `cmake/biga/user_presets/`.
+  2. Replace `cmake/biga/biga.cmake` and `cmake/biga/presets.json` with the `cmake/biga/internal/`
+     of this release's `template/`.
+  3. Write the new paths in `CMakeLists.txt` (`include(cmake/biga/internal/biga.cmake)`),
+     `CMakePresets.json` (`cmake/biga/internal/presets.json`), and `CMakeUserPresets.json` if you
+     have one.
+  4. In `deps.cmake`, `CMAKE_CURRENT_LIST_DIR` is now `cmake/biga/`: check the paths that use it,
+     such as `CMAKE_MODULE_PATH`.
+- `biga user` is `biga user-preset`.
+- `biga upgrade` and `biga init` replace only `cmake/biga/internal/`.
 - `BIGA_CXX_STANDARD` is the standard your targets compile with, not the oldest one: with 17,
   a compiler whose default is newer now uses C++17. A dependency that needs a newer one still
   raises it.
@@ -23,6 +36,11 @@ Breaking:
   are installed with it. Name the private ones in `PRIVATE_HEADERS`.
 
 Added:
+- `ONLY_WINDOWS`, `ONLY_LINUX`, `ONLY_MACOS` and `ONLY_UNIX`: the files of a target that only that
+  system compiles.
+- `biga_find_dependency(... LIBRARY ... HEADER ...)`: a system library without a CMake package. `biga
+  add --system` writes the line.
+- `biga_make_test(... LAUNCHER ...)`: the program that starts a test, such as `dbus-run-session`.
 - `biga_make_lib(... EXPORTS OWN)` keeps the code's own export macro, and `EXPORTS ALL` exports
   everything. Neither generates `export.hpp`.
 - `PRIVATE_HEADERS`: headers that aren't installed. `verify_headers` fails if a public one
@@ -53,6 +71,11 @@ Changed:
 - New projects have no `vendor/` directory. One you make works as before.
 
 Fixed:
+- Qt tests with their class in a header beside each `.cpp` didn't link with `biga_make_tests`: a
+  header with a test's name is only that test's.
+- A find module that finds the library and makes no target: the error named other packages'
+  targets. It says what to write.
+- A warning about `add_test()` in `tests/`, if there was a `tests/common/`.
 - A static library that uses a dependency with no CMake package, such as Brotli, couldn't be
   installed. The dependency's libraries go in your project's package.
 - `INTERNALS_OF` a library with `windows:` or `linux:` in its `DEPS` wrote a build that didn't
