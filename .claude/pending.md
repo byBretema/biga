@@ -9,6 +9,11 @@ done (the CHANGELOG has it then).
   has a cross-platform script to start from: ask for it before planning.
 - **Real projects**: moving the user's own projects to biga. What fails there goes before new features.
 
+## To decide with what moving DuckDB finds
+- **A dep that installs a program of its own** (expat's `xmlwf`, lz4's CLI): the project's install
+  runs that rule, but biga doesn't build the dep's programs, so `biga install` fails with "file
+  INSTALL cannot find". An option of the dep avoids it (`EXPAT_BUILD_TOOLS=OFF`); the error doesn't say so.
+
 ## Later
 - **`biga publish`**: after everything else.
 - **Build times chart**: an idea, on top of `biga build --timings`.
