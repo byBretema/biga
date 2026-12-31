@@ -3,7 +3,7 @@
 biga 0.19.0 (`83c957c`, in development), ImHex `6e03e05` (1.39.0.WIP). Linux only: GCC 14.
 Nothing in biga was changed for it. The migrated code is in the private repository `biga-migrations`, `imhex/`.
 
-**Result**: it builds, passes the same 101 tests as the original, its 56 interface tests included, and once installed
+**Result**: it builds, gives the same results as the original in its 101 tests, the interface ones included, and once installed
 it starts and loads its 11 plugins. Its C++ code didn't change, only two includes. Its 3,500 lines of CMake are now 1,100. Its 14 git
 submodules, and three of the libraries it had copied, are now lines in `cmake/biga/deps.cmake`. Its kit for writing
 plugins outside ImHex went from a copy of 32 MB of sources to biga's package and one small file.
@@ -71,7 +71,7 @@ starting the program showed them.
 
 ### Out of biga's reach
 
-- `test ImportLegacy` fails as root, which can write in any file.
+- The test `Project/ImportLegacy` fails as root, which can write in any file.
 - ImHex's changes to ImGui, ImPlot and others are in copies it keeps. They stay in `vendor/`, built by six plain
   CMake lines. That is right: they aren't dependencies.
 
@@ -82,9 +82,20 @@ starting the program showed them.
 | Public include paths | Kept with `INCLUDE_PREFIX` in seven libraries, except for finding 9 |
 | Find modules | None needed for magic, libssh2, zstd, LZ4 and Nettle: `LIBRARY` and `HEADER` do it. Nine of its eleven are gone |
 | Tests with their own list of cases | `NO_CTEST`, and one function of four lines |
-| Installed `.cmake` files of the project | By hand, with `install(FILES)`, as in Drogon |
+| Installed `.cmake` files of the project | `install(FILES)` next to the package, and `find_package(ImHex)` loads it |
 | `cmake/biga/` | ImHex has its own `cmake/`, and nothing got mixed |
 
 ## What was checked
 
-Not finished: the ASan and UBSan build is still running.
+- Release: 101 tests, against the original's on the same machine. 97 pass in both, and the same 4 fail in both: 3 ask ImHex's
+  server, which this machine can't reach, and one fails as root. One of the 101 is the interface: 56 cases in a virtual
+  screen (Xvfb). They all pass with nothing else running; with the machine busy, a few fail at random, in the original too.
+- ASan and UBSan: the same results in the 101, without one report.
+- With Nettle instead of Mbed TLS: ImHex's library, the YARA plugin and the algorithms' 18 tests. Without tests, updater and
+  one plugin: configure only.
+- The original's own files, 331, are all compiled. Its installed files are all there. The plugins are in `bin/plugins/`, and not in
+  `lib/imhex/plugins/`: ImHex looks in both. The rest is new: GLFW's library, and the package.
+- The installed program, started: 11 plugins loaded. A plugin made from the template: compiled and loaded.
+- Moved, but never run: Windows and its installer, macOS, the .NET part of the script plugin.
+- Not moved: the web version, and what the original does to its macOS application after installing it (Homebrew's
+  libraries, signing, the patterns inside). Its unity builds and precompiled headers neither.
