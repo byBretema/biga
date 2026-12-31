@@ -8,7 +8,8 @@ the configure log after each step: they name most problems.
 
 1. Add biga to the project. In its directory, run `biga init --force`. Use
    `--name <name>` if the directory isn't named like the project. Your files are kept,
-   and biga lists the ones to merge with the template's.
+   and biga lists the ones to merge with the template's. biga's go in `cmake/biga/`. The rest
+   of `cmake/` is yours: biga doesn't change it.
 2. Move each target to `projects/<name>/`: [Layout](#layout).
 3. Declare third-party libraries: [Dependencies](#dependencies).
 4. Fix the includes: [Includes and names](#includes-and-names).
@@ -137,6 +138,9 @@ biga_make_lib(core SHARED INCLUDE_PREFIX .)    # core/foo.hpp is <foo.hpp>, core
 
 biga's own `export.hpp` stays in `<project>/<lib>/`.
 
+Every header in `BIGA_GENERATED_DIR` that isn't under another library's path is then this one's,
+and is installed. Name the private ones in `PRIVATE_HEADERS`.
+
 A header can only be in one library. If two of them share all their headers, such as a
 compiled and a header-only version, put the headers in a third one that both have in `DEPS`.
 
@@ -182,7 +186,6 @@ the configure log, which lists what is installed and what isn't.
 
 - A library for other projects that only an internal tool uses here needs `INSTALL`.
 - An app that ships no headers needs `biga_setup_export(NO_PACKAGE)`.
-
 - If the old build installed `pkg-config` files, `biga_setup_export(PKGCONFIG)` makes them:
   [Using it without CMake](install.md#using-it-without-cmake).
 
@@ -193,6 +196,7 @@ See [What is installed](install.md#what-is-installed).
 | biga's default | To change it |
 |---|---|
 | Hidden symbols | `EXPORTS OWN` or `EXPORTS ALL`: [Code with its own way to export](targets.md#code-with-its-own-way-to-export). |
+| A shared library or plugin that uses a symbol of a library it doesn't link stops the build. | List that library in `DEPS`. If the symbol is of the program that loads the plugin, `UNDEFINED_OK`: [Plugins](targets.md#plugins). |
 | Strict warnings | `set(BIGA_WARNINGS baseline)` before `biga_post_project()`. `biga build --warnings strict` still checks everything. |
 | LTO in release and profile. It can show old bugs, such as types defined twice (`-Wodr`). | `LTO OFF` on a target. |
 | C++23. The standard is exact, not a minimum: code that says C++11 but uses something newer stops compiling. | `set(BIGA_CXX_STANDARD <n>)` before `biga_post_project()`. |

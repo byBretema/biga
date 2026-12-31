@@ -7,7 +7,7 @@
 # - EXPORTS OWN (its Export.hpp), EXPORTS ALL, PRIVATE_HEADERS, INCLUDE_PREFIX, ARGS;
 # - verify_headers says what it checked, and what it can't;
 # - BIGA_CXX_STANDARD older than the compiler's default, unless a dep needs more;
-# - PKGCONFIG, used from another prefix than the installed one.
+# - PKGCONFIG, with definitions that need quotes, used from another prefix than the installed one.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 find_program(GIT git REQUIRED)
@@ -102,7 +102,9 @@ file(WRITE "${dir}/Core/CoreImpl.hpp" "#pragma once\n#include \"detail/deep.hpp\
 file(WRITE "${dir}/Core/detail/deep.hpp" "inline Needs before(); // doesn't compile on its own\n")
 file(WRITE "${dir}/Core/Core.cpp" "using Needs = int;\n#include \"Core.hpp\"\n#include \"CoreImpl.hpp\"
 Needs before() { return 1; }\nint hidden_in_core() { return 0; }\nint core() { return before() * 1; }\n")
-file(WRITE "${dir}/all/CMakeLists.txt" "biga_make_lib(all SHARED EXPORTS ALL DEPS kit::Core)\n")
+file(WRITE "${dir}/all/CMakeLists.txt" "biga_make_lib(all SHARED EXPORTS ALL DEPS kit::Core)
+target_compile_definitions(\${BIGA_TARGET} PUBLIC \"ALL_NAME=\\\"kit all\\\"\" \"\$<\$<CONFIG:Debug>:ALL_A;ALL_B=\\\"b\\\">\" \"\$<\$<CONFIG:Release>:NOT_HERE;NOR_THIS>\")
+target_include_directories(\${BIGA_TARGET} INTERFACE \"\$<INSTALL_INTERFACE:include;include/kit/all>\")\n")
 file(WRITE "${dir}/all/all.hpp" "#pragma once\n#include <kit/Core/Core.hpp>\nint all();\ntemplate <class T> T twice(T v) { return v + v; }\nextern template int twice<int>(int);\n")
 file(WRITE "${dir}/all/all.cpp" "#include \"all.hpp\"\n#if __cplusplus != 201402L && !defined(_MSC_VER)\n#error not C++14\n#endif
 template int twice<int>(int);\nint all() { return core() + 1; }\n")
@@ -167,7 +169,13 @@ if(PKGCONFIG AND CMAKE_HOST_LINUX)
   if(out MATCHES "${WORK}/first" OR NOT out MATCHES "-DARCH=1" OR out MATCHES "-DSYS|include/high" OR NOT out MATCHES "-lkit_arch-d.*-lhigh .*-llow.*" OR NOT out MATCHES "-lkit-core")
     message(FATAL_ERROR "pkg-config: ${out}")
   endif()
+  # Definitions with quotes and spaces, and the list in a condition.
+  if(NOT out MATCHES "include/kit/all( |$)" OR NOT out MATCHES "-DALL_A " OR out MATCHES "NOT_HERE|NOR_THIS")
+    message(FATAL_ERROR "pkg-config: ${out}")
+  endif()
   separate_arguments(flags UNIX_COMMAND "${out}")
+  file(WRITE "${use}/defined.cpp" "constexpr char name[] = ALL_NAME ALL_B;\nstatic_assert(sizeof(name) == sizeof(\"kit allb\") && name[3] == ' ', \"\");\nint main() { return 0; }\n")
+  run(OK "${cxx}" -std=c++17 -c "${use}/defined.cpp" ${flags} -o "${use}/defined.o")
   run(OK "${cxx}" -std=c++17 "${use}/main.cpp" ${flags} "-Wl,-rpath,${WORK}/install/lib" -o "${use}/by_pc")
   run(OK "${use}/by_pc")
 endif()

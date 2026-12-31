@@ -2026,10 +2026,7 @@ def undeclared(root, dep):
                 f"cmake/biga/deps.cmake:{text.count(chr(10), 0, start) + 1}")
         names = declares(call)
         if len(names) > 1:
-            at = names.index(dep)
-            # With the space after it; the last one, with the one before.
-            text = (text[:args[at][1]] + text[args[at + 1][1]:] if at + 1 < len(names)
-                    else text[:args[at - 1][2]] + text[args[at][2]:])
+            text = drop_arg(text, *args[names.index(dep)][1:])
             continue
         start = text.rfind("\n", 0, start) + 1
         end = re.compile(r"\)[^\n]*\n?").match(text, end).end()

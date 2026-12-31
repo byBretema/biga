@@ -10,16 +10,19 @@ From moving five known projects, spdlog, SFML, Drogon, KeePassXC and ImHex, to b
 
 Breaking:
 - Everything of biga's in a project is in `cmake/biga/`, as `cmake/deps.cmake` is a name that
-  projects already use. biga doesn't look in the old places. To move a project:
+  projects already use. biga doesn't look in the old places: until you move the files, `biga` says
+  "not in a biga project", `biga upgrade` too. Don't run `biga init` there. To move a project:
   1. In `cmake/`, move `deps.cmake`, `deps.lock`, `doxygen.cmake`, `patches/` and `vendor/` into
-     `cmake/biga/`, and `presets/users/` to `cmake/biga/user_presets/`.
+     `cmake/biga/`, and `presets/users/` to `cmake/biga/user_presets/`. Delete `cmake/presets/`.
   2. Replace `cmake/biga/biga.cmake` and `cmake/biga/presets.json` with the `cmake/biga/internal/`
-     of this release's `template/`.
+     of a new project: `biga init tmp`, in another directory, makes one. Take also its `README.md` of
+     `patches/` and `user_presets/`.
   3. Write the new paths in `CMakeLists.txt` (`include(cmake/biga/internal/biga.cmake)`),
      `CMakePresets.json` (`cmake/biga/internal/presets.json`), and `CMakeUserPresets.json` if you
      have one.
   4. In `deps.cmake`, `CMAKE_CURRENT_LIST_DIR` is now `cmake/biga/`: check the paths that use it,
      such as `CMAKE_MODULE_PATH`.
+  5. Once it builds, write `biga_pre_project(BIGA_VERSION 0.19)`.
 - `biga user` is `biga user-preset`.
 - `biga upgrade` and `biga init` replace only `cmake/biga/internal/`.
 - `BIGA_CXX_STANDARD` is the standard your targets compile with, not the oldest one: with 17,
@@ -35,6 +38,8 @@ Breaking:
   loads it, add `UNDEFINED_OK`.
 - A `SHARED` library that you build in a subdirectory of `bin/`, such as `bin/plugins/`, is installed
   there, as a `MODULE` was. The others are still installed in `lib/`.
+- `find_package(<project>)` runs every `.cmake` file that the project installs next to its package,
+  for its CMake functions. Install in a subdirectory a script that is for `cmake -P`.
 - What dependencies put in `share/doc/` isn't installed, except licenses.
 - Generated headers in `BIGA_GENERATED_DIR` under a library's include path (`<project>/<library>/`)
   are installed with it. Name the private ones in `PRIVATE_HEADERS`.
@@ -59,8 +64,6 @@ Added:
 - `biga_make_test(... ARGS ...)`: the test program's arguments.
 - `biga_make_test(... NO_CTEST)`: for `catch_discover_tests` and `gtest_discover_tests`. `biga test
   <name>` runs its cases.
-- `find_package(<project>)` loads the `.cmake` files that the project installs next to its package,
-  for its CMake functions.
 - `biga_make_manual_test`: a test that needs a server or a person. It is built, and run with
   `biga run`, not by `ctest`.
 - `BIGA_DEPS_SHARED`: `OFF` makes all dependencies static, `ON` shared, whatever `BUILD_SHARED_LIBS`
@@ -109,7 +112,7 @@ Fixed:
 - The package of a static library lacked the dependencies that its dependencies use, or looked
   for them too late.
 - The package didn't have the project's own `Find<name>.cmake` files, which it uses.
-- `cmake/deps.lock` lost the lines of dependencies imported in a `foreach`
+- `cmake/biga/deps.lock` lost the lines of dependencies imported in a `foreach`
   (`Vorbis::${lib}`) when they weren't imported on that system.
 - `biga_find_dependency` ran the find module again for each target of a package. Many fail then, or
   need a check for it.

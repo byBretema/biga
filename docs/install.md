@@ -51,6 +51,10 @@ c++ main.cpp $(pkg-config --cflags --libs myproj_util)
 - It lists all the user must link, with the libraries the package bundles. `--static` isn't
   needed.
 - The install tree can be moved.
+- With `SHARED` libraries in a directory where the system doesn't look, the program also needs
+  their path to start: `LD_LIBRARY_PATH`, or `-Wl,-rpath,<install tree>/lib` when it is linked.
+- A definition with quotes or spaces, such as `NAME="a b"`, comes escaped. Makefiles and Meson
+  read it right. In a shell, `$(pkg-config ...)` doesn't: use `eval`.
 - System packages found with `biga_find_dependency()` are written as they were on your
   machine. Build the package on a system like the user's.
 
@@ -196,7 +200,7 @@ do one of these:
   need it.
 
 Header-only dependencies don't have this problem: biga installs their headers itself.
-Neither do those that install their libraries without a CMake package, such as Brotli:
+Neither do those that install their libraries without a CMake package, such as Brotli.
 
 ### A dependency without a CMake package
 

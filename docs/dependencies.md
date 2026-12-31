@@ -461,7 +461,8 @@ find_program(NASM nasm REQUIRED)
 ### Warnings from dependencies
 
 biga hides the compiler warnings and configure messages of your dependencies, but not
-their errors. `biga build --deps-warnings` shows them.
+their errors. `biga build --deps-warnings` shows them. CMake's own warnings about their files,
+such as an old `cmake_minimum_required`, still show.
 
 ## Where sources are
 

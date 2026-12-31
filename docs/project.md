@@ -210,16 +210,19 @@ This covers:
 
 - **Functions and their keywords**: `biga_pre_project`, `biga_post_project`,
   `biga_make_exe`, `biga_make_lib`, `biga_make_test`, `biga_make_tests`, `biga_make_manual_test`,
+  `biga_make_examples`,
   `biga_setup_testing`, `biga_setup_export`, `biga_import_dependency`,
   `biga_find_dependency`, `biga_import_prebuilt`, `biga_dep_source_dir`,
   `biga_runtime_files`, `biga_glob`, `biga_add_legacy` and the
   [logging functions](#logging-from-your-cmake-files).
 - **Options and variables**: the `BIGA_*` ones in
   [Configuration](configuration.md), `BIGA_CXX_STANDARD`, `BIGA_EXTRA_WARNINGS`,
-  `BIGA_GENERATED_DIR`, and `BIGA_DEP_SOURCE_DIR` in dependency patches.
+  `BIGA_GENERATED_DIR`, `BIGA_TARGET`, `<project>_INSTALL`, `<project>_INSTALL_DEPS`, and
+  `BIGA_DEP_SOURCE_DIR` in dependency patches.
 - **Generated names**: `<project>::<name>`, `<project>::tests_common`, executable
   names, the `<project>/<name>/` include prefix, `<PROJECT>_<NAME>_API`,
-  `<project>/<name>/export.hpp`, and the `coverage` and `verify_headers` targets.
+  `<project>/<name>/export.hpp`, `<project>::vendor`, and the `coverage`, `verify_headers` and
+  `<project>_doc` targets.
 - **Files**: the layout above, and an older `cmake/biga/internal/` with a newer biga.
 - **Commands**: `biga` and its options, the `debug`, `profile` and `release`
   presets, and the options of `install.sh` and `install.ps1`.

@@ -53,7 +53,7 @@ If you create a directory by hand, add it to `projects/CMakeLists.txt`:
 | `DUPLICATE_OK` | `STATIC` | No warning about its copies: [One copy per shared lib](#one-copy-per-shared-lib). |
 | `EXPORTS OWN`, `EXPORTS ALL` | `SHARED`, `STATIC` | The code has its own export macro, or none: [Code with its own way to export](#code-with-its-own-way-to-export). |
 | `PRIVATE_HEADERS` | `SHARED`, `STATIC` | Headers that aren't for the library's users: [Private headers](#private-headers). |
-| `LEGACY_INCLUDES` | libraries | Old include paths keep working: [Old include paths](#old-include-paths). |
+| `LEGACY_INCLUDES` | libraries, not `MODULE` | Old include paths keep working: [Old include paths](#old-include-paths). |
 | `INCLUDE_PREFIX` | installed libraries | Only for a published library you move to biga: [Includes your users already write](migrating.md#includes-your-users-already-write). |
 | `ARGS` | `biga_make_test` | The test program's arguments: [Tests](#tests). |
 | `LAUNCHER` | `biga_make_test` | The program that starts the test: [Tests](#tests). |
@@ -382,7 +382,8 @@ biga_make_manual_test(db_test DEPS myproj::db)
 
 It builds with the rest, so it can't go out of date unnoticed, but `biga test` and `ctest`
 don't run it, and it is never installed. `biga list` shows it among the manual tests. You run
-it when what it needs is there: `biga run db_test`.
+it when what it needs is there: `biga run db_test`, with its arguments after `--`:
+`biga run db_test -- --host localhost`.
 
 **Headers in `tests/`** are for all the tests. One with the name of a test, `geo.h` beside
 `geo.cpp`, is only that test's. So Qt tests with their class in a header work as they are.
@@ -673,7 +674,8 @@ configure_file(version.hpp.in "${BIGA_GENERATED_DIR}/myproj/version.hpp")
 ```
 
 Those under a library's include path are its headers, as the ones in its directory: they are
-installed, unless `PRIVATE_HEADERS` names them. The others aren't installed.
+installed, unless `PRIVATE_HEADERS` names them. The others aren't installed (with
+[`INCLUDE_PREFIX .`](migrating.md#includes-your-users-already-write), all are that library's).
 
 ```cmake
 biga_make_lib(util SHARED PRIVATE_HEADERS config.hpp)
@@ -684,8 +686,10 @@ configure_file(config.hpp.in "${BIGA_GENERATED_DIR}/myproj/util/config.hpp")    
 The install takes what is in that directory. If you rename a generated header, the old one is
 there until you delete the build directory.
 
-You can't write into the source tree after `biga_post_project()`: CMake stops. If
-installed headers include a generated one, install it yourself.
+If an installed header includes a generated one that isn't, such as `myproj/version.hpp` above,
+write it under the library's path, or install it yourself.
+
+You can't write into the source tree after `biga_post_project()`: CMake stops.
 
 ## Code copied into vendor/
 
