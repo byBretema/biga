@@ -46,9 +46,9 @@ set(configure "${CMAKE_COMMAND}" -S "${src}" -B "${build}" -G Ninja -D CMAKE_BUI
 set(deps "${src}/cmake/biga/deps.cmake")
 
 file(WRITE "${deps}" "biga_find_dependency(Kettle::Kettle LIBRARY kettle-2 HEADER kettle.h)\n")
-run(FAIL "found no the header kettle.h[.] There is one with INCLUDE_DIR kettle-2.0[.] Install it" ${configure})
+run(FAIL "no header kettle.h found[.] There is one with INCLUDE_DIR kettle-2.0[.] Install it" ${configure})
 file(WRITE "${deps}" "biga_find_dependency(Kettle::Kettle LIBRARY pot HEADER pot.h INCLUDE_DIR a b)\n")
-run(FAIL "found no a library file pot nor the header pot.h .in a or b.[.] Install it" ${configure})
+run(FAIL "no library file pot and no header pot.h .in a or b. found[.] Install it" ${configure})
 file(WRITE "${deps}" "biga_find_dependency(Kettle::Kettle LIBRARY kettle-2)\n")
 run(FAIL "LIBRARY .* and HEADER .*both" ${configure})
 file(WRITE "${deps}" "biga_find_dependency(Kettle::Kettle VERSION 2 LIBRARY kettle-2 HEADER kettle.h)\n")
@@ -63,7 +63,7 @@ run(FAIL "only sets variables, it makes no target.*biga_find_dependency.Kettle::
 
 file(WRITE "${deps}" "biga_find_dependency(Kettle::Kettle LIBRARY kettle-3 kettle-2 HEADER kettle.h INCLUDE_DIR kettle-3.0 kettle-2.0)
 biga_find_dependency(Pot::Pot OPTIONAL LIBRARY pot HEADER pot.h)\nif(TARGET Pot::Pot)\n  message(FATAL_ERROR \"Pot\")\nendif()\n")
-run(OK "Not found, OPTIONAL -> Pot::Pot .no a library file pot nor the header pot.h." ${configure})
+run(OK "Not found, OPTIONAL -> Pot::Pot .no library file pot and no header pot.h." ${configure})
 run(OK "" "${CMAKE_COMMAND}" --build "${build}")
 run(OK "" "${build}/bin/app")
 

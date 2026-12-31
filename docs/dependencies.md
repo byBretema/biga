@@ -601,6 +601,22 @@ Then add `PATCH ${CMAKE_CURRENT_LIST_DIR}/patches/noise.cmake` to its
 `BIGA_DEP_SOURCE_DIR` is where the library is while the script runs. It is a temporary
 directory, so use relative paths in the files you write.
 
+### Libraries made of loose objects
+
+Some libraries are an `add_library(<name> OBJECT ...)`: compiled files (`.o`, `.obj`) that are never put
+together in a library file. Import them as any other. Configure says so:
+
+```
+-- From fetch -> pl::libpl  (target libpl)  (loose objects, in each target with it in its DEPS)
+```
+
+As in plain CMake, the objects go inside each target that has it in its `DEPS` or
+`PRIVATE_DEPS`, and not in the ones that link that target. If a SHARED library of yours has it,
+don't list it again in what links that library: each would have a copy, with its own global variables.
+
+Many libraries with an `OBJECT` target also have a normal one, such as Capstone's
+`capstone_static`. Use that one if you can: only the parts you use go in your program.
+
 ## Deps build as your project
 
 Dependencies build with your build type: Debug in a Debug build, Release in a Release

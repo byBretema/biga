@@ -6,7 +6,7 @@ for its own minor and, from 0.10, the one before it.
 
 ## 0.19.0
 
-From moving four known projects, spdlog, SFML, Drogon and KeePassXC, to biga (`reviews/`).
+From moving five known projects, spdlog, SFML, Drogon, KeePassXC and ImHex, to biga (`reviews/`).
 
 Breaking:
 - Everything of biga's in a project is in `cmake/biga/`, as `cmake/deps.cmake` is a name that
@@ -71,6 +71,11 @@ Changed:
 - New projects have no `vendor/` directory. One you make works as before.
 
 Fixed:
+- A dependency that is an `OBJECT` library wasn't linked. In a MODULE nothing said so until the
+  program loaded it. Its objects now go in each target with it in its `DEPS`. If you added them with
+  `$<TARGET_OBJECTS:...>`, you can remove that.
+- A dependency with no CMake package, but with a library inside that has one, stopped the
+  project's install.
 - Qt tests with their class in a header beside each `.cpp` didn't link with `biga_make_tests`: a
   header with a test's name is only that test's.
 - A find module that finds the library and makes no target: the error named other packages'

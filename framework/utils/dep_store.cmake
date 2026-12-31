@@ -29,7 +29,7 @@ include_guard(GLOBAL)
 include("${CMAKE_CURRENT_LIST_DIR}/dep_reach.cmake")
 
 # Part of every key: raise it when what this file makes changes.
-set_property(GLOBAL PROPERTY __biga_store_format 3)
+set_property(GLOBAL PROPERTY __biga_store_format 4)
 
 
 # <out>_problem: why biga's own dir (~/.biga/cache) can't be it. A dir the user
@@ -797,12 +797,17 @@ function(__biga_store_ready out pkg)
 endfunction()
 
 
-# The first of <names> that the dep makes, when it doesn't install it: in the
-# project, the import is that one. Not another that it does install.
+# The first of <names> that the dep makes, when it doesn't install it, or it is
+# loose objects: in the project, the import is that one. Not another that it does install.
 function(__biga_store_lacks out pkg)
   set(${out} "" PARENT_SCOPE)
   file(STRINGS "${pkg}/info.txt" lines REGEX "^(own|target|installed)\\|")
+  file(STRINGS "${pkg}/info.txt" objects REGEX "^objects\\|")
   foreach(name IN LISTS ARGN)
+    if("objects|${name}" IN_LIST objects)
+      set(${out} "${name}" PARENT_SCOPE)
+      return()
+    endif()
     foreach(line IN LISTS lines)
       string(REPLACE "|" ";" fields "${line}")
       list(GET fields 0 kind)
@@ -1230,6 +1235,7 @@ endfunction()
 #   package|<name>|<dir>|<version>          <dir>: relative to install/
 #   installed|<ns::name>|<dir of the file that makes it>
 #   target|<name in its own build>|<installed name>; own|<name>: not installed
+#   objects|<name in its own build>, an OBJECT library: installed or not, without its code
 #   turned|<NAME>=<value>, the options that biga gave it for its install rules
 #   system|<file>|<size and time>
 function(__biga_store_info out root)
@@ -1275,6 +1281,8 @@ function(__biga_store_info out root)
       else()
         string(APPEND info "own|${name}\n")
       endif()
+    elseif(line MATCHES "^objects\\|")
+      string(APPEND info "${line}\n")
     elseif(line MATCHES "^(program|project)\\|.*\\|")
       string(APPEND system "${line}\n")
     elseif(line MATCHES "^include\\|(.*)\\|(.*)$")

@@ -154,6 +154,7 @@ and `Q_OBJECT` in a header-only library. After the first time, they are one line
 | System libraries found by `pkg-config`, or by a `Find` module that only sets variables | [`LIBRARY` and `HEADER`](dependencies.md#libraries-without-a-cmake-package). |
 | Qt, Boost, OpenSSL, packages from vcpkg or Conan | [`biga_find_dependency`](dependencies.md#system-packages). |
 | SDKs that are only binaries | [`biga_import_prebuilt`](dependencies.md#prebuilt-libraries). |
+| `add_library(... OBJECT ...)` of a dependency | Its import, as any other: [Libraries made of loose objects](dependencies.md#libraries-made-of-loose-objects). Remove any `$<TARGET_OBJECTS:...>` of it. |
 | Files copied next to the app | [`biga_runtime_files`](dependencies.md#files-loaded-at-run-time). |
 
 - The patches of a vcpkg overlay port work unchanged as `PATCH`.
@@ -184,7 +185,37 @@ See [What is installed](install.md#what-is-installed).
 | Strict warnings | `set(BIGA_WARNINGS baseline)` before `biga_post_project()`. `biga build --warnings strict` still checks everything. |
 | LTO in release and profile. It can show old bugs, such as types defined twice (`-Wodr`). | `LTO OFF` on a target. |
 | C++23. The standard is exact, not a minimum: code that says C++11 but uses something newer stops compiling. | `set(BIGA_CXX_STANDARD <n>)` before `biga_post_project()`. |
+| Standard C++, without the compiler's extensions (`-std=c++23`, not `-std=gnu++23`). Most code doesn't notice; some gives other results, with no error. | [Compiler extensions](#compiler-extensions). |
 | No precompiled headers. Code that needs them fails with missing includes. | `PCH` on the target and `set(BIGA_USE_PCH ON)` before `biga_post_project()`, until you fix the includes. `verify_headers` still reports them. |
+
+### Compiler extensions
+
+GCC and Clang add things of their own to C++, and CMake leaves them on unless a project says
+otherwise. biga turns them off for your C++ targets. Your code then means the same in every compiler,
+Visual Studio included, and a mistake shows on your machine, not on a user's.
+
+What can change in code written with them on:
+
+- **`__int128` is no longer an integer for the standard library.** `std::is_integral_v<__int128>`,
+  `std::integral` and `std::signed_integral` are false. A template that asks takes another path and
+  compiles, so the result is wrong with no message. ImHex had this: a function that encodes
+  numbers returned other bytes.
+- `unix` and `linux` aren't macros. `#ifdef linux` is false, with no message. `__linux__` and
+  `__unix__` work.
+- `typeof` isn't a keyword, so it fails to compile. `decltype` and `__typeof__` work.
+
+To find these, search for `__int128`, `#if.* linux` and `#if.* unix`, and run your tests against the old build.
+
+The best fix is in the code: ask for `__int128` by name (`std::same_as<T, __int128>`) next to
+`std::integral`. If you can't change it, turn extensions on, for one target or for all:
+
+```cmake
+set_target_properties(${BIGA_TARGET} PROPERTIES CXX_EXTENSIONS ON)   # after its biga_make_*
+set(CMAKE_CXX_EXTENSIONS ON)                                         # after biga_post_project()
+```
+
+If the code is in a header, everything that includes it needs the same setting, so turn them
+on for all. Extensions stay on in dependencies, which build as their authors wrote them, and in C.
 
 ### Output directories
 

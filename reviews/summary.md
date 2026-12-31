@@ -9,7 +9,7 @@ with their own CMake. What was checked, and what wasn't, is at the end of each r
 | [SFML](sfml.md) | Several libraries, a package with dependencies inside | 13 | 11 solved, 1 warned, 1 left as it is |
 | [Drogon](drogon.md) | Databases, generated code, its own CMake functions | 12 | 12 solved or documented |
 | [KeePassXC](keepassxc.md) | Qt, system libraries, a big program | 6 | 6 solved or documented |
-| [ImHex](imhex.md) | Plugins, 14 submodules, a kit for plugins | 10 | Open, to be decided |
+| [ImHex](imhex.md) | Plugins, 14 submodules, a kit for plugins | 10 | 4 solved or documented, 6 to be decided |
 
 ## What comes up again and again
 

@@ -4,11 +4,24 @@ biga 0.19.0 (`83c957c`, in development), ImHex `6e03e05` (1.39.0.WIP). Linux onl
 Nothing in biga was changed for it. The migrated code is in the private repository `biga-migrations`, `imhex/`.
 
 **Result**: it builds, gives the same results as the original in its 101 tests, the interface ones included, and once installed
-it starts and loads its 11 plugins. Its C++ code didn't change, only two includes. Its 3,500 lines of CMake are now 1,100. Its 14 git
+it starts and loads its 11 plugins. Its C++ code didn't change, only two includes. Its 3,500 lines of CMake are now 830. Its 14 git
 submodules, and three of the libraries it had copied, are now lines in `cmake/biga/deps.cmake`. Its kit for writing
 plugins outside ImHex went from a copy of 32 MB of sources to biga's package and one small file.
 biga made two mistakes without a word (findings 1 and 2). Both changed what the program does, and only a test and
 starting the program showed them.
+
+## After the review
+
+What changed in biga for it, in 0.19.0 too, checked on ImHex itself. The other findings are open.
+
+| Finding | Now |
+|---|---|
+| 1 | Fixed: the objects go in each target with the library in its `DEPS`, and configure says so. The two `target_sources` are gone |
+| 2 | Documented: what changes, how to find it, and how to turn extensions on for one target or for all |
+| 8 | Fixed: PatternLanguage's package isn't taken for CLI11's, and yours asks for CLI11's if it needs it |
+| 10 | Fixed |
+
+The rest of this page is the review as it was.
 
 ## Findings
 
@@ -80,7 +93,7 @@ starting the program showed them.
 | Finding | In ImHex |
 |---|---|
 | Public include paths | Kept with `INCLUDE_PREFIX` in seven libraries, except for finding 9 |
-| Find modules | None needed for magic, libssh2, zstd, LZ4 and Nettle: `LIBRARY` and `HEADER` do it. Nine of its eleven are gone |
+| Find modules | None needed for magic, libssh2, zstd, LZ4 and Nettle: `LIBRARY` and `HEADER` do it. Ten of its eleven are gone |
 | Tests with their own list of cases | `NO_CTEST`, and one function of four lines |
 | Installed `.cmake` files of the project | `install(FILES)` next to the package, and `find_package(ImHex)` loads it |
 | `cmake/biga/` | ImHex has its own `cmake/`, and nothing got mixed |
