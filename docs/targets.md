@@ -225,8 +225,14 @@ the library and where it is copied.
 - If it has state to share, make it SHARED. For your own library, use
   `biga_make_lib(<name> SHARED)`. For a dependency, use
   `OPTIONS BUILD_SHARED_LIBS=ON`.
-- If it has none (fmt, for example), mark it `DUPLICATE_OK` in its `biga_make_lib` or
-  `biga_import_dependency`.
+- If each one can have its own copy, mark it `DUPLICATE_OK` in its `biga_make_lib` or
+  `biga_import_dependency`. That is so for a library with nothing to share (fmt, for
+  example), or if what each one keeps in it is its own business.
+
+The mark is for that library, whoever links it: your targets, or another dependency. For
+a dependency, it is also for what the library uses of its own repository, but not for the
+rest of that repository, nor for other libraries it uses. With `DUPLICATE_OK` in
+`absl::strings`, biga still warns about `absl::flags`, which keeps the program's options.
 
 The other side of this: a SHARED library keeps the symbols of the static libraries
 it links to itself, so they can't conflict with another copy in the program.

@@ -12,7 +12,7 @@ starting the program showed them.
 
 ## After the review
 
-What changed in biga for it, in 0.19.0 too, checked on ImHex itself. Finding 6 is open.
+What changed in biga for it, in 0.19.0 too, checked on ImHex itself. None is open.
 
 | Finding | Now |
 |---|---|
@@ -21,6 +21,7 @@ What changed in biga for it, in 0.19.0 too, checked on ImHex itself. Finding 6 i
 | 3 | Fixed: it doesn't link. `UNDEFINED_OK` is for plugins that use symbols of the program |
 | 4 | Fixed: one built in `bin/plugins/` is installed there. The symbolic links are gone |
 | 5 | Fixed: with several directories in the target, it takes them. It asks only if biga installs the headers |
+| 6 | Fixed: it counts whoever links the library, for it and what it uses of its own repository |
 | 7 | Fixed: several names in one import, and a later one takes `TAG`, `PATCH` and `SUBMODULES` from the first |
 | 8 | Fixed: PatternLanguage's package isn't taken for CLI11's, and yours asks for CLI11's if it needs it |
 | 9 | Fixed: `INCLUDE_PREFIX .` |

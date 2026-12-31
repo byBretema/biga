@@ -80,6 +80,9 @@ Changed:
 - New projects have no `vendor/` directory. One you make works as before.
 - `biga_import_dependency` doesn't ask for `INCLUDE_DIR` when the library's target declares several
   directories: you get them all.
+- `DUPLICATE_OK` is for the library, and what it uses of its own repository, whoever links it.
+  Another dependency that linked it brought the warning back. What it uses of other repositories
+  isn't covered now: you may see a new warning, which was hidden.
 
 Fixed:
 - A dependency that is an `OBJECT` library wasn't linked. In a MODULE nothing said so until the

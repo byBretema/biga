@@ -342,7 +342,7 @@ With `BIGA_DEPS_CACHE`, a library built in the cache isn't checked.
 | `INSTALL_HEADERS` | biga installs its headers, instead of running its install rules. With directories or files after it, only those and what they include: `INSTALL_HEADERS Eigen unsupported`. For header-only libraries. |
 | `DEV` | Only your `tests/` and `examples/` use it: [Only for tests](#only-for-tests). |
 | `CACHE` | `OFF`: built in your project, not [once per machine](#build-dependencies-once). |
-| `DUPLICATE_OK` | No warning if several shared libraries have a copy: [One copy per shared lib](targets.md#one-copy-per-shared-lib). |
+| `DUPLICATE_OK` | No warning if several shared libraries have a copy of it, whoever links it: [One copy per shared lib](targets.md#one-copy-per-shared-lib). |
 
 ### Only for tests
 

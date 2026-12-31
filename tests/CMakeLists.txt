@@ -602,6 +602,12 @@ add_test(NAME plugin_libs
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/plugin_libs" -P "${CMAKE_CURRENT_SOURCE_DIR}/plugin_libs.cmake")
 set_tests_properties(plugin_libs PROPERTIES PASS_REGULAR_EXPRESSION "INCLUDE_PREFIX [.]: checked")
 
+# Which copies DUPLICATE_OK is for.
+add_test(NAME duplicate_ok
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/duplicate_ok" -P "${CMAKE_CURRENT_SOURCE_DIR}/duplicate_ok.cmake")
+set_tests_properties(duplicate_ok PROPERTIES PASS_REGULAR_EXPRESSION "DUPLICATE_OK: checked")
+
 # Several targets of a repo in one import, and what a later import leaves out.
 add_test(NAME import_names
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework" -D "BIGA=${biga_cli}"
