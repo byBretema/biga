@@ -1,4 +1,4 @@
-// Fails to compile unless cmake/patches/* were applied to the deps.
+// Fails to compile unless cmake/biga/patches/* were applied to the deps.
 #include <argparse/argparse.hpp>
 #include <utf8.h>
 

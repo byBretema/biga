@@ -63,11 +63,11 @@ file(COPY "${TEMPLATE}/" DESTINATION "${WORK}/full")
 file(READ "${WORK}/full/CMakeLists.txt" text)
 string(REPLACE "biga_post_project()" "set(BIGA_CXX_STANDARD 20)\nbiga_post_project()" text "${text}")
 file(WRITE "${WORK}/full/CMakeLists.txt" "${text}")
-file(WRITE "${WORK}/full/cmake/deps.cmake" "biga_import_dependency(other::theirs REPOSITORY \"file://${WORK}/dep\" TAG v1)\n")
+file(WRITE "${WORK}/full/cmake/biga/deps.cmake" "biga_import_dependency(other::theirs REPOSITORY \"file://${WORK}/dep\" TAG v1)\n")
 file(WRITE "${WORK}/full/projects/CMakeLists.txt" "add_subdirectory(core)\n")
 file(WRITE "${WORK}/full/projects/core/CMakeLists.txt" "biga_make_lib(core HEADER_ONLY DEPS other::theirs)\n")
 file(WRITE "${WORK}/full/projects/core/core.hpp" "#pragma once\n")
-configure("${WORK}/full") # writes cmake/deps.lock
+configure("${WORK}/full") # writes cmake/biga/deps.lock
 configure("${WORK}/full" -D BIGA_WARNINGS=baseline -D BIGA_ENABLE_HARDENING=OFF -D BIGA_USE_LTO=0 -D BIGA_DEPS_LOCKED=yes
   -D "BIGA_DEPS_MIRROR=https://none.invalid/=https://me:secret@none.invalid/")
 has("C\\+\\+ standard +-> 20\n")

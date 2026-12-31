@@ -37,7 +37,7 @@ run(${git} commit -q -m dep)
 run(${git} tag v1)
 
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
-file(WRITE "${src}/cmake/deps.cmake"
+file(WRITE "${src}/cmake/biga/deps.cmake"
   "biga_import_dependency(dep::dep REPOSITORY \"file://${dep}\" TAG v1 INCLUDE_DIR include OPTIONS BUILD_SHARED_LIBS=\${DEP_SHARED})\n")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(util)\nadd_subdirectory(st)\nadd_subdirectory(plug)\nadd_subdirectory(app)\n")
 file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util SHARED DEPS dep::dep)\n")

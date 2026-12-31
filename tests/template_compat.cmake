@@ -4,8 +4,8 @@
 # with (same major; same minor while 0.x), upgraded by `biga upgrade` (the
 # checkout's CLI, so the checkout's template) and then driven by it against
 # the checkout's framework/: what a project upgrading biga runs into. Before
-# the first such release (with cmake/biga/), the project comes from `biga init`,
-# its cmake/biga/ marked older so the upgrade still runs.
+# the first such release (with cmake/biga/internal/), the project comes from `biga init`,
+# its cmake/biga/internal/ marked older so the upgrade still runs.
 cmake_minimum_required(VERSION 3.28)
 
 include("${REPO}/framework/version.cmake")
@@ -49,7 +49,7 @@ if(latest)
   execute_process(COMMAND ${CMAKE_COMMAND} -E env GIT_TERMINAL_PROMPT=0
       git clone -q --depth 1 --branch v${latest} "${upstream}" "${release}"
     COMMAND_ERROR_IS_FATAL ANY)
-  if(EXISTS "${release}/template/cmake/biga/biga.cmake")
+  if(EXISTS "${release}/template/cmake/biga/internal/biga.cmake")
     file(COPY "${release}/template/" DESTINATION "${dir}")
     set(made_from v${latest})
   endif()
@@ -57,26 +57,47 @@ if(latest)
 endif()
 if(NOT made_from)
   execute_process(COMMAND "${BIGA}" init compat WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
-  file(READ "${dir}/cmake/biga/biga.cmake" loader)
+  file(READ "${dir}/cmake/biga/internal/biga.cmake" loader)
   string(REGEX REPLACE "\nset\\(__biga_version [^)]*\\)" "\nset(__biga_version ${major}.0.0)" loader "${loader}")
-  file(WRITE "${dir}/cmake/biga/biga.cmake" "${loader}")
+  file(WRITE "${dir}/cmake/biga/internal/biga.cmake" "${loader}")
   set(made_from "this checkout, marked ${major}.0.0")
 endif()
 message("template_compat: project from the template of ${made_from}")
 
 set(ENV{BIGA_DIR} "${REPO}/framework")
 set(ENV{BIGA_DEPS_DIR} "${DEPS}")
-file(STRINGS "${dir}/cmake/biga/biga.cmake" old_line REGEX "^set\\(__biga_version ")
+file(STRINGS "${dir}/cmake/biga/internal/biga.cmake" old_line REGEX "^set\\(__biga_version ")
 string(REGEX REPLACE "^set\\(__biga_version ([^)]*)\\)$" "\\1" old_version "${old_line}")
+# The project's own files beside internal/ stay as they are.
+file(WRITE "${dir}/cmake/biga/deps.lock" "# mine\n")
+file(WRITE "${dir}/cmake/biga/patches/mine.patch" "mine\n")
+file(WRITE "${dir}/cmake/biga/user_presets/ana.json" "{}\n")
+file(APPEND "${dir}/cmake/biga/deps.cmake" "# mine\n")
+file(WRITE "${dir}/cmake/biga/internal/gone.cmake" "")
+file(GLOB_RECURSE own RELATIVE "${dir}/cmake" "${dir}/cmake/*")
+list(FILTER own EXCLUDE REGEX "^biga/internal/")
+foreach(file IN LISTS own)
+  file(SHA256 "${dir}/cmake/${file}" "sha_${file}")
+endforeach()
 run("${BIGA}" upgrade)
-file(STRINGS "${dir}/cmake/biga/biga.cmake" line REGEX "^set\\(__biga_version ")
-if(NOT line STREQUAL "set(__biga_version ${BIGA_VERSION})")
-  message(FATAL_ERROR "biga upgrade left cmake/biga/biga.cmake at '${line}', not ${BIGA_VERSION}")
+foreach(file IN LISTS own)
+  file(SHA256 "${dir}/cmake/${file}" sha)
+  if(NOT sha STREQUAL "${sha_${file}}")
+    message(FATAL_ERROR "biga upgrade changed cmake/${file}")
+  endif()
+endforeach()
+if(EXISTS "${dir}/cmake/biga/internal/gone.cmake")
+  message(FATAL_ERROR "biga upgrade left an old file in cmake/biga/internal/")
 endif()
-# The replaced cmake/biga/ is kept as it was, in cmake/biga_<old>.bak/.
-file(STRINGS "${dir}/cmake/biga_${old_version}.bak/biga.cmake" bak_line REGEX "^set\\(__biga_version ")
+file(REMOVE "${dir}/cmake/biga/deps.lock" "${dir}/cmake/biga/patches/mine.patch" "${dir}/cmake/biga/user_presets/ana.json")
+file(STRINGS "${dir}/cmake/biga/internal/biga.cmake" line REGEX "^set\\(__biga_version ")
+if(NOT line STREQUAL "set(__biga_version ${BIGA_VERSION})")
+  message(FATAL_ERROR "biga upgrade left cmake/biga/internal/biga.cmake at '${line}', not ${BIGA_VERSION}")
+endif()
+# The replaced cmake/biga/internal/ is kept as it was, in cmake/biga/internal_<old>.bak/.
+file(STRINGS "${dir}/cmake/biga/internal_${old_version}.bak/biga.cmake" bak_line REGEX "^set\\(__biga_version ")
 if(NOT bak_line STREQUAL old_line)
-  message(FATAL_ERROR "biga upgrade kept no cmake/biga_${old_version}.bak/biga.cmake of '${old_line}' (got '${bak_line}')")
+  message(FATAL_ERROR "biga upgrade kept no cmake/biga/internal_${old_version}.bak/biga.cmake of '${old_line}' (got '${bak_line}')")
 endif()
 # The format check: template_compat_format, as CI's compiler jobs lack the pinned clang-format.
 foreach(args "new util --static" "new app" "new geo --test" "build" "run app" "build --strict" "test" "list")

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.28)
 # Laid over the template (tests/prepare.cmake) next to the libs_with_deps
 # copy, which it nests.
-include(cmake/biga/biga.cmake)
+include(cmake/biga/internal/biga.cmake)
 
 biga_pre_project(BIGA_VERSION 0.1)
 project(nest)

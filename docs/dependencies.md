@@ -3,7 +3,7 @@
 How to use third-party libraries: fetched from git, installed on the system, or
 shipped as binaries.
 
-Declare them in `cmake/deps.cmake`:
+Declare them in `cmake/biga/deps.cmake`:
 
 ```cmake
 biga_import_dependency(fmt::fmt
@@ -37,7 +37,7 @@ biga add git@git.example.com:team/lib.git@v2.1    # any other git URL
 ```
 
 It fetches the library, looks up its CMake targets and checks that the project still
-configures. If something fails, `cmake/deps.cmake` stays as it was.
+configures. If something fails, `cmake/biga/deps.cmake` stays as it was.
 
 A repository can define several libraries. Then `biga add` asks which one you want:
 
@@ -63,7 +63,7 @@ name. Without a terminal, as in CI, it doesn't ask: it fails and lists the names
 
 Some libraries are fetched, but don't configure as they are: a package they need isn't
 installed, or they need an option. biga says why and asks whether to leave the block in
-`cmake/deps.cmake` anyway, for you to finish. `--keep` leaves it without asking:
+`cmake/biga/deps.cmake` anyway, for you to finish. `--keep` leaves it without asking:
 
 ```cmake
 # TODO: it doesn't configure yet, `biga config` says why. curl::curl is a guess: the name of its CMake target.
@@ -120,7 +120,7 @@ biga link util app                # one of your own libraries
 - They don't edit a target made inside an `if()`, a loop or a function. They tell you
   which line to change.
 - When nobody uses the dependency any more, the menus offer to remove it from
-  `cmake/deps.cmake` too. With arguments, biga only tells you.
+  `cmake/biga/deps.cmake` too. With arguments, biga only tells you.
 - Without a terminal, as in CI, they don't ask: they fail and list the choices.
 
 ## biga remove
@@ -129,7 +129,7 @@ biga link util app                # one of your own libraries
 biga remove fmt
 ```
 
-The opposite of `biga add`: it removes the dependency from `cmake/deps.cmake` and from
+The opposite of `biga add`: it removes the dependency from `cmake/biga/deps.cmake` and from
 every target that uses it, after asking. Without a name, it asks which one. Without a
 terminal, it doesn't ask.
 
@@ -158,12 +158,12 @@ biga update fmt@11.2.0    # to that version, older ones too
 biga update fmt glm
 ```
 
-- It changes the `TAG` in `cmake/deps.cmake`, one dependency at a time, and configures.
+- It changes the `TAG` in `cmake/biga/deps.cmake`, one dependency at a time, and configures.
   One that fails goes back to its version, and the others stay.
 - It doesn't build your code, only the dependencies that are
   [built once per machine](#build-dependencies-once), if you turned that on. Run
   `biga build` and `biga test` afterwards to see if your code needs changes.
-- If `TAG` is a branch, it moves to the branch's last commit in `cmake/deps.lock`.
+- If `TAG` is a branch, it moves to the branch's last commit in `cmake/biga/deps.lock`.
 - It leaves alone a `TAG` that is a commit, comes from a variable or is inside an `if()`,
   and says so.
 - Without a terminal, as in CI, `biga update` changes nothing: it lists the updates and
@@ -202,7 +202,7 @@ fmt::fmt 12.2.1
   installed library uses that dependency, add the import to the library's `DEPS` too:
   otherwise it isn't installed.
 - `--json` gives scripts the same, tests included: each target and dependency has an
-  `id`, and `uses` lists the ones it uses. `declared` is whether your `cmake/deps.cmake`
+  `id`, and `uses` lists the ones it uses. `declared` is whether your `cmake/biga/deps.cmake`
   has it. `biga list --json` gives the targets and the presets alone.
 - What was already drawn says `(above)`. Tests appear only with `--who`, or when you name
   one.
@@ -222,7 +222,7 @@ read it in the dependency's CMake files and can't tell if that part runs.
 
 **One copy.** If a dependency downloads a library that you import too, it gets yours
 instead of failing with `cannot create target`. This works for `FetchContent` and CPM.
-Your import must come first in `cmake/deps.cmake`: configure tells you if it doesn't.
+Your import must come first in `cmake/biga/deps.cmake`: configure tells you if it doesn't.
 
 With CPM, or if the dependency calls `FetchContent_Populate` and `add_subdirectory`, it
 gets your library's targets but not its source files. If it needs those too, turn this off
@@ -230,7 +230,7 @@ with `-D BIGA_DEPS_ONE_COPY=OFF`, and keep only one of the two.
 
 Two rare cases still fail when several dependencies download the library and the first of
 them does it only if its targets are missing. Move that one after the others in
-`cmake/deps.cmake`:
+`cmake/biga/deps.cmake`:
 
 - `Content <name> already populated`: a later one calls `FetchContent_Populate` without
   checking `<name>_POPULATED`.
@@ -255,6 +255,74 @@ yours imported first:
 biga_import_dependency(spdlog::spdlog ... OPTIONS SPDLOG_FMT_EXTERNAL=ON)
 ```
 
+## A dependency that searches the system
+
+Some libraries don't download what they need: they search for it with `find_package`. That
+finds the system's copy, not the one you import, and your program gets two:
+
+```
+biga warning: Vorbis::vorbis uses the system's Ogg 1.3.5 (/usr/lib/x86_64-linux-gnu/libogg.so), not
+your Ogg::ogg v1.3.6: a program with both has two copies of it, which may not link or fail at run
+time. It searches for it in CMakeLists.txt:65. [...]
+```
+
+If the system has none, the library is built without it, or its configure stops with
+`Could NOT find ...`. Before that, configure shows this line:
+
+```
+-- If Vorbis::vorbis searches for Ogg (find_package, CMakeLists.txt:65), it gets the system's or none,
+not your Ogg::ogg
+```
+
+biga only warns, because each library needs its own answer. Go to the line that it names,
+see what the library does with the result, and choose one of these three. In all of them,
+your import comes first in `cmake/biga/deps.cmake`.
+
+**1. An option of the library.** Some have one to use a target that is already there, or to
+turn off the part that you don't need. It is the simplest one if it exists:
+
+```cmake
+biga_import_dependency(spdlog::spdlog ... OPTIONS SPDLOG_FMT_EXTERNAL=ON)
+biga_import_dependency(freetype::freetype ... OPTIONS FT_DISABLE_HARFBUZZ=ON)
+```
+
+**2. A patch** that replaces the search with your target. Vorbis has this line, and links
+`${OGG_LIBRARIES}`:
+
+```cmake
+find_package(Ogg REQUIRED)
+```
+
+`cmake/biga/patches/vorbis.cmake`:
+
+```cmake
+set(file "${BIGA_DEP_SOURCE_DIR}/CMakeLists.txt")
+file(READ "${file}" text)
+string(REPLACE "find_package(Ogg REQUIRED)" "set(OGG_LIBRARIES Ogg::ogg)" text "${text}")
+file(WRITE "${file}" "${text}")
+```
+
+```cmake
+biga_import_dependency(Ogg::ogg GITHUB xiph/ogg TAG v1.3.6)
+biga_import_dependency(Vorbis::vorbis GITHUB xiph/vorbis TAG v1.3.7
+  PATCH ${CMAKE_CURRENT_LIST_DIR}/patches/vorbis.cmake)
+```
+
+The name to `set` is the one that the library links or includes: look for it after its
+`find_package`. If it links a target, such as `Ogg::ogg`, remove the `find_package` line and
+set nothing.
+
+**3. The system's copy for both.** If you don't need your own version, don't import it:
+
+```cmake
+biga_find_dependency(MbedTLS::mbedtls)
+```
+
+If you give it yours with a `Find<name>.cmake` of your project, in `CMAKE_MODULE_PATH`,
+configure doesn't show the line above, and warns only if the library still gets the system's.
+
+With `BIGA_DEPS_CACHE`, a library built in the cache isn't checked.
+
 ## Keywords of biga_import_dependency
 
 | Keyword | |
@@ -270,10 +338,11 @@ biga_import_dependency(spdlog::spdlog ... OPTIONS SPDLOG_FMT_EXTERNAL=ON)
 | `BUILD_TYPE` | Another build type for this one: [Deps build as your project](#deps-build-as-your-project). |
 | `COMPILERS` | Minimum compiler versions, checked before fetching: `GNU=13 Clang=18`. |
 | `PACKAGE` | Its `find_package` name, if it isn't the part before `::`. |
+| `COMPONENTS` | The components that your project's package asks it for, if `find_package` needs them named: [Dependencies in the package](install.md#a-dependency-that-needs-its-components-named). |
 | `INSTALL_HEADERS` | biga installs its headers, instead of running its install rules. With directories or files after it, only those and what they include: `INSTALL_HEADERS Eigen unsupported`. For header-only libraries. |
 | `DEV` | Only your `tests/` and `examples/` use it: [Only for tests](#only-for-tests). |
 | `CACHE` | `OFF`: built in your project, not [once per machine](#build-dependencies-once). |
-| `DUPLICATE_OK` | No warning if several shared libraries have a copy: [One copy per shared lib](targets.md#one-copy-per-shared-lib). |
+| `DUPLICATE_OK` | No warning if several shared libraries have a copy of it, whoever links it: [One copy per shared lib](targets.md#one-copy-per-shared-lib). |
 
 ### Only for tests
 
@@ -312,14 +381,26 @@ the name:
 biga_import_dependency(SDL3::SDL3 GITHUB libsdl-org/SDL TAG release-3.2.0)
 ```
 
-To use two targets of the same repository, import it twice. Put `OPTIONS` and
-`BUILD_TYPE` in the first import: it is the one that configures the library, and biga
-warns if a later one asks for something else.
+To use several targets of the same repository, write them all:
+
+```cmake
+biga_import_dependency(SFML::Graphics SFML::Audio GITHUB SFML/SFML TAG 3.0.2)
+```
+
+The rest of the line is for all of them. `biga_find_dependency` takes several too, for a
+package of the system.
+
+If one of them needs something of its own, such as `INCLUDE_DIR`, import the repository
+again. **The first import is the one that counts.** A later one only needs where the library
+comes from: it takes the rest (`TAG`, `SUBMODULES`, `PATCH`, `OPTIONS`, `BUILD_TYPE`) from the first.
+If it says something else, biga warns and keeps what the first one says.
 
 If biga can't find the include directory, configure stops and asks for `INCLUDE_DIR`. This
-happens when a library has no CMake target, or its target declares no directory or
-several, as zlib (`INCLUDE_DIR .`) and enet (`INCLUDE_DIR include`). `biga add` finds many
-of them and writes it; for the rest, `biga add --include-dir <dir>`.
+happens when a library has no CMake target, or its target declares no directory, as enet
+(`INCLUDE_DIR include`). `biga add` finds many of them and writes it; for the rest, `biga add
+--include-dir <dir>`. If the target declares several, you get them all. It only asks which one
+if biga has to install the headers itself (`INSTALL_HEADERS`, or a library without install
+rules).
 
 ## Options
 
@@ -343,9 +424,23 @@ library only:
 OPTIONS BUILD_SHARED_LIBS=ON
 ```
 
-`-D BUILD_SHARED_LIBS=ON` changes the default of all of them. Don't use a plain
-`set(BUILD_SHARED_LIBS ...)`: it hides the `OPTIONS` of every library after it, and
-configure warns.
+To choose for all of them, in the root `CMakeLists.txt`:
+
+```cmake
+set(BIGA_DEPS_SHARED OFF)   # before biga_post_project()
+```
+
+It is an [option](configuration.md#customizing), so `-D BIGA_DEPS_SHARED=ON` changes it for
+one build. What decides, from the first to the last:
+
+1. `BUILD_SHARED_LIBS` in the library's `OPTIONS`.
+2. `BIGA_DEPS_SHARED`.
+3. `-D BUILD_SHARED_LIBS=...`. Many projects use it to choose what they build themselves. With
+   `BIGA_DEPS_SHARED` set it doesn't change your dependencies, and configure says so.
+4. The library's own default.
+
+Don't use a plain `set(BUILD_SHARED_LIBS ...)`: it hides the `OPTIONS` of every library after
+it, and configure warns.
 
 `BUILD_TESTING` works the same way: set it for each library that needs it.
 
@@ -366,7 +461,8 @@ find_program(NASM nasm REQUIRED)
 ### Warnings from dependencies
 
 biga hides the compiler warnings and configure messages of your dependencies, but not
-their errors. `biga build --deps-warnings` shows them.
+their errors. `biga build --deps-warnings` shows them. CMake's own warnings about their files,
+such as an old `cmake_minimum_required`, still show.
 
 ## Where sources are
 
@@ -406,7 +502,7 @@ They are in `~/.biga/cache`, or in `BIGA_DEPS_CACHE_DIR`: the sources in `src/` 
 built ones in `pkg/`. The headers are read-only, as all your projects use them.
 
 Without network, configure works if the sources are already there or in `.deps/`. A `TAG`
-that isn't in `cmake/deps.lock` is then the commit it was last time.
+that isn't in `cmake/biga/deps.lock` is then the commit it was last time.
 
 Nothing deletes old ones by itself. `biga clean --deps-cache` lists those that no project
 has used in 90 days, or in `--days <n>`, for you to unmark the ones to keep, and deletes
@@ -491,7 +587,7 @@ biga_import_dependency(fmt::fmt
 ```
 
 A patch is a git diff (`.patch`, `.diff`) or a CMake script (`.cmake`). See
-[cmake/patches/README.md](../template/cmake/patches/README.md) in your project for how
+[cmake/biga/patches/README.md](../template/cmake/biga/patches/README.md) in your project for how
 to write them.
 
 ### A library without CMake
@@ -499,7 +595,7 @@ to write them.
 Write its `CMakeLists.txt` from a `.cmake` patch:
 
 ```cmake
-# cmake/patches/noise.cmake
+# cmake/biga/patches/noise.cmake
 file(WRITE "${BIGA_DEP_SOURCE_DIR}/CMakeLists.txt" [=[
 cmake_minimum_required(VERSION 3.28)
 project(noise CXX)
@@ -517,6 +613,22 @@ Then add `PATCH ${CMAKE_CURRENT_LIST_DIR}/patches/noise.cmake` to its
 
 `BIGA_DEP_SOURCE_DIR` is where the library is while the script runs. It is a temporary
 directory, so use relative paths in the files you write.
+
+### Libraries made of loose objects
+
+Some libraries are an `add_library(<name> OBJECT ...)`: compiled files (`.o`, `.obj`) that are never put
+together in a library file. Import them as any other. Configure says so:
+
+```
+-- From fetch -> pl::libpl  (target libpl)  (loose objects, in each target with it in its DEPS)
+```
+
+As in plain CMake, the objects go inside each target that has it in its `DEPS` or
+`PRIVATE_DEPS`, and not in the ones that link that target. If a SHARED library of yours has it,
+don't list it again in what links that library: each would have a copy, with its own global variables.
+
+Many libraries with an `OBJECT` target also have a normal one, such as Capstone's
+`capstone_static`. Use that one if you can: only the parts you use go in your program.
 
 ## Deps build as your project
 
@@ -583,7 +695,7 @@ biga add --system VulkanHeaders --target Vulkan::Headers   # named unlike its pa
 It writes a line like these, which you can also write by hand:
 
 ```cmake
-# cmake/deps.cmake
+# cmake/biga/deps.cmake
 biga_find_dependency(Qt6::Widgets VERSION 6.5 COMPONENTS Widgets)
 biga_find_dependency(Qt6::Network VERSION 6.5 COMPONENTS Network)
 biga_find_dependency(OpenSSL::SSL)
@@ -604,6 +716,10 @@ biga_make_exe(app DEPS Qt6::Widgets Qt6::Network OpenSSL::SSL)
 | `DEV` | Only your `tests/` and `examples/` use it: [Only for tests](#only-for-tests). |
 | `OPTIONAL` | If it isn't found, go on without the target. Check with `if(TARGET ...)`. |
 
+A `Find<package>.cmake` of your own works too, if it makes a target. Add its directory to `CMAKE_MODULE_PATH` in
+`cmake/biga/deps.cmake`. It must set `<package>_FOUND`, as `find_package_handle_standard_args`
+does.
+
 If the package isn't found, configure stops and shows the versions it saw. If the
 package is there but the target isn't, it lists the package's targets. Usually a
 component is missing.
@@ -615,6 +731,39 @@ biga doesn't patch, lock or install these packages. Whoever uses your installed 
 needs them too: see [Install and package](install.md#dependencies-in-the-package).
 
 For Qt, see also [Qt](targets.md#qt).
+
+### Libraries without a CMake package
+
+Many system libraries come without one. `biga add --system` adds them too:
+
+```
+$ biga add --system LibUSB
+biga: LibUSB has no CMake target: found by its file, usb-1.0, and its header, libusb-1.0/libusb.h
+Added LibUSB::LibUSB to cmake/biga/deps.cmake (found 1.0.27)
+```
+
+It asks this machine's `pkg-config` for the file and the directory, and looks in your code for
+the header you include. If it can't tell, it asks you both. The line that it writes doesn't
+use `pkg-config`, so it works on any system:
+
+```cmake
+biga_find_dependency(LibUSB::LibUSB LIBRARY usb-1.0 HEADER libusb.h INCLUDE_DIR libusb-1.0)
+```
+
+| Argument | |
+|---|---|
+| The first one | The name you want for it in `DEPS`, `<name>::<name>`. |
+| `LIBRARY` | The name of its file, without `lib` and the extension: `usb-1.0` for `libusb-1.0.so`. If it changes between systems or versions, write all of them: `botan-3 botan-2`. The first that is there is used. |
+| `HEADER` | What your `#include` says. |
+| `INCLUDE_DIR` | Only if that doesn't start in `include/` itself: the directory in it. It can be several, too. |
+
+- `COMPILERS`, `DEV` and `OPTIONAL` work as above. `VERSION` doesn't: a file doesn't tell its
+  version.
+- It is one file. For a library with several, write a `Find<package>.cmake` that makes a target.
+- To look in another place, add it to `CMAKE_PREFIX_PATH` in a
+  [personal preset](configuration.md#personal-presets).
+- On Windows, its DLL isn't copied next to your program.
+- If your installed library has it in `DEPS`, your package looks for it in the same way.
 
 ### vcpkg and Conan
 
@@ -732,8 +881,11 @@ biga_runtime_files(third_party/fonts/ui.ttf DESTINATION fonts)     # bin/fonts/u
 ```
 
 They are copied again when they change. Call it in a target's `CMakeLists.txt`, and
-`biga run` for that target always has them. In `cmake/deps.cmake`, a full build copies
+`biga run` for that target always has them. In `cmake/biga/deps.cmake`, a full build copies
 them.
+
+They are installed if the target of that `CMakeLists.txt` is. Those of a test, or of a
+target with `NO_INSTALL`, stay in the build: a test's data and keys never go in your package.
 
 ### Files your build creates
 
@@ -769,7 +921,7 @@ submodule, if the dependency has an option to use an outside copy.
 
 ## Lock file
 
-Configure writes the exact commit of each dependency to `cmake/deps.lock`. Commit this
+Configure writes the exact commit of each dependency to `cmake/biga/deps.lock`. Commit this
 file. Everyone then builds the same code, even if a tag moves or `TAG` is a branch.
 
 - **To update a branch**, use [`biga update`](#biga-update).
@@ -777,7 +929,7 @@ file. Everyone then builds the same code, even if a tag moves or `TAG` is a bran
   configure fetches it again.
 - **If you change a URL or a `TAG`**, its line is updated for you.
 - **A dependency inside `if(WIN32)`** keeps its line when you configure on another system.
-  That works for imports written in a `.cmake` file of the project's `cmake/` directory.
+  That works for imports written in a `.cmake` file of the project's `cmake/` or `cmake/biga/` directory.
 - **If configure says the lock is stale**, the tag was moved and the server doesn't give
   the old commit any more. Delete the line.
 
@@ -808,22 +960,22 @@ builds, it still can. Like the other checks, it stays on in that build directory
 
 ```sh
 biga vendor                  # or: cmake --preset debug -D BIGA_VENDOR=ON
-git add cmake/vendor
+git add cmake/biga/vendor
 ```
 
-It copies the sources of your dependencies into `cmake/vendor/`. Once you commit them,
+It copies the sources of your dependencies into `cmake/biga/vendor/`. Once you commit them,
 the project builds from a clone without network, even if a library's repository is gone.
 
 - They are the original files, byte by byte. Only `.gitignore` and `.gitattributes` get
   `.vendored` added to their names, so that your git doesn't apply them.
-- Your patches stay in `cmake/patches/`, and are applied when configure takes the sources
+- Your patches stay in `cmake/biga/patches/`, and are applied when configure takes the sources
   from there.
 - Don't edit them: configure stops if they aren't what `biga vendor` wrote, and running it
   again mends them. For changes, use a [patch](#changing-a-dependency).
 - `biga add`, `biga update` and `biga remove` keep it up to date: commit what they change
-  there. After changing `cmake/deps.cmake` by hand, run `biga vendor` again. Until then,
+  there. After changing `cmake/biga/deps.cmake` by hand, run `biga vendor` again. Until then,
   configure fetches what is new, and warns.
-- To stop using it, delete `cmake/vendor/`.
+- To stop using it, delete `cmake/biga/vendor/`.
 - It has the dependencies of the system you run it on. Run it on each one if they differ:
   it keeps the rest.
 - What a dependency downloads by itself isn't there. `biga vendor` names what it gets with

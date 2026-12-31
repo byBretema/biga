@@ -4,6 +4,125 @@ biga follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a biga accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.19.0
+
+From moving five known projects, spdlog, SFML, Drogon, KeePassXC and ImHex, to biga (`reviews/`).
+
+Breaking:
+- Everything of biga's in a project is in `cmake/biga/`, as `cmake/deps.cmake` is a name that
+  projects already use. biga doesn't look in the old places: until you move the files, `biga` says
+  "not in a biga project", `biga upgrade` too. Don't run `biga init` there. To move a project:
+  1. In `cmake/`, move `deps.cmake`, `deps.lock`, `doxygen.cmake`, `patches/` and `vendor/` into
+     `cmake/biga/`, and `presets/users/` to `cmake/biga/user_presets/`. Delete `cmake/presets/`.
+  2. Replace `cmake/biga/biga.cmake` and `cmake/biga/presets.json` with the `cmake/biga/internal/`
+     of a new project: `biga init tmp`, in another directory, makes one. Take also its `README.md` of
+     `patches/` and `user_presets/`.
+  3. Write the new paths in `CMakeLists.txt` (`include(cmake/biga/internal/biga.cmake)`),
+     `CMakePresets.json` (`cmake/biga/internal/presets.json`), and `CMakeUserPresets.json` if you
+     have one.
+  4. In `deps.cmake`, `CMAKE_CURRENT_LIST_DIR` is now `cmake/biga/`: check the paths that use it,
+     such as `CMAKE_MODULE_PATH`.
+  5. Once it builds, write `biga_pre_project(BIGA_VERSION 0.19)`.
+- `biga user` is `biga user-preset`.
+- `biga upgrade` and `biga init` replace only `cmake/biga/internal/`.
+- `BIGA_CXX_STANDARD` is the standard your targets compile with, not the oldest one: with 17,
+  a compiler whose default is newer now uses C++17. A dependency that needs a newer one still
+  raises it.
+- A library with its own `Export.hpp`, in any case, stops configure, as `export.hpp` did:
+  Windows and macOS take one for the other. `EXPORTS OWN` allows it.
+- `biga_find_dependency` stops when the package's find module makes the target but says that it
+  found nothing. With `OPTIONAL` it warns: check `<package>_FOUND`.
+- `biga_runtime_files` installs the files only if their target is installed. A test's data, and its
+  private keys, went in the package.
+- A `MODULE` with a symbol that nothing it links has doesn't build. If it is of the program that
+  loads it, add `UNDEFINED_OK`.
+- A `SHARED` library that you build in a subdirectory of `bin/`, such as `bin/plugins/`, is installed
+  there, as a `MODULE` was. The others are still installed in `lib/`.
+- `find_package(<project>)` runs every `.cmake` file that the project installs next to its package,
+  for its CMake functions. Install in a subdirectory a script that is for `cmake -P`.
+- What dependencies put in `share/doc/` isn't installed, except licenses.
+- Generated headers in `BIGA_GENERATED_DIR` under a library's include path (`<project>/<library>/`)
+  are installed with it. Name the private ones in `PRIVATE_HEADERS`.
+
+Added:
+- `ONLY_WINDOWS`, `ONLY_LINUX`, `ONLY_BSD`, `ONLY_MACOS` and `ONLY_UNIX`: the files of a target that
+  only that system compiles. In `DEPS`, `bsd:` is new.
+- Several targets of a repository in one `biga_import_dependency`, and of a package in one
+  `biga_find_dependency`. A later import of a repository can leave out its `TAG`, `PATCH`,
+  `SUBMODULES`, `OPTIONS` and `BUILD_TYPE`: the first one's are used.
+- `biga self update` says when the new release may break your projects, with its changelog.
+- `INCLUDE_PREFIX .`: headers included by their path in the library's directory.
+- A warning when `cmake/biga/internal/` was edited. `biga upgrade` puts its files back.
+- `biga_find_dependency(... LIBRARY ... HEADER ...)`: a system library without a CMake package. `biga
+  add --system` writes the line.
+- `biga_make_test(... LAUNCHER ...)`: the program that starts a test, such as `dbus-run-session`.
+- `biga_make_lib(... EXPORTS OWN)` keeps the code's own export macro, and `EXPORTS ALL` exports
+  everything. Neither generates `export.hpp`.
+- `PRIVATE_HEADERS`: headers that aren't installed. `verify_headers` fails if a public one
+  includes one.
+- `INCLUDE_PREFIX`: a published library moved to biga keeps the includes of its users. Only for
+  that: see "Migrating a project".
+- `biga_make_test(... ARGS ...)`: the test program's arguments.
+- `biga_make_test(... NO_CTEST)`: for `catch_discover_tests` and `gtest_discover_tests`. `biga test
+  <name>` runs its cases.
+- `biga_make_manual_test`: a test that needs a server or a person. It is built, and run with
+  `biga run`, not by `ctest`.
+- `BIGA_DEPS_SHARED`: `OFF` makes all dependencies static, `ON` shared, whatever `BUILD_SHARED_LIBS`
+  is for your own libraries.
+- A warning when a dependency's `find_package` gets the system's copy of a library that you
+  import, or none, and the docs of what to do: "A dependency that searches the system".
+- `<project>_INSTALL`: a CMake project that has yours with `add_subdirectory()` installs it whole,
+  with its package and dependencies. `<project>_INSTALL_DEPS=OFF` leaves the dependencies out,
+  also in a project of its own.
+- `biga_import_dependency(... COMPONENTS ...)`: for a dependency whose package needs them named, such
+  as zlib's static library.
+- `biga_setup_export(PKGCONFIG)`: a `.pc` file for each installed library.
+- `biga migrate-check <old library> <new library>`: the symbols the new one no longer exports.
+- `verify_headers` says how many headers of each library it checked, and which it can't.
+
+Changed:
+- New projects have no `vendor/` directory. One you make works as before.
+- `biga_import_dependency` doesn't ask for `INCLUDE_DIR` when the library's target declares several
+  directories: you get them all.
+- `DUPLICATE_OK` is for the library, and what it uses of its own repository, whoever links it.
+  Another dependency that linked it brought the warning back. What it uses of other repositories
+  isn't covered now: you may see a new warning, which was hidden.
+
+Fixed:
+- A dependency that is an `OBJECT` library wasn't linked. In a MODULE nothing said so until the
+  program loaded it. Its objects now go in each target with it in its `DEPS`. If you added them with
+  `$<TARGET_OBJECTS:...>`, you can remove that.
+- A dependency with no CMake package, but with a library inside that has one, stopped the
+  project's install.
+- Qt tests with their class in a header beside each `.cpp` didn't link with `biga_make_tests`: a
+  header with a test's name is only that test's.
+- A find module that finds the library and makes no target: the error named other packages'
+  targets. It says what to write.
+- A warning about `add_test()` in `tests/`, if there was a `tests/common/`.
+- A static library that uses a dependency with no CMake package, such as Brotli, couldn't be
+  installed. The dependency's libraries go in your project's package.
+- `INTERNALS_OF` a library with `windows:` or `linux:` in its `DEPS` wrote a build that didn't
+  start: `bad $-escape`.
+- `verify_headers` took the C library's headers for a dependency's, if its find module gives
+  `/usr/include`.
+- `EXCLUDE dir/` and `EXCLUDE ./dir` left nothing out, and said nothing. They are `dir`.
+- `verify_headers` failed if `PRIVATE_HEADERS` named a generated header.
+- A biga project inside one that already had one of its dependencies didn't configure: it brought
+  a second copy, with the same target names. It uses the parent's.
+- A biga project installed as a dependency, with a `SHARED` library or a `MODULE` that nothing links,
+  stopped the install: "cannot find". They are built.
+- `find_package(<project> COMPONENTS <library>)` failed. Each library is a component.
+- The package of a static library lacked the dependencies that its dependencies use, or looked
+  for them too late.
+- The package didn't have the project's own `Find<name>.cmake` files, which it uses.
+- `cmake/biga/deps.lock` lost the lines of dependencies imported in a `foreach`
+  (`Vorbis::${lib}`) when they weren't imported on that system.
+- `biga_find_dependency` ran the find module again for each target of a package. Many fail then, or
+  need a check for it.
+- `biga link` and `biga unlink` took the words after `ARGS`, `EXPORTS`, `PRIVATE_HEADERS` and
+  `INCLUDE_PREFIX` for dependencies.
+- The configure log's library names have the build type's suffix (`DEBUG_POSTFIX`).
+
 ## 0.18.1
 
 Changed:

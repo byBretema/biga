@@ -30,6 +30,55 @@ biga_setup_export(COMPATIBILITY SameMinorVersion)
 It takes CMake's modes: `SameMajorVersion` (the default), `SameMinorVersion`,
 `AnyNewerVersion` and `ExactVersion`.
 
+Each library is also a component. `find_package(myproj REQUIRED COMPONENTS util)` stops if
+the package has no `util`, and lists the ones it has.
+
+## Using it without CMake
+
+Other build systems find libraries with `pkg-config`. This installs a `.pc` file for each
+of your libraries, in `lib/pkgconfig/`:
+
+```cmake
+biga_setup_export(PKGCONFIG)
+```
+
+```sh
+export PKG_CONFIG_PATH=<install tree>/lib/pkgconfig
+c++ main.cpp $(pkg-config --cflags --libs myproj_util)
+```
+
+- Each one is named like the library's file, without `lib` and the extension.
+- It lists all the user must link, with the libraries the package bundles. `--static` isn't
+  needed.
+- The install tree can be moved.
+- With `SHARED` libraries in a directory where the system doesn't look, the program also needs
+  their path to start: `LD_LIBRARY_PATH`, or `-Wl,-rpath,<install tree>/lib` when it is linked.
+- A definition with quotes or spaces, such as `NAME="a b"`, comes escaped. Makefiles and Meson
+  read it right. In a shell, `$(pkg-config ...)` doesn't: use `eval`.
+- System packages found with `biga_find_dependency()` are written as they were on your
+  machine. Build the package on a system like the user's.
+
+## Installing somewhere else
+
+`biga install` and `cmake --install` use the preset's `installDir`, `.install/<preset>/`.
+To install in another place once, give it then:
+
+```sh
+cmake --install .build/release --prefix /opt/myproj
+```
+
+To always use another one, write it in a preset of yours, in `CMakePresets.json`:
+
+```json
+"configurePresets": [
+  {"name": "package", "inherits": "release", "installDir": "/usr"}
+]
+```
+
+Don't use `-D CMAKE_INSTALL_PREFIX=/usr`: `installDir` puts its own back the next time the
+preset configures. You need the preset if your code has the path in it, through
+`CMAKE_INSTALL_FULL_DATADIR` or the like, because `--prefix` comes too late for that.
+
 ## What is installed
 
 Every executable and library in `projects/`, with two exceptions:
@@ -108,7 +157,11 @@ A project with only executables gets no package even without `NO_PACKAGE`.
 - If the consumer already loaded another version of a compiled dependency,
   configure stops and names both versions.
 - Packages found with [`biga_find_dependency()`](dependencies.md#system-packages)
-  aren't bundled. The package looks for them again on the consumer's machine.
+  aren't bundled. The package looks for them again on the consumer's machine. If you found
+  one with a `Find<name>.cmake` of your own, in `CMAKE_MODULE_PATH`, it goes in the package.
+- A dependency that your dependencies use, and you don't, is bundled too.
+- `-D <project>_INSTALL_DEPS=OFF` bundles none: the package looks for them on the consumer's
+  machine.
 - For packages you found with a plain `find_package()`, say so:
   `biga_setup_export(PACKAGES Qt6)`.
 
@@ -131,6 +184,9 @@ share/licenses/zlib/LICENSE
 
 `-D BIGA_INSTALL_LICENSES=OFF` turns it off.
 
+The rest of what a dependency puts in `share/doc/` (manuals, PDFs) isn't installed, nor its
+man pages. A license there stays: biga knows it by its file's name.
+
 ### "requires target ... that is not in any export set"
 
 CMake prints this when a dependency of an installed library has no install rules.
@@ -144,6 +200,60 @@ do one of these:
   need it.
 
 Header-only dependencies don't have this problem: biga installs their headers itself.
+Neither do those that install their libraries without a CMake package, such as Brotli.
+
+### A dependency without a CMake package
+
+If a dependency installs its libraries but no package, `find_package` can't find them. biga
+puts them in your project's package, and says so in the `Export` section. Whoever uses your
+library needs nothing else.
+
+A library can be in one package only. If two biga projects, one inside the other, install
+libraries that use that dependency, configure stops: give it a package with `PATCH` in its
+import, or have it in `PRIVATE_DEPS` of a SHARED library in one of them.
+
+### A dependency that needs its components named
+
+Some packages don't create their targets unless `find_package` names them. Your project
+builds, and whoever uses its package gets an error. With only zlib's static library:
+
+```
+Target ZLIB::ZLIB not created [...] specify COMPONENTS static
+```
+
+Give them in the import, and your package asks for them:
+
+```cmake
+biga_import_dependency(ZLIB::ZLIBSTATIC GITHUB madler/zlib TAG v1.4
+  OPTIONS ZLIB_BUILD_SHARED=OFF
+  COMPONENTS static)
+```
+
+## CMake functions for your users
+
+If your library comes with CMake functions, install their file next to the package.
+`find_package(myproj)` loads it, after your targets:
+
+```cmake
+install(FILES cmake/MyprojTools.cmake
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/myproj COMPONENT Development)
+```
+
+Every `.cmake` file there is loaded, except find modules (`Find<name>.cmake`) and other packages'
+(`<name>Config.cmake`). Install in a subdirectory one that your users have to `include()`
+themselves.
+
+## Inside another project
+
+A project that has yours with `add_subdirectory()` installs only what its executables load.
+With `<project>_INSTALL` it installs yours whole:
+[Installing it with the parent](subprojects.md#installing-it-with-the-parent).
+
+If your project had an option for this with another name, keep it:
+
+```cmake
+set(myproj_INSTALL ${MYPROJ_INSTALL})   # before biga_setup_export()
+```
 
 ## Moving, signing and sanitizers
 

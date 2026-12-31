@@ -42,14 +42,22 @@ If you create a directory by hand, add it to `projects/CMakeLists.txt`:
 | `DEPS` | all | What the target uses: [Linking](#linking). |
 | `PRIVATE_DEPS` | `SHARED`, `STATIC` | What only the `.cpp` files use: [Linking](#linking). |
 | `EXCLUDE` | all | Files or directories to leave out: [Which files are compiled](#which-files-are-compiled). |
+| `ONLY_WINDOWS`, `ONLY_LINUX`, `ONLY_BSD`, `ONLY_MACOS`, `ONLY_UNIX` | all | Files of one system: [Files of one system](#files-of-one-system). |
 | `LTO ON` or `LTO OFF` | compiled targets | Link-time optimization of this target: [LTO](#lto). |
 | `PCH` | compiled targets | Precompiled headers: [Precompiled headers](#precompiled-headers). |
 | `GUI` | executables | A desktop app: [Desktop apps](#desktop-apps). |
 | `NO_INSTALL` | executables, libraries | Built, but not installed: [What is installed](install.md#what-is-installed). |
 | `INSTALL` | libraries | Installed even if only `NO_INSTALL` targets use it. |
+| `UNDEFINED_OK` | `MODULE` | It uses symbols of the program that loads it: [Plugins](#plugins). |
 | `VERSION <x.y.z>`, `VERSION OFF` | `SHARED` | Its own version, or none: [Version of SHARED libraries](#version-of-shared-libraries). |
 | `DUPLICATE_OK` | `STATIC` | No warning about its copies: [One copy per shared lib](#one-copy-per-shared-lib). |
-| `LEGACY_INCLUDES` | libraries | Old include paths keep working: [Old include paths](#old-include-paths). |
+| `EXPORTS OWN`, `EXPORTS ALL` | `SHARED`, `STATIC` | The code has its own export macro, or none: [Code with its own way to export](#code-with-its-own-way-to-export). |
+| `PRIVATE_HEADERS` | `SHARED`, `STATIC` | Headers that aren't for the library's users: [Private headers](#private-headers). |
+| `LEGACY_INCLUDES` | libraries, not `MODULE` | Old include paths keep working: [Old include paths](#old-include-paths). |
+| `INCLUDE_PREFIX` | installed libraries | Only for a published library you move to biga: [Includes your users already write](migrating.md#includes-your-users-already-write). |
+| `ARGS` | `biga_make_test` | The test program's arguments: [Tests](#tests). |
+| `LAUNCHER` | `biga_make_test` | The program that starts the test: [Tests](#tests). |
+| `NO_CTEST` | `biga_make_test` | You add its tests to `ctest` yourself: [Tests](#tests). |
 | `INTERNALS_OF` | `biga_make_test` | A library's unexported code: [Testing unexported code](#testing-unexported-code). |
 
 ## Linking
@@ -76,8 +84,8 @@ only:
 biga_make_lib(audio SHARED PRIVATE_DEPS windows:winmm macos:"-framework Cocoa" linux:${CMAKE_DL_LIBS})
 ```
 
-The prefixes are `windows:`, `linux:`, `macos:` and `unix:` (anything but
-Windows). `linux:${CMAKE_DL_LIBS}` is what code using `dlopen` needs on older
+The prefixes are `windows:`, `linux:`, `bsd:`, `macos:` and `unix:`, which is all but
+Windows: [What each system word means](#what-each-system-word-means). `linux:${CMAKE_DL_LIBS}` is what code using `dlopen` needs on older
 Linux systems.
 
 For packages with CMake support, such as Qt or OpenSSL, see
@@ -129,6 +137,21 @@ without conflict.
 Inside the library, relative includes (`"vec.hpp"`) and includes from its own
 directory (`"geo/vec.hpp"`) work too.
 
+### Private headers
+
+Every header of a library is installed, and must compile on its own. Say which ones are
+only for the library's own code:
+
+```cmake
+biga_make_lib(util SHARED PRIVATE_HEADERS detail *Impl.hpp)
+```
+
+It takes the same patterns as `EXCLUDE`: files, or a directory. They also apply to the
+library's [generated headers](#generated-headers). Your project's targets can
+still include them, but they aren't installed, `biga doc` leaves them out, and
+[`verify_headers`](#checking-includes) doesn't compile them. It fails if a public header
+includes one, because users of the installed library don't have it.
+
 ## Exporting symbols
 
 A SHARED library exports only what you mark with its macro,
@@ -146,17 +169,39 @@ empty, so changing the kind needs no code change.
 An `undefined reference` to one of your own functions usually means it isn't
 marked.
 
-### Code without export macros
+### Code with its own way to export
 
-Code written only for Linux often has no such macros. Set this after
-`biga_post_project()` to export everything:
+In a new library, use biga's macro. Existing code may already have an answer, and `EXPORTS`
+keeps it. With either value biga doesn't generate `export.hpp`, so your library can have a
+header with that name.
+
+| | Use it when | What is exported |
+|---|---|---|
+| `EXPORTS OWN` | The code has its own export macro. | What that macro marks. |
+| `EXPORTS ALL` | The code has no macro, such as code written only for Linux. | Everything. |
 
 ```cmake
-set(CMAKE_CXX_VISIBILITY_PRESET default)
-set(CMAKE_VISIBILITY_INLINES_HIDDEN OFF)
+biga_make_lib(Audio SHARED EXPORTS OWN)
+set_target_properties(${BIGA_TARGET} PROPERTIES DEFINE_SYMBOL AUDIO_EXPORTS)
 ```
 
-Windows DLLs still export only what is marked.
+`DEFINE_SYMBOL` is what the code's macro looks for while the library itself is built. If
+the macro needs another definition in a STATIC library, add it with
+`target_compile_definitions(${BIGA_TARGET} PUBLIC AUDIO_STATIC)`.
+
+**`undefined reference to typeinfo for ...`**, or to a function, when something links the
+library: the code's macro is missing there. Code written on Linux often forgets it, as
+nothing is hidden by default and it links anyway; exceptions are the usual ones. Either:
+
+- Add the macro to that class or function. Windows needs it too.
+- Or keep everything visible on Linux and macOS, as before:
+
+  ```cmake
+  set_target_properties(${BIGA_TARGET} PROPERTIES CXX_VISIBILITY_PRESET default VISIBILITY_INLINES_HIDDEN OFF)
+  ```
+
+With `EXPORTS ALL`, Windows DLLs export all functions, but not global variables: those
+still need a macro.
 
 ### Singletons in headers
 
@@ -180,8 +225,14 @@ the library and where it is copied.
 - If it has state to share, make it SHARED. For your own library, use
   `biga_make_lib(<name> SHARED)`. For a dependency, use
   `OPTIONS BUILD_SHARED_LIBS=ON`.
-- If it has none (fmt, for example), mark it `DUPLICATE_OK` in its `biga_make_lib` or
-  `biga_import_dependency`.
+- If each one can have its own copy, mark it `DUPLICATE_OK` in its `biga_make_lib` or
+  `biga_import_dependency`. That is so for a library with nothing to share (fmt, for
+  example), or if what each one keeps in it is its own business.
+
+The mark is for that library, whoever links it: your targets, or another dependency. For
+a dependency, it is also for what the library uses of its own repository, but not for the
+rest of that repository, nor for other libraries it uses. With `DUPLICATE_OK` in
+`absl::strings`, biga still warns about `absl::flags`, which keeps the program's options.
 
 The other side of this: a SHARED library keeps the symbols of the static libraries
 it links to itself, so they can't conflict with another copy in the program.
@@ -203,15 +254,58 @@ Adding or removing a file reconfigures at the next build.
 directory. A directory leaves out everything in it:
 
 ```cmake
-set(other_os win32)
-if(WIN32)
-  set(other_os posix)
-endif()
-biga_make_lib(osc STATIC EXCLUDE ip/${other_os} *_test.cpp)
+biga_make_lib(osc STATIC EXCLUDE samples *_test.cpp)
 ```
 
 A second `CMakeLists.txt` inside a target's directory is an error, unless its
 directory is excluded.
+
+### Files of one system
+
+`ONLY_WINDOWS`, `ONLY_LINUX`, `ONLY_BSD`, `ONLY_MACOS` and `ONLY_UNIX` name the files that only
+that system compiles. They take the same patterns as `EXCLUDE`:
+
+```cmake
+biga_make_lib(gui STATIC
+  ONLY_WINDOWS  osutils/windows quickunlock/WindowsHello.*
+  ONLY_MACOS    osutils/macos quickunlock/TouchID.*
+  ONLY_LINUX    osutils/linux
+  DEPS          myproj::core)
+```
+
+- A file that isn't in any of them is compiled on every system.
+- For two systems, put the file in both. For Linux and BSD but not macOS, which CMake projects write
+  as `if(UNIX AND NOT APPLE)`, that is `ONLY_LINUX` and `ONLY_BSD`.
+- A pattern without files gives a warning, on every system.
+- For what depends on an option of your project, use `if()` and `EXCLUDE`.
+
+### What each system word means
+
+The same for files and for [the prefixes in `DEPS`](#system-libraries). `UNIX` is what CMake means
+by it: it includes the others.
+
+| Files | `DEPS` | Linux | BSD | macOS | Windows |
+|---|---|---|---|---|---|
+| `ONLY_LINUX` | `linux:` | yes | | | |
+| `ONLY_BSD` | `bsd:` | | yes | | |
+| `ONLY_MACOS` | `macos:` | | | yes | |
+| `ONLY_UNIX` | `unix:` | yes | yes | yes | |
+| `ONLY_WINDOWS` | `windows:` | | | | yes |
+
+BSD is FreeBSD, OpenBSD, NetBSD and DragonFly. biga itself isn't tested there.
+
+### Sources shared by two programs
+
+A directory is one target, so code that two programs use goes in a library, which both
+list in `DEPS`. When it can't (it is compiled differently in each, or registers itself in a
+global object and a static library would drop it), keep it in one program's directory and
+add it to the other:
+
+```cmake
+# projects/tool_bootstrap/CMakeLists.txt; the files are in projects/tool/
+biga_make_exe(tool_bootstrap)
+target_sources(${BIGA_TARGET} PRIVATE ../tool/parse.cpp ../tool/emit.cpp)
+```
 
 ### Globbing other files
 
@@ -250,6 +344,49 @@ Every test links all of them, and loads the shared ones when it starts. If one l
 slow to load or changes how tests behave, give its tests their own directory (below).
 
 `geo.cpp` and `test_geo.cpp` both make a test named `test_geo`.
+
+A test program that needs arguments gets them with `ARGS`, in its own directory (below):
+`biga_make_test(test_net ARGS --port 8080 DEPS myproj::net)`.
+
+A test that another program must start, such as one that needs its own D-Bus session, takes
+that program and its arguments with `LAUNCHER`:
+
+```cmake
+biga_make_test(test_bus LAUNCHER dbus-run-session -- DEPS myproj::bus)
+```
+
+`biga test` and `ctest` run `dbus-run-session -- test_bus`. `biga run test_bus` runs the test
+alone. For a script of yours, write its whole path: `${CMAKE_CURRENT_SOURCE_DIR}/run.sh`.
+
+**Each test case on its own.** biga runs a test program once, as one test. Catch2 and
+GoogleTest can list every case of the program instead. Use `NO_CTEST`, so that biga doesn't
+add the program too:
+
+```cmake
+biga_make_test(test_net NO_CTEST DEPS myproj::net Catch2::Catch2WithMain)
+
+biga_dep_source_dir(Catch2::Catch2WithMain catch2)
+include(${catch2}/extras/Catch.cmake)
+catch_discover_tests(test_net)
+```
+
+`biga test test_net` runs its cases. With GoogleTest, it is `include(GoogleTest)` and
+`gtest_discover_tests(test_net)`. Configure warns if nothing adds tests.
+
+**Tests that can't run on their own.** Some need a server, a database or somebody looking.
+In a directory of `tests/`:
+
+```cmake
+biga_make_manual_test(db_test DEPS myproj::db)
+```
+
+It builds with the rest, so it can't go out of date unnoticed, but `biga test` and `ctest`
+don't run it, and it is never installed. `biga list` shows it among the manual tests. You run
+it when what it needs is there: `biga run db_test`, with its arguments after `--`:
+`biga run db_test -- --host localhost`.
+
+**Headers in `tests/`** are for all the tests. One with the name of a test, `geo.h` beside
+`geo.cpp`, is only that test's. So Qt tests with their class in a header work as they are.
 
 **Shared code** goes in `tests/common/`. It is compiled once, linked by each test,
 and included as `"common/<file>"`.
@@ -335,10 +472,15 @@ biga build verify_headers
 It isn't part of a normal build. The template's CI runs it. It fails on:
 
 - A public header that doesn't compile on its own. It is missing an include.
+- A public header that includes one of the library's [private headers](#private-headers).
 - A `../` include that leaves the target's directory, such as
   `"../util/detail.hpp"` in `projects/app/`. It skips `DEPS`, so nothing gets
   linked. List the library and include `"myproj/util/detail.hpp"`. In tests, share
   files through `tests/common/`.
+
+At the end it says how many public headers of each library it checked. It also says which
+ones it can't check: those in an include directory you added with
+`target_include_directories`.
 
 It also says, without failing, when a dependency of a shared or static library is in the
 wrong list:
@@ -353,6 +495,9 @@ When biga can't be sure, the line starts with `maybe:` and gives the reason: a h
 includes a macro, imports a module, or includes the library inside an `#if`. It is said
 once, not at every run, so you can ignore it if it's fine.
 
+Headers in the directories that the compiler always searches, such as `/usr/include`, don't
+count as a dependency's: `stdio.h` is there too.
+
 A `../` that stays inside the target is fine, and so is a commented-out include. One
 under `#if 0` still counts.
 
@@ -360,7 +505,7 @@ under `#if 0` still counts.
 
 | | How to change it |
 |---|---|
-| C++23 | `set(BIGA_CXX_STANDARD 20)` before `biga_post_project()` |
+| C++23, exactly | `set(BIGA_CXX_STANDARD 20)` before `biga_post_project()` |
 | Strict warnings | `biga build --warnings baseline`, or [`BIGA_EXTRA_WARNINGS`](configuration.md#customizing) |
 | Hardening against memory bugs | `biga build --no-hardening`: [Hardening](configuration.md#hardening) |
 | LTO in release and profile builds, except in STATIC libraries | `biga build --no-lto`, or `LTO OFF` |
@@ -393,7 +538,10 @@ extern "C" MYPROJ_ENCODER_API int encoder_init();
   it by name. Two plugins with the same name stop configure.
 - It is built next to the executables and installed in `bin/`.
 - It takes `DEPS`, not `PRIVATE_DEPS`.
-- It can use symbols of the program that loads it.
+- A symbol that none of its `DEPS` has stops the link, as in a `SHARED` library. Without
+  that, the error would come when the app loads it. If the symbol is of the program that
+  loads the plugin, as in a Python or Node extension, add `UNDEFINED_OK`. On Windows it
+  changes nothing: a DLL always needs all its symbols.
 
 To put it in a subdirectory, both built and installed:
 
@@ -402,7 +550,13 @@ set_target_properties(${BIGA_TARGET} PROPERTIES
   LIBRARY_OUTPUT_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/plugins)
 ```
 
-On macOS, each `GUI` app's bundle also gets a copy, in `Contents/PlugIns/` with the
+If the app loads a library and other plugins link it too, make it `SHARED`, with the same
+line. It is installed in that subdirectory, and everything that links it finds it there.
+Any other `SHARED` library is installed in `lib/` (its DLL, in `bin/`). On Windows, set
+`RUNTIME_OUTPUT_DIRECTORY` too, and don't link it from an executable: Windows doesn't look
+for DLLs in subdirectories, and configure warns.
+
+On macOS, each `GUI` app's bundle also gets a copy of a `MODULE`, in `Contents/PlugIns/` with the
 same subdirectory. The app must look there: `<exe dir>/../PlugIns/plugins`. Qt does
 it for you. biga doesn't sign bundles, so sign the installed one.
 
@@ -519,13 +673,33 @@ configure_file(version.hpp.in "${BIGA_GENERATED_DIR}/myproj/version.hpp")
 #include "myproj/version.hpp"
 ```
 
-You can't write into the source tree after `biga_post_project()`: CMake stops. If
-installed headers include a generated one, install it yourself.
+Those under a library's include path are its headers, as the ones in its directory: they are
+installed, unless `PRIVATE_HEADERS` names them. The others aren't installed (with
+[`INCLUDE_PREFIX .`](migrating.md#includes-your-users-already-write), all are that library's).
+
+```cmake
+biga_make_lib(util SHARED PRIVATE_HEADERS config.hpp)
+configure_file(version.hpp.in "${BIGA_GENERATED_DIR}/myproj/util/version.hpp")   # installed
+configure_file(config.hpp.in "${BIGA_GENERATED_DIR}/myproj/util/config.hpp")     # not installed
+```
+
+The install takes what is in that directory. If you rename a generated header, the old one is
+there until you delete the build directory.
+
+If an installed header includes a generated one that isn't, such as `myproj/version.hpp` above,
+write it under the library's path, or install it yourself.
+
+You can't write into the source tree after `biga_post_project()`: CMake stops.
 
 ## Code copied into vendor/
 
-Third-party code you copy into `vendor/` is the target `<project>::vendor`. List it
-where you use it:
+Import a library if you can: [Dependencies](dependencies.md). To have the sources of your
+imports in your repository, use [`biga vendor`](dependencies.md#biga-vendor), which writes
+`cmake/biga/vendor/`. `vendor/` is another thing: a directory you make for third-party code
+that has no repository to import, such as a header generated for your project or a file you
+found and changed.
+
+If the directory exists, it is the target `<project>::vendor`. List it where you use it:
 
 ```cmake
 biga_make_lib(util SHARED PRIVATE_DEPS myproj::vendor)
@@ -586,7 +760,7 @@ it. Its users compile the modules again, so they need the same C++ standard and
 
 ## Qt
 
-Find Qt in `cmake/deps.cmake`, one line per module:
+Find Qt in `cmake/biga/deps.cmake`, one line per module:
 
 ```cmake
 biga_find_dependency(Qt6::Widgets VERSION 6.5 COMPONENTS Widgets)

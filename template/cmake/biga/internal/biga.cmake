@@ -1,4 +1,4 @@
-# Loads biga, before project(). Owned by biga: `biga upgrade` replaces cmake/biga/.
+# Loads biga, before project(). Owned by biga: `biga upgrade` replaces this directory.
 # In order:
 #   1. BIGA_DIR (cache or env): a biga checkout's framework/ dir, for biga work;
 #   2. an installed biga of this minor (find_package);
@@ -15,7 +15,7 @@ foreach(__biga_var GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT
 endforeach()
 
 # The biga release this project is written for; also the minimum accepted.
-set(__biga_version 0.18.1)
+set(__biga_version 0.19.0)
 if(NOT DEFINED BIGA_GIT_REPOSITORY)
   set(BIGA_GIT_REPOSITORY https://github.com/byBretema/biga.git)
 endif()

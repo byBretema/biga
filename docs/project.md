@@ -20,7 +20,7 @@ downloads nothing. It also makes it a git repo, unless it is inside one already.
 - Without a directory, `biga init` uses the current one.
 - If the directory isn't empty, `biga init` asks before it goes on. `--force`
   skips the question. Your own files are kept, and biga lists the ones you should
-  merge with the template's by hand. Only `cmake/biga/` is replaced.
+  merge with the template's by hand. Only `cmake/biga/internal/` is replaced.
 
 To start without the `biga` command, copy `template/` from the biga repo and rename
 `myproj` in its `CMakeLists.txt`.
@@ -52,27 +52,31 @@ environment](configuration.md#visual-studios-compiler-environment).
 ```
 CMakeLists.txt        project name, version, and the biga calls
 CMakePresets.json     build presets: biga's (included), then yours
-cmake/biga/           owned by biga, replaced by `biga upgrade`: don't edit it
-cmake/deps.cmake      the third-party dependencies, one block each
-cmake/deps.lock       the commit of each dependency (written by configure)
-cmake/doxygen.cmake   the options of `biga doc`, all of them
-cmake/patches/        your changes to dependencies
-cmake/vendor/         the dependencies' sources, if you want them (biga vendor)
+cmake/biga/           what biga reads and writes:
+  deps.cmake          the third-party dependencies, one block each
+  deps.lock           the commit of each dependency (written by configure)
+  doxygen.cmake       the options of `biga doc`, all of them
+  patches/            your changes to dependencies
+  user_presets/       everyone's personal presets (biga user-preset)
+  vendor/             the dependencies' sources, if you want them (biga vendor)
+  internal/           biga's own, replaced by `biga upgrade`: don't edit it
 projects/<name>/      one target per directory: an executable or a library
 tests/*.cpp           one test per file, tests/common/ shared
 tests/test_<name>/    a test with its own files or dependencies
 examples/*.cpp        one program per file, not installed
-vendor/               third-party code you copy in
 .github/workflows/    CI with GCC and Clang
 
 .build/  .deps/  .install/  .cache/     generated, ignored by git
 ```
 
+You can also make a `vendor/` directory, for
+[third-party code you can't import](targets.md#code-copied-into-vendor).
+
 The root `CMakeLists.txt` is all the top-level CMake a project needs:
 
 ```cmake
 cmake_minimum_required(VERSION 3.28)
-include(cmake/biga/biga.cmake)
+include(cmake/biga/internal/biga.cmake)
 
 biga_pre_project(BIGA_VERSION x.y)   # the biga it was written for
 project(myproj VERSION 0.1.0 DESCRIPTION "")
@@ -141,11 +145,16 @@ biga self update    # the biga command
 biga upgrade        # the project
 ```
 
+**While biga is 0.x, a minor release may break your project.** Before you go to one, read
+"Breaking" in the [changelog](../CHANGELOG.md): it lists the changes and what to do.
+`biga self update` says when the new release is one of those.
+
 `biga upgrade` moves the project to the release of the installed `biga` (for its
 dependencies, see [`biga update`](dependencies.md#biga-update)):
 
-1. It replaces `cmake/biga/`. The old one goes to `cmake/biga_<old version>.bak/`,
-   ignored by git. Delete it when you don't miss anything in it.
+1. It replaces `cmake/biga/internal/`, and nothing else. The old one goes to
+   `cmake/biga/internal_<old version>.bak/`, ignored by git. Delete it when you don't miss
+   anything in it.
 2. It prints the changelog between both versions.
 3. It lists your files that differ from the new template (`.clang-format`,
    `.clang-tidy`, `.gitignore`, the CI workflow, `CMakePresets.json`). It doesn't
@@ -154,6 +163,9 @@ dependencies, see [`biga update`](dependencies.md#biga-update)):
 Once the project builds with the new biga, raise `biga_pre_project(BIGA_VERSION x.y)`
 in `CMakeLists.txt`.
 
+If `cmake/biga/internal/` was edited, configure warns, and `biga upgrade` puts biga's files back, also
+with no newer release. The edited ones go to the same `.bak` directory.
+
 `biga upgrade` never moves a project back. To upgrade to a release that isn't the
 installed one:
 
@@ -161,18 +173,18 @@ installed one:
 uvx --from "git+https://github.com/byBretema/biga@v<version>" biga upgrade
 ```
 
-Without the `biga` command, copy that release's `template/cmake/biga/` over yours.
+Without the `biga` command, copy that release's `template/cmake/biga/internal/` over yours.
 
 ## Which biga a project loads
 
-`cmake/biga/biga.cmake` loads biga from the first of these:
+`cmake/biga/internal/biga.cmake` loads biga from the first of these:
 
 1. `BIGA_DIR`, the `framework/` directory of a biga checkout. Set it as a cache
    variable or an environment variable, usually in your
    [personal presets](configuration.md#personal-presets).
 2. A biga installed as a CMake package, if it has the same minor version as
-   `cmake/biga/`.
-3. The release `cmake/biga/` comes from, fetched once into `.deps/`. A `biga` command
+   `cmake/biga/internal/`.
+3. The release `cmake/biga/internal/` comes from, fetched once into `.deps/`. A `biga` command
    of that same release copies its own instead, so nothing is downloaded.
 
 `BIGA_GIT_REPOSITORY` and `BIGA_GIT_TAG` change what the third one fetches. The tag
@@ -201,18 +213,21 @@ and `-Werror=deprecated` makes them errors.
 This covers:
 
 - **Functions and their keywords**: `biga_pre_project`, `biga_post_project`,
-  `biga_make_exe`, `biga_make_lib`, `biga_make_test`, `biga_make_tests`,
+  `biga_make_exe`, `biga_make_lib`, `biga_make_test`, `biga_make_tests`, `biga_make_manual_test`,
+  `biga_make_examples`,
   `biga_setup_testing`, `biga_setup_export`, `biga_import_dependency`,
   `biga_find_dependency`, `biga_import_prebuilt`, `biga_dep_source_dir`,
   `biga_runtime_files`, `biga_glob`, `biga_add_legacy` and the
   [logging functions](#logging-from-your-cmake-files).
 - **Options and variables**: the `BIGA_*` ones in
   [Configuration](configuration.md), `BIGA_CXX_STANDARD`, `BIGA_EXTRA_WARNINGS`,
-  `BIGA_GENERATED_DIR`, and `BIGA_DEP_SOURCE_DIR` in dependency patches.
+  `BIGA_GENERATED_DIR`, `BIGA_TARGET`, `<project>_INSTALL`, `<project>_INSTALL_DEPS`, and
+  `BIGA_DEP_SOURCE_DIR` in dependency patches.
 - **Generated names**: `<project>::<name>`, `<project>::tests_common`, executable
   names, the `<project>/<name>/` include prefix, `<PROJECT>_<NAME>_API`,
-  `<project>/<name>/export.hpp`, and the `coverage` and `verify_headers` targets.
-- **Files**: the layout above, and an older `cmake/biga/` with a newer biga.
+  `<project>/<name>/export.hpp`, `<project>::vendor`, and the `coverage`, `verify_headers` and
+  `<project>_doc` targets.
+- **Files**: the layout above, and an older `cmake/biga/internal/` with a newer biga.
 - **Commands**: `biga` and its options, the `debug`, `profile` and `release`
   presets, and the options of `install.sh` and `install.ps1`.
 

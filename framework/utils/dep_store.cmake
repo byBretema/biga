@@ -29,7 +29,7 @@ include_guard(GLOBAL)
 include("${CMAKE_CURRENT_LIST_DIR}/dep_reach.cmake")
 
 # Part of every key: raise it when what this file makes changes.
-set_property(GLOBAL PROPERTY __biga_store_format 3)
+set_property(GLOBAL PROPERTY __biga_store_format 4)
 
 
 # <out>_problem: why biga's own dir (~/.biga/cache) can't be it. A dir the user
@@ -629,6 +629,18 @@ function(__biga_store_package out out_reason)
   endforeach()
   string(APPEND text "set(BIGA_DEP_ALIASES [==[${aliases}]==] CACHE STRING \"\")\n")
   string(APPEND text "set(BIGA_DEP_USES [==[${packages}]==] CACHE STRING \"\")\n")
+  # Only those of the packages it uses: this text is its key.
+  get_property(components GLOBAL PROPERTY __biga_store_components)
+  set(asked "")
+  foreach(entry IN LISTS components)
+    string(REGEX REPLACE "=.*" "=" package "${entry}")
+    if(";${packages}" MATCHES ";${package}")
+      list(APPEND asked "${entry}")
+    endif()
+  endforeach()
+  if(asked)
+    string(APPEND text "set(BIGA_DEP_COMPONENTS [==[${asked}]==] CACHE STRING \"\")\n")
+  endif()
   set(cmake_options "")
   foreach(option IN LISTS options)
     if(option MATCHES "^CMAKE_")
@@ -785,12 +797,17 @@ function(__biga_store_ready out pkg)
 endfunction()
 
 
-# The first of <names> that the dep makes, when it doesn't install it: in the
-# project, the import is that one. Not another that it does install.
+# The first of <names> that the dep makes, when it doesn't install it, or it is
+# loose objects: in the project, the import is that one. Not another that it does install.
 function(__biga_store_lacks out pkg)
   set(${out} "" PARENT_SCOPE)
   file(STRINGS "${pkg}/info.txt" lines REGEX "^(own|target|installed)\\|")
+  file(STRINGS "${pkg}/info.txt" objects REGEX "^objects\\|")
   foreach(name IN LISTS ARGN)
+    if("objects|${name}" IN_LIST objects)
+      set(${out} "${name}" PARENT_SCOPE)
+      return()
+    endif()
     foreach(line IN LISTS lines)
       string(REPLACE "|" ";" fields "${line}")
       list(GET fields 0 kind)
@@ -1218,6 +1235,7 @@ endfunction()
 #   package|<name>|<dir>|<version>          <dir>: relative to install/
 #   installed|<ns::name>|<dir of the file that makes it>
 #   target|<name in its own build>|<installed name>; own|<name>: not installed
+#   objects|<name in its own build>, an OBJECT library: installed or not, without its code
 #   turned|<NAME>=<value>, the options that biga gave it for its install rules
 #   system|<file>|<size and time>
 function(__biga_store_info out root)
@@ -1263,6 +1281,8 @@ function(__biga_store_info out root)
       else()
         string(APPEND info "own|${name}\n")
       endif()
+    elseif(line MATCHES "^objects\\|")
+      string(APPEND info "${line}\n")
     elseif(line MATCHES "^(program|project)\\|.*\\|")
       string(APPEND system "${line}\n")
     elseif(line MATCHES "^include\\|(.*)\\|(.*)$")
@@ -1422,6 +1442,14 @@ function(__biga_store_use out pkg)
     string(REGEX MATCH "^([^=]+)=(.*)$" entry "${entry}")
     set(${CMAKE_MATCH_1}_DIR "${CMAKE_MATCH_2}")
   endforeach()
+  # COMPONENTS of its import, or of another one of the same package.
+  if(ARG_COMPONENTS)
+    list(GET order 0 package)
+    list(JOIN ARG_COMPONENTS "," asked)
+    set_property(GLOBAL APPEND PROPERTY __biga_store_components "${package}=${asked}")
+  endif()
+  get_property(BIGA_DEP_COMPONENTS GLOBAL PROPERTY __biga_store_components)
+  __biga_store_read_components()
   # What its files cache (curl's options, finds) is its own, as a dep's configure's
   # (dep_cache.cmake): left there, the next configure would take it for the user's.
   get_cmake_property(cache_before CACHE_VARIABLES)
@@ -1436,7 +1464,7 @@ function(__biga_store_use out pkg)
     endif()
     list(APPEND loaded "${package}")
     __biga_log_level_to(ERROR)
-    find_package(${package} CONFIG REQUIRED GLOBAL)
+    find_package(${package} CONFIG REQUIRED GLOBAL ${__biga_components_${package}})
     __biga_log_level_restore()
     if(NOT target)
       foreach(candidate IN LISTS candidates)
@@ -1534,9 +1562,6 @@ function(__biga_store_use out pkg)
       # Named by the project: its headers are included from there.
       target_include_directories(${wrapper} SYSTEM INTERFACE "$<BUILD_INTERFACE:${src}/${ARG_INCLUDE_DIR}>")
     endif()
-    if(ARG_DUPLICATE_OK)
-      set_property(TARGET ${wrapper} PROPERTY __biga_duplicate_ok ON)
-    endif()
     set_property(GLOBAL PROPERTY __biga_dep_of_${real} ${wrapper})
     set_property(GLOBAL APPEND PROPERTY __biga_dep_names ${qualified})
     if(NOT TARGET ${qualified})
@@ -1547,6 +1572,9 @@ function(__biga_store_use out pkg)
       set_property(GLOBAL PROPERTY __biga_store_wrapper_${fetch_id} ${wrapper})
       set_property(GLOBAL PROPERTY __biga_store_version_${fetch_id} "${version}")
     endif()
+  endif()
+  if(ARG_DUPLICATE_OK)
+    set_property(TARGET ${wrapper} PROPERTY __biga_duplicate_ok ON)
   endif()
 
   set(known "target ${qualified}")
@@ -1574,6 +1602,17 @@ function(__biga_store_use out pkg)
   endif()
   set(${out} "${real}" PARENT_SCOPE)
 endfunction()
+
+
+# __biga_components_<package>, find_package's arguments for it, from
+# BIGA_DEP_COMPONENTS (<package>=<component>,...).
+macro(__biga_store_read_components)
+  foreach(__biga_asked IN LISTS BIGA_DEP_COMPONENTS)
+    string(REGEX MATCH "^([^=]+)=(.*)$" __biga_asked "${__biga_asked}")
+    string(REPLACE "," ";" __biga_asked "${CMAKE_MATCH_2}")
+    list(APPEND __biga_components_${CMAKE_MATCH_1} COMPONENTS ${__biga_asked})
+  endforeach()
+endmacro()
 
 
 # Multi-config: what the package of each config but the first says of its targets

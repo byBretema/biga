@@ -70,10 +70,10 @@ function(configure)
   set(patch "")
   if(ARG_PATCH)
     set(patch "PATCH \"\${CMAKE_CURRENT_LIST_DIR}/patches/dep.patch\"")
-    file(MAKE_DIRECTORY "${src}/cmake/patches")
-    file(WRITE "${src}/cmake/patches/dep.patch" "${ARG_PATCH}")
+    file(MAKE_DIRECTORY "${src}/cmake/biga/patches")
+    file(WRITE "${src}/cmake/biga/patches/dep.patch" "${ARG_PATCH}")
   endif()
-  file(WRITE "${src}/cmake/deps.cmake"
+  file(WRITE "${src}/cmake/biga/deps.cmake"
     "biga_import_dependency(dep::dep REPOSITORY \"${WORK}/repos/dep\" TAG v1 INCLUDE_DIR third/mid ${ARG_ARGS} ${patch})\n")
   execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${build}" -G Ninja
       -D CMAKE_BUILD_TYPE=Debug -D "BIGA_DIR=${BIGA_DIR}" -D "BIGA_DEPS_DIR=${deps}" -D BIGA_DEPS_LOCK=

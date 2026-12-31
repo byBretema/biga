@@ -51,6 +51,8 @@ if(CASE STREQUAL "scope")
   message(STATUS "biga scope: clean")
 elseif(CASE STREQUAL "make_unknown")
   biga_make_exe(app DEP fmt::fmt)
+elseif(CASE STREQUAL "test_args_no_ctest")
+  biga_make_test(itest ARGS 1 NO_CTEST)
 elseif(CASE MATCHES "^internals_")
   # INTERNALS_OF a lib the test links too (through the STATIC one here), or a STATIC lib.
   add_subdirectory(ishared)

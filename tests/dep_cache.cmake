@@ -41,7 +41,7 @@ file(READ "${src}/CMakeLists.txt" root)
 # configure(<rc> <TAG> <build dir> [OPTIONS ...] [BEFORE <deps.cmake code>] [ARGS ...])
 function(configure expected tag build)
   cmake_parse_arguments(ARG "" "BEFORE" "OPTIONS;ARGS" ${ARGN})
-  file(WRITE "${src}/cmake/deps.cmake" "${ARG_BEFORE}
+  file(WRITE "${src}/cmake/biga/deps.cmake" "${ARG_BEFORE}
 biga_import_dependency(dep::dep REPOSITORY \"file://${dep}\" TAG ${tag} OPTIONS ${ARG_OPTIONS})\n")
   execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${WORK}/${build}" -G Ninja -D CMAKE_BUILD_TYPE=Debug
       -D "BIGA_DIR=${BIGA_DIR}" -D "BIGA_DEPS_DIR=${WORK}/deps" -D BIGA_DEPS_LOCK= ${ARG_ARGS}

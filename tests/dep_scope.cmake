@@ -64,7 +64,7 @@ biga_import_dependency(flagged::flagged REPOSITORY ${url}/flagged TAG v1 OPTIONS
 biga_import_dependency(after::after REPOSITORY ${url}/after TAG v1)\n")
 function(configure std rc_expected)
   string(REPLACE "@STD@" ${std} text "${deps}")
-  file(WRITE "${src}/cmake/deps.cmake" "${text}")
+  file(WRITE "${src}/cmake/biga/deps.cmake" "${text}")
   execute_process(COMMAND "${CMAKE_COMMAND}" -S "${src}" -B "${WORK}/build" -G Ninja -D "BIGA_DIR=${BIGA_DIR}" -D BIGA_DEPS_WARNINGS=ON
       -D CMAKE_BUILD_TYPE=Debug OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
   if((rc_expected AND NOT rc) OR (rc AND NOT rc_expected))
@@ -91,10 +91,10 @@ if(NOT count EQUAL 1)
 endif()
 
 # Installed: the package biga writes takes over only plainlink.
-file(WRITE "${src}/cmake/deps.cmake" "include_guard(DIRECTORY)\n")
+file(WRITE "${src}/cmake/biga/deps.cmake" "include_guard(DIRECTORY)\n")
 set(names plainlink imported sourced made twodirs treeonly flagsonly)
 foreach(name IN LISTS names)
-  file(APPEND "${src}/cmake/deps.cmake" "biga_import_dependency(${name}::${name} REPOSITORY ${url}/${name} TAG v1 INCLUDE_DIR include)\n")
+  file(APPEND "${src}/cmake/biga/deps.cmake" "biga_import_dependency(${name}::${name} REPOSITORY ${url}/${name} TAG v1 INCLUDE_DIR include)\n")
   file(WRITE "${src}/projects/use_${name}/use_${name}.hpp" "#pragma once\n")
   file(WRITE "${src}/projects/use_${name}/CMakeLists.txt" "biga_make_lib(use_${name} HEADER_ONLY DEPS ${name}::${name})\n")
 endforeach()

@@ -1,5 +1,5 @@
 # cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> [-D BIGA=<biga>] -P locked_offline.cmake
-# BIGA_DEPS_LOCKED: a dep that cmake/deps.lock hasn't stops configure, which
+# BIGA_DEPS_LOCKED: a dep that cmake/biga/deps.lock hasn't stops configure, which
 # never writes that file; lines of other deps (another system's) are fine.
 # BIGA_DEPS_OFFLINE: what isn't here stops it, without trying the network; what
 # is here, or in a mirror of this machine, configures. In the project and with
@@ -31,7 +31,7 @@ install(EXPORT ${name} NAMESPACE ${name}:: DESTINATION lib/cmake/${name} FILE ${
 endforeach()
 
 set(src "${WORK}/project")
-set(lock "${src}/cmake/deps.lock")
+set(lock "${src}/cmake/biga/deps.lock")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(app)\n")
 file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app)\n")
@@ -47,7 +47,7 @@ function(deps)
   foreach(name IN LISTS ARGN)
     string(APPEND text "biga_import_dependency(${name}::${name} REPOSITORY ${server}me/${name} TAG v1 INCLUDE_DIR .)\n")
   endforeach()
-  file(WRITE "${src}/cmake/deps.cmake" "${text}")
+  file(WRITE "${src}/cmake/biga/deps.cmake" "${text}")
 endfunction()
 
 function(configure expected_rc regex)
@@ -65,7 +65,7 @@ function(lock_is text)
     file(READ "${lock}" now)
   endif()
   if(NOT now STREQUAL text)
-    message(FATAL_ERROR "cmake/deps.lock:\n${now}\nexpected:\n${text}")
+    message(FATAL_ERROR "cmake/biga/deps.lock:\n${now}\nexpected:\n${text}")
   endif()
 endfunction()
 
@@ -75,20 +75,20 @@ foreach(cache OFF ON)
 
   # Locked.
   deps(one)
-  configure(1 "one::one\\): ${server}me/one@v1 isn't in cmake/deps.lock, and BIGA_DEPS_LOCKED" ${cached} "${mirror}" -DBIGA_DEPS_LOCKED=ON)
+  configure(1 "one::one\\): ${server}me/one@v1 isn't in cmake/biga/deps.lock, and BIGA_DEPS_LOCKED" ${cached} "${mirror}" -DBIGA_DEPS_LOCKED=ON)
   lock_is("")
   configure(1 "one::one\\): BIGA_DEPS_LOCKED \\(--locked\\) needs the lock file" -DBIGA_DEPS_LOCK=)
   configure(1 "me/one@v1 isn't in cmake/other.lock" "-DBIGA_DEPS_LOCK=${src}/cmake/other.lock")
   file(REMOVE_RECURSE "${src}/.build")
-  configure(1 "isn't in cmake/deps.lock" ${cached} "${mirror}" -DBIGA_DEPS_LOCKED=ON)
+  configure(1 "isn't in cmake/biga/deps.lock" ${cached} "${mirror}" -DBIGA_DEPS_LOCKED=ON)
   configure(0 "one::one" -DBIGA_DEPS_LOCKED=OFF)
   file(READ "${lock}" one)
   if(NOT one MATCHES "one::one ${server}me/one@v1 [0-9a-f]+\n")
-    message(FATAL_ERROR "cmake/deps.lock:\n${one}")
+    message(FATAL_ERROR "cmake/biga/deps.lock:\n${one}")
   endif()
   configure(0 "one::one" -DBIGA_DEPS_LOCKED=ON)
   deps(one two)
-  configure(1 "two::two\\): ${server}me/two@v1 isn't in cmake/deps.lock")
+  configure(1 "two::two\\): ${server}me/two@v1 isn't in cmake/biga/deps.lock")
   lock_is("${one}")
   configure(0 "two::two" -DBIGA_DEPS_LOCKED=OFF)
   file(READ "${lock}" both)
@@ -119,7 +119,7 @@ if(BIGA)
     OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
   file(READ "${lock}" now)
   if(rc OR NOT now MATCHES "two::two file://")
-    message(FATAL_ERROR "biga add with BIGA_DEPS_LOCKED: exit ${rc}\n${out}\ncmake/deps.lock:\n${now}")
+    message(FATAL_ERROR "biga add with BIGA_DEPS_LOCKED: exit ${rc}\n${out}\ncmake/biga/deps.lock:\n${now}")
   endif()
   configure(0 "two::two")
 endif()

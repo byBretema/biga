@@ -1,6 +1,6 @@
 """python keeps.py <biga> <dir>
 What the user has isn't lost, with made-up repos in <dir>:
-- biga add writes in cmake/deps.cmake as it is then, and takes only its own lines back;
+- biga add writes in cmake/biga/deps.cmake as it is then, and takes only its own lines back;
 - biga clean --deps leaves the checkouts with changes, and a re-fetch stops at them,
   commits and files that git's config hides too;
 - a dep whose configure fails leaves no BUILD_SHARED_LIBS for the others;
@@ -56,11 +56,11 @@ def project(name):
 
 
 # Its configure edits the project's deps.cmake, as someone would meanwhile.
-note = 'file(APPEND "${CMAKE_SOURCE_DIR}/cmake/deps.cmake" "# mine\\n")'
+note = 'file(APPEND "${CMAKE_SOURCE_DIR}/cmake/biga/deps.cmake" "# mine\\n")'
 good = library("good", note)
 bad = library("bad", note + '\nif(NOT DEFINED ENV{__BIGA_PROBE_DEP})\n  message(FATAL_ERROR "no")\nendif()\n')
 adding = project("adding")
-deps = adding / "cmake/deps.cmake"
+deps = adding / "cmake/biga/deps.cmake"
 before = deps.read_text()
 run(biga, "add", good + "@v1", cwd=adding)
 text = deps.read_text()
@@ -74,7 +74,7 @@ plain = library("plain")
 other = library("other")
 kept = project("kept")
 imports = "".join(f"biga_import_dependency({n}::{n} REPOSITORY {u} TAG v1 INCLUDE_DIR include)\n" for n, u in (("plain", plain), ("other", other)))
-deps = kept / "cmake/deps.cmake"
+deps = kept / "cmake/biga/deps.cmake"
 deps.write_text(imports)
 run(biga, "config", cwd=kept)
 checkout = next((kept / ".deps").glob("*plain-src"))
@@ -98,14 +98,14 @@ assert not (kept / ".deps").exists()
 # A dep that stops in the middle.
 stops = library("stops", 'option(BUILD_SHARED_LIBS "" ON)\noption(STOPS_X "" ON)\nmessage(FATAL_ERROR "no")')
 left = project("left")
-deps = left / "cmake/deps.cmake"
+deps = left / "cmake/biga/deps.cmake"
 was = deps.read_text()
 deps.write_text(was + f"biga_import_dependency(stops::stops REPOSITORY {stops} TAG v1)\n")
 run(biga, "config", cwd=left, fails=True)
 deps.write_text(was)
 run(biga, "config", cwd=left)
 cache = next((left / ".build").glob("*/CMakeCache.txt")).read_text()
-assert "BUILD_SHARED_LIBS" not in cache.replace("__biga_", "") and "STOPS_X:" not in cache, "left in the cache"
+assert "\nBUILD_SHARED_LIBS:" not in cache and "STOPS_X:" not in cache, "left in the cache"
 
 # Text.
 file = work / "mixed.txt"
@@ -125,7 +125,7 @@ assert "# one\n  OPTIONS A=ON" in biga_cli.with_option(call, "a::a", "A=ON")
 hidden = library("hidden", kind="SHARED")
 ships = project("ships")
 run(biga, "new", "core", "--lib", cwd=ships)
-(ships / "cmake/deps.cmake").write_text(f"biga_import_dependency(hidden::hidden REPOSITORY {hidden} TAG v1 INCLUDE_DIR include)\n")
+(ships / "cmake/biga/deps.cmake").write_text(f"biga_import_dependency(hidden::hidden REPOSITORY {hidden} TAG v1 INCLUDE_DIR include)\n")
 (ships / "projects/core/CMakeLists.txt").write_text("biga_make_lib(core SHARED PRIVATE_DEPS hidden::hidden)\n")
 (ships / "projects/core/core.cpp").write_text('#include "core.hpp"\n#include <hidden.hpp>\nint core::answer() { return hidden(); }\n')
 (ships / "projects/core/core.hpp").write_text('#pragma once\n#include "ships/core/export.hpp"\nnamespace core { SHIPS_CORE_API int answer(); }\n')

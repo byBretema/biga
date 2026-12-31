@@ -1,7 +1,55 @@
 # Run at install time (export.cmake, __biga_install_dep_script), not part of the
 # configure: a dep's install script without its man and info pages, which those
 # who use the project's libs don't need. Left out of the script and not removed
-# after it: the pages may not be built. share/doc stays: licenses are there.
+# after it: the pages may not be built. Of share/doc, only the licenses.
+
+# Whether one of the files says a library's terms, by its name: LICENSE,
+# COPYING.LIB, license.txt, MIT-LICENSE, NOTICE, ThirdPartyNotices.txt. Not code
+# of that name.
+function(__biga_has_license out)
+  set(${out} OFF PARENT_SCOPE)
+  foreach(file IN LISTS ARGN)
+    string(REGEX REPLACE "^.*/" "" name "${file}")
+    string(TOLOWER "${name}" name)
+    if(name MATCHES "(^|[-_.])(un)?licen[cs]es?([-_.0-9]|$)|^(copying|copyright|notices?)([-_.0-9]|$)|^third[-_.]?party[-_.]?(notices?|licen[cs]es?)"
+        AND NOT name MATCHES "^\\.|\\.(c|cc|cpp|cxx|h|hh|hpp|in|cmake|py|js|sh|bat|ps1|pl|json|ya?ml|toml|xml)$")
+      set(${out} ON PARENT_SCOPE)
+      return()
+    endif()
+  endforeach()
+endfunction()
+
+
+# The script's code without the share/doc files that aren't licenses.
+function(__biga_drop_docs out code)
+  set(rest "${code}")
+  set(kept "")
+  while(rest MATCHES "file\\(INSTALL DESTINATION \"[^\"]*/share/doc(/[^\"]*)?\"(\"[^\"]*\"|[^\")])*\\)")
+    set(call "${CMAKE_MATCH_0}")
+    string(FIND "${rest}" "${call}" pos)
+    string(LENGTH "${call}" length)
+    string(SUBSTRING "${rest}" 0 ${pos} before)
+    math(EXPR pos "${pos} + ${length}")
+    string(SUBSTRING "${rest}" ${pos} -1 rest)
+    string(APPEND kept "${before}")
+    string(REGEX MATCH "^(.* FILES)[ \n](.*)$" _ "${call}")
+    set(head "${CMAKE_MATCH_1}")
+    string(REGEX MATCHALL "\"[^\"]*\"" files "${CMAKE_MATCH_2}")
+    set(licenses "")
+    foreach(file IN LISTS files)
+      string(REGEX REPLACE "^\"|/?\"$" "" path "${file}")
+      __biga_has_license(is_license "${path}")
+      if(is_license)
+        string(APPEND licenses " ${file}")
+      endif()
+    endforeach()
+    if(licenses)
+      string(APPEND kept "${head}${licenses})")
+    endif()
+  endwhile()
+  set(${out} "${kept}${rest}" PARENT_SCOPE)
+endfunction()
+
 
 # The script with those of its subdirs in place of their include().
 function(__biga_dep_install_code out script)
@@ -27,6 +75,7 @@ function(__biga_dep_install_code out script)
   string(REGEX REPLACE
     "file\\(INSTALL DESTINATION \"[^\"]*/(share/man|share/info|man/man[0-9])(/[^\"]*)?\"(\"[^\"]*\"|[^\")])*\\)"
     "" code "${code}")
+  __biga_drop_docs(code "${code}")
   set(${out} "${code}" PARENT_SCOPE)
 endfunction()
 

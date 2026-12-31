@@ -61,7 +61,7 @@ function(tree expected)
   endif()
 endfunction()
 
-# cmake/deps.cmake: these repos (<name>@<tag>), in this order.
+# cmake/biga/deps.cmake: these repos (<name>@<tag>), in this order.
 function(deps)
   set(text "")
   foreach(dep IN LISTS ARGN)
@@ -70,7 +70,7 @@ function(deps)
     list(GET dep 1 tag)
     string(APPEND text "biga_import_dependency(${name}::${name} REPOSITORY \"${url}/${name}\" TAG ${tag})\n")
   endforeach()
-  file(WRITE "${src}/cmake/deps.cmake" "${text}")
+  file(WRITE "${src}/cmake/biga/deps.cmake" "${text}")
 endfunction()
 
 set(fetch_base "FetchContent_Declare(base # a comment
@@ -212,7 +212,7 @@ function(json out)
   string(REGEX REPLACE "[ \n]+" "" text "${text}")
   set(${out} "${text}" PARENT_SCOPE)
 endfunction()
-file(TOUCH "${src}/cmake/deps.cmake")
+file(TOUCH "${src}/cmake/biga/deps.cmake")
 json(all tree)
 json(some tree app)
 json(who tree --who base::base)
@@ -239,8 +239,8 @@ foreach(order "oldest fetcher taker" "fetcher oldest taker" "taker oldest always
   list(TRANSFORM order APPEND "@v1.0")
   list(TRANSFORM order REPLACE "fetcher@v1.0" "fetcher@v1.1")
   deps(base@v1.0 ${order} easy@v1.0)
-  file(READ "${src}/cmake/deps.cmake" text)
-  file(WRITE "${src}/cmake/deps.cmake" "set(NEEDS_MADE ON)\n${text}")
+  file(READ "${src}/cmake/biga/deps.cmake" text)
+  file(WRITE "${src}/cmake/biga/deps.cmake" "set(NEEDS_MADE ON)\n${text}")
   execute_process(COMMAND ${CMAKE_COMMAND} -E rm -rf "${src}/.build")
   biga(11 "" run app)
 endforeach()
@@ -255,7 +255,7 @@ file(WRITE "${src}/projects/app/CMakeLists.txt" "${app}")
 file(WRITE "${src}/projects/util/CMakeLists.txt" "${util}")
 deps(base@v1.0 fetcher@v1.1 oldest@v1.0 taker@v1.0 easy@v1.0)
 # One name, two libraries: the first dep only names it, the second fetches it.
-file(APPEND "${src}/cmake/deps.cmake" "biga_import_dependency(namesake::namesake REPOSITORY \"${url}/namesake\" TAG v1.0)\n")
+file(APPEND "${src}/cmake/biga/deps.cmake" "biga_import_dependency(namesake::namesake REPOSITORY \"${url}/namesake\" TAG v1.0)\n")
 biga(1 "maybe: namesake::namesake fetches another library called base, but gets base::base: .*import that library too, before namesake::namesake" config)
 deps(base@v1.0 packager@v1.0 fetcher@v1.1 taker@v1.0 easy@v1.0 oldest@v1.0)
 biga(0 "" config)
@@ -279,14 +279,14 @@ execute_process(COMMAND ${CMAKE_COMMAND} -E rm -rf "${src}/.build")
 
 # Imported after: said, with what to do.
 deps(fetcher@v1.1 base@v1.0 taker@v1.0 easy@v1.0 oldest@v1.0)
-biga(1 "bring base::base, one declared in cmake/deps.cmake:2: fetcher::fetcher, imported before, already fetched its own v2.0. Put this import above fetcher::fetcher's, and both use it" tree)
+biga(1 "bring base::base, one declared in cmake/biga/deps.cmake:2: fetcher::fetcher, imported before, already fetched its own v2.0. Put this import above fetcher::fetcher's, and both use it" tree)
 execute_process(COMMAND ${CMAKE_COMMAND} -E rm -rf "${src}/.build")
 
 # Not imported: the dep's own, which the lock doesn't hold. One of the same
 # name from another repo is another library.
 deps(fetcher@v1.1)
 file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app NO_INSTALL DEPS fetcher::fetcher project::util)\n")
-file(APPEND "${src}/cmake/deps.cmake" "biga_import_prebuilt(sdk::sdk DIR \"${WORK}/base\")\nfind_package(Threads REQUIRED)\n")
+file(APPEND "${src}/cmake/biga/deps.cmake" "biga_import_prebuilt(sdk::sdk DIR \"${WORK}/base\")\nfind_package(Threads REQUIRED)\n")
 file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util SHARED NO_INSTALL DEPS sdk::sdk PRIVATE_DEPS Threads::Threads)\n")
 tree("app
 |- fetcher::fetcher v1.1
@@ -309,10 +309,10 @@ util (static)
 # A nested biga project's import of another version: who asks for which.
 execute_process(COMMAND "${BIGA}" init child WORKING_DIRECTORY "${WORK}" OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND "${BIGA}" new core --lib WORKING_DIRECTORY "${WORK}/child" OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
-file(WRITE "${WORK}/child/cmake/deps.cmake" "biga_import_dependency(base::base REPOSITORY \"${url}/base\" TAG v2.0)\n")
+file(WRITE "${WORK}/child/cmake/biga/deps.cmake" "biga_import_dependency(base::base REPOSITORY \"${url}/base\" TAG v2.0)\n")
 file(WRITE "${WORK}/child/projects/core/CMakeLists.txt" "biga_make_lib(core STATIC PRIVATE_DEPS base::base)\n")
 commit(child v1.0)
-file(WRITE "${src}/cmake/deps.cmake" "biga_import_dependency(base::base REPOSITORY \"${url}/base\" TAG v1.0)
+file(WRITE "${src}/cmake/biga/deps.cmake" "biga_import_dependency(base::base REPOSITORY \"${url}/base\" TAG v1.0)
 biga_import_dependency(child::core REPOSITORY \"${url}/child\" TAG v1.0)\n")
 file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util STATIC NO_INSTALL DEPS child::core)\n")
 biga(0 "biga warning: child imports base::base v2.0, but v1.0 is used, imported before by project. To use that one: biga update base::base@v2.0" config)

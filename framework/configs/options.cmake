@@ -174,6 +174,11 @@ set_property(CACHE BIGA_COMPILER_CACHE PROPERTY STRINGS auto ccache sccache none
 __biga_option(BIGA_DEPS_DIR        PATH   ""                "Where dependency sources are fetched")
 # Empty: the project's own build type.
 __biga_option(BIGA_DEPS_BUILD_TYPE STRING ""                "Build type of dependencies, empty: the project's (single-config generators only)")
+# Empty: each dep's own default, or BUILD_SHARED_LIBS when that is set for all.
+__biga_option(BIGA_DEPS_SHARED     STRING ""                "Dependencies shared (ON) or static (OFF), empty: BUILD_SHARED_LIBS or each one's default")
+if(NOT BIGA_DEPS_SHARED MATCHES "^(ON|OFF|)$")
+  biga_log_fatal("BIGA_DEPS_SHARED takes ON, OFF or nothing, got '${BIGA_DEPS_SHARED}'")
+endif()
 __biga_option(BIGA_DEPS_WARNINGS   BOOL   OFF               "Deps' own warnings and messages: compiler (hidden: -w, /w) and configure (errors only)")
 __biga_option(BIGA_DEPS_ONE_COPY   BOOL   ON                "A dep that fetches a library the project imports gets that import")
 # $BIGA_DEPS_CACHE: a build dir's first value only, so a flag wins later, and it isn't
@@ -188,7 +193,7 @@ endif()
 __biga_option(BIGA_DEPS_CACHE      BOOL   OFF               "Build deps once per machine, shared by its projects")
 # Empty: $BIGA_DEPS_CACHE_DIR, else ~/.biga/cache.
 __biga_option(BIGA_DEPS_CACHE_DIR  PATH   ""                "Where BIGA_DEPS_CACHE keeps them")
-__biga_option(BIGA_DEPS_LOCKED     BOOL   OFF               "Every dep must be in cmake/deps.lock, which configure doesn't change")
+__biga_option(BIGA_DEPS_LOCKED     BOOL   OFF               "Every dep must be in cmake/biga/deps.lock, which configure doesn't change")
 __biga_option(BIGA_DEPS_OFFLINE    BOOL   OFF               "Fetch nothing: a dep whose sources aren't here is an error")
 # Empty: $BIGA_DEPS_MIRROR. Read at each fetch, so a mirror is no part of a
 # dep's identity (stamp, deps.lock).

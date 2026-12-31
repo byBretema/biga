@@ -150,7 +150,7 @@ def check(name, jobs, cache=False):
              "toolchainFile": "${sourceDir}/.build/conan/conan_toolchain.cmake"}]}), encoding="utf-8")
         biga("build", "--preset", "with-conan", cwd=own)
         toolchain = ["-D", f"CMAKE_TOOLCHAIN_FILE={(own / '.build/conan/conan_toolchain.cmake').as_posix()}"]
-    deps = own / "cmake/deps.cmake"
+    deps = own / "cmake/biga/deps.cmake"
     failed = biga("add", *source.split(), *([] if system or name == "stb" else ["--target", target]),
                 *(["--keep"] if options else []), cwd=own, may_fail=True)
     if failed:

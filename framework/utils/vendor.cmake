@@ -1,10 +1,10 @@
 # The deps' sources in the project (`biga vendor`, BIGA_VENDOR=ON for one
 # configure), to build without network or once a repo is gone:
-#   cmake/vendor/<id>/     as upstream has them, byte by byte: patches go on top,
+#   cmake/biga/vendor/<id>/     as upstream has them, byte by byte: patches go on top,
 #                          as on a fetch. Its .gitignore and .gitattributes have
 #                          .vendored added, or the project's git would hide files
 #                          and change line endings.
-#   cmake/vendor/<id>.txt  <url>@<tag> [submodules:...], the commit, and the hash
+#   cmake/biga/vendor/<id>.txt  <url>@<tag> [submodules:...], the commit, and the hash
 #                          of the files
 # A fetch takes them from there (__biga_fetch_source) while they are of that
 # URL, TAG and deps.lock commit; else configure warns and fetches.
@@ -32,7 +32,7 @@ function(__biga_vendored out_dir out_commit out_stale url tag submodules fetch_i
   __biga_locked_commit(locked "${url}@${tag}")
   get_property(root GLOBAL PROPERTY __biga_vendor_root)
   foreach(project "${root}" "${PROJECT_SOURCE_DIR}")
-    set(dir "${project}/cmake/vendor/${fetch_id}")
+    set(dir "${project}/cmake/biga/vendor/${fetch_id}")
     if(NOT EXISTS "${dir}.txt")
       continue()
     endif()
@@ -91,10 +91,10 @@ function(__biga_check_vendored qualified url tag submodules fetch_id)
         "changed, or not all committed. `biga vendor` writes them again. For changes of yours, use PATCH.")
     endif()
   elseif(stale)
-    biga_log_warning("biga_import_dependency(${qualified}): cmake/vendor/${fetch_id} isn't used, it is ${stale}. "
+    biga_log_warning("biga_import_dependency(${qualified}): cmake/biga/vendor/${fetch_id} isn't used, it is ${stale}. "
       "`biga vendor` updates it.")
-  elseif(EXISTS "${root}/cmake/vendor/.gitattributes")
-    biga_log_warning("biga_import_dependency(${qualified}): not in cmake/vendor/. `biga vendor` adds it.")
+  elseif(EXISTS "${root}/cmake/biga/vendor/.gitattributes")
+    biga_log_warning("biga_import_dependency(${qualified}): not in cmake/biga/vendor/. `biga vendor` adds it.")
   endif()
 endfunction()
 
@@ -154,7 +154,7 @@ function(__biga_checkout_vendored dir to)
   __biga_vendored_names("${to}" .vendored "")
   __biga_write_lf("${to}/.git/info/attributes" "${__biga_raw_attributes}")
   __biga_git("${to}" -c core.autocrlf=false add -A -f)
-  __biga_git("${to}" -c user.name=biga -c user.email=biga@localhost commit -q --allow-empty -m "cmake/vendor")
+  __biga_git("${to}" -c user.name=biga -c user.email=biga@localhost commit -q --allow-empty -m "cmake/biga/vendor")
   file(REMOVE "${to}/.git/info/attributes" "${to}/.git/index")
   __biga_git("${to}" reset -q --hard)
 endfunction()
@@ -192,7 +192,7 @@ endfunction()
 function(__biga_write_vendor)
   set(__biga_deferred ON)
   set(CMAKE_DISABLE_SOURCE_CHANGES OFF) # as __biga_write_lock
-  set(vendor "${CMAKE_SOURCE_DIR}/cmake/vendor")
+  set(vendor "${CMAKE_SOURCE_DIR}/cmake/biga/vendor")
   get_property(ids GLOBAL PROPERTY __biga_dep_ids)
   get_property(records GLOBAL PROPERTY __biga_lock_out)
   biga_log_header("Vendor")
@@ -219,7 +219,7 @@ function(__biga_write_vendor)
     foreach(file IN LISTS attributes)
       file(STRINGS "${file}" lfs REGEX "^[^#].*filter=lfs")
       if(lfs)
-        biga_log_warning("biga vendor: ${source} has files in git-lfs, and cmake/vendor/ only their pointers")
+        biga_log_warning("biga vendor: ${source} has files in git-lfs, and cmake/biga/vendor/ only their pointers")
         break()
       endif()
     endforeach()
@@ -233,20 +233,20 @@ function(__biga_write_vendor)
     endif()
     if(was STREQUAL text AND now STREQUAL hash)
       file(REMOVE_RECURSE "${new}")
-      biga_log_status("Already there -> cmake/vendor/${id}  (${source})")
+      biga_log_status("Already there -> cmake/biga/vendor/${id}  (${source})")
       continue()
     endif()
     file(REMOVE "${vendor}/${id}.txt") # half a copy says so
     file(REMOVE_RECURSE "${vendor}/${id}")
     file(RENAME "${new}" "${vendor}/${id}")
     __biga_write_lf("${vendor}/${id}.txt" "${text}")
-    biga_log_status("Written -> cmake/vendor/${id}  (${source})")
+    biga_log_status("Written -> cmake/biga/vendor/${id}  (${source})")
   endforeach()
   file(GLOB others RELATIVE "${vendor}" "${vendor}/*.txt")
   foreach(file IN LISTS others)
     string(REGEX REPLACE "\\.txt$" "" id "${file}")
     if(NOT id IN_LIST done)
-      biga_log_status("Not imported here, kept -> cmake/vendor/${id}  (delete it and its .txt if no other system needs it)")
+      biga_log_status("Not imported here, kept -> cmake/biga/vendor/${id}  (delete it and its .txt if no other system needs it)")
     endif()
   endforeach()
   if(NOT done)
@@ -262,8 +262,8 @@ function(__biga_write_vendor)
   if(theirs)
     list(TRANSFORM theirs REPLACE "-src$" "")
     list(JOIN theirs ", " theirs)
-    biga_log_warning("biga vendor: dependencies download these by themselves, and they aren't in cmake/vendor/: ${theirs}. "
-      "Import them in cmake/deps.cmake to have them there.")
+    biga_log_warning("biga vendor: dependencies download these by themselves, and they aren't in cmake/biga/vendor/: ${theirs}. "
+      "Import them in cmake/biga/deps.cmake to have them there.")
   endif()
-  biga_log_status("Commit them: git add cmake/vendor")
+  biga_log_status("Commit them: git add cmake/biga/vendor")
 endfunction()

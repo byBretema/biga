@@ -2,10 +2,13 @@
 Things biga did wrong once, in projects made in <dir>:
 - biga test <lib's name> runs its test, a name without tests fails, one made since the
   last configure is found; names after a flag; a copied project isn't the original's;
+- biga test <a test with NO_CTEST> runs its cases;
 - biga run leaves Ctrl+C to the program; a preset without biga's base runs no other's;
 - output in an old code page; no CMake; biga fmt after clean --deps;
 - files in other encodings and line endings, comments, quoted project names;
-- biga remove sees names in generator expressions; biga user's two bad files."""
+- biga remove sees names in generator expressions; biga user-preset's two bad files;
+- biga upgrade puts an edited cmake/biga/internal/ back;
+- biga self update says when a release may break projects."""
 import os
 import shutil
 import signal
@@ -53,6 +56,29 @@ has(run("test", "util", cwd=demo, rc=8), "util's test")
 run("test", "app", cwd=demo, rc=None)
 run("new", "late", "--test", cwd=demo)
 has(run("test", "late", cwd=demo), "100% tests passed", "out of 1")
+
+# One with NO_CTEST, whose ctest names are others: only its tests, by its program.
+own = demo / "tests/test_own"
+own.mkdir()
+(own / "main.cpp").write_text(program("own's test"))
+(own / "CMakeLists.txt").write_text("biga_make_test(test_own NO_CTEST)\n")
+with (demo / "tests/CMakeLists.txt").open("a") as lists:
+    lists.write("add_subdirectory(test_own)\n")
+has(run("build", cwd=demo), "test_own NO_CTEST): ctest never runs it")
+has(run("test", "test_own", cwd=demo, rc=1), "ctest has no tests of test_own")
+(own / "CMakeLists.txt").write_text("biga_make_test(test_own NO_CTEST)\nadd_test(NAME case.one COMMAND test_own 1)\nadd_test(NAME case.two COMMAND test_own 2)\n")
+has(run("test", "own", cwd=demo), "case.one", "case.two", "100% tests passed", "out of 2")
+has(run("test", "own", "late", cwd=demo), "case.one", "test_late", "out of 3")
+has(run("list", cwd=demo), "test_own")
+by_hand = demo / "tests/by_hand"
+by_hand.mkdir()
+(by_hand / "main.cpp").write_text(program("by hand"))
+(by_hand / "CMakeLists.txt").write_text("biga_make_manual_test(by_hand)\n")
+with (demo / "tests/CMakeLists.txt").open("a") as lists:
+    lists.write("add_subdirectory(by_hand)\n")
+has(run("run", "by_hand", cwd=demo), "by hand")
+has(run("list", cwd=demo), "Manual tests, not in ctest (biga run <name>): by_hand")
+has(run("test", "by_hand", cwd=demo, rc=1), "by_hand is a manual test, not in ctest: biga run by_hand")
 run("new", "later", "--test", cwd=demo)
 run("build", "util", "--strict", "later", cwd=demo)
 has(run("run", "app", "--port", "80", cwd=demo, rc=1), "(biga run app -- --port 80)")
@@ -151,7 +177,7 @@ listed.write_text(was)
 has(run("new", "install", cwd=demo, rc=1), "another name")
 
 # biga remove: a use in a generator expression; the comments that aren't the block's.
-deps = demo / "cmake/deps.cmake"
+deps = demo / "cmake/biga/deps.cmake"
 was = deps.read_text()
 deps.write_text(was + """
 # --- Threads ---
@@ -164,11 +190,11 @@ made.write_text("biga_make_exe(app EXCLUDE third_party)\n")
 run("remove", "Threads::Threads", cwd=demo)
 assert "Threads::" not in deps.read_text() and "# biga_find_dependency(Boost::json)" in deps.read_text(), deps.read_text()
 
-# biga user.
+# biga user-preset.
 mine = demo / "CMakeUserPresets.json"
 mine.write_text('{"version": 3, "configurePresets": [{"name": "ana", "displayName": "campeón", "inherits": "debug"}]}', encoding="utf-8")
-has(run("user", "ana", cwd=demo, rc=1), "there's a preset 'ana' already")
-run("user", "eva", cwd=demo)
+has(run("user-preset", "ana", cwd=demo, rc=1), "there's a preset 'ana' already")
+run("user-preset", "eva", cwd=demo)
 assert "campeón" in mine.read_text(encoding="utf-8")
 listed = subprocess.run(["cmake", "--list-presets"], cwd=demo, env=env, capture_output=True, text=True)
 assert listed.returncode == 0 and '"eva"' in listed.stdout, listed.stdout + listed.stderr
@@ -191,5 +217,29 @@ config.write_text(good)
 run("clean", "--deps", cwd=demo)
 assert not dep.exists()
 
+# cmake/biga/internal/ edited, no newer biga: upgrade puts it back.
+has(run("upgrade", cwd=demo), "is already biga")
+loader = demo / "cmake/biga/internal/biga.cmake"
+theirs = loader.read_bytes()
+loader.write_bytes(theirs.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+has(run("upgrade", cwd=demo), "is already biga")
+loader.write_bytes(theirs + b"# mine\n")
+has(run("upgrade", cwd=demo), "its own files are back")
+assert loader.read_bytes() == theirs
+kept, = (demo / "cmake/biga").glob("internal_*.bak")
+assert (kept / "biga.cmake").read_bytes() == theirs + b"# mine\n"
+
 has(run("init", "demo/CMakeLists.txt", "--name", "x", cwd=work, rc=1), "is a file")
+
+# What biga self update says before a release (the update itself needs a network).
+sys.path.insert(0, str(repo / "cli"))
+sys.dont_write_bytecode = True
+import biga_cli  # noqa: E402
+
+url = "https://github.com/me/biga"
+for mine, tag, says in (("0.5.1", "v0.6.0", "in 0.x"), ("0.5.1", "v1.0.0", "a major release"), ("1.2.0", "v2.0.0", "a major release"),
+                        ("0.5.1", "v0.5.2", ""), ("0.5.1", "v0.4.0", ""), ("1.2.0", "v1.3.0", ""), ("0.5.1", "main", "")):
+    biga_cli.VERSION = mine
+    note = biga_cli.breaking_note(tag, url + ".git")
+    assert (says in note and f"{url}/blob/{tag}/CHANGELOG.md" in note) if says else note == "", f"{mine} to {tag}: '{note}'"
 print("cli cases: checked")

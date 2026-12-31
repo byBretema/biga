@@ -25,6 +25,9 @@ curl -fsSL https://github.com/byBretema/biga/releases/latest/download/install.sh
 irm https://github.com/byBretema/biga/releases/latest/download/install.ps1 | iex
 ```
 
+biga is still 0.x: a new minor release may break your project. Read the
+[changelog](CHANGELOG.md) before you update.
+
 ## Start
 
 **1. Create a project** with an executable, and run it:
@@ -39,10 +42,10 @@ biga run hello
 source file in it is compiled:
 
 ```
-projects/hello/       your executable
-projects/utils/       your library
-tests/                one test per file
-cmake/deps.cmake      third-party libraries (biga add <org>/<repo>)
+projects/hello/          your executable
+projects/utils/          your library
+tests/                   one test per file
+cmake/biga/deps.cmake    third-party libraries (biga add <org>/<repo>)
 ```
 
 **3. Use it.** List it in `projects/hello/CMakeLists.txt`, then
@@ -79,7 +82,7 @@ biga update                # what has a newer release: you mark which ones to ra
 biga remove fmt            # out of the project, and of the targets that used it
 ```
 
-`biga add` writes the dependency in `cmake/deps.cmake` and checks that the project still
+`biga add` writes the dependency in `cmake/biga/deps.cmake` and checks that the project still
 configures. If it doesn't, it puts the file back. The commit of each one is kept in a lock
 file, so everybody builds the same.
 
@@ -151,7 +154,7 @@ installed too, with their licenses. Or add your project as a subdirectory of the
 target at a time, and `biga migrate-check` tells you if a file was left out. More in
 [Migrating](docs/migrating.md).
 
-And also: `biga fmt` (clang-format), `biga user` (your own presets), `biga completions`
+And also: `biga fmt` (clang-format), `biga user-preset` (your own presets), `biga completions`
 (Tab in your shell), `--json` in `list` and `tree` for your scripts.
 
 ## It's still CMake

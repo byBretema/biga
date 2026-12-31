@@ -1,22 +1,29 @@
 #-------------------------------------------------------------------------------
-# biga_import_dependency(<ns>::<target> <source> TAG <ref> [INCLUDE_DIR <dir>] [...])
+# biga_import_dependency(<ns>::<target>... <source> TAG <ref> [INCLUDE_DIR <dir>] [...])
+#
+#   Several names: targets of the one repo, the rest is for each of them. Another import
+#   of it can leave out TAG, SUBMODULES, PATCH, OPTIONS and BUILD_TYPE: the first
+#   one's, which wins (warned if it asks for others).
 #
 #   <source>         REPOSITORY <url> | GITHUB <org/repo> | GITLAB <org/repo>
 #                    | BITBUCKET <org/repo> | CODEBERG <org/repo>
 #   TAG              tag, branch or commit
-#   INCLUDE_DIR      include dir, relative to the repo root; default: the one its
-#                    target declares (needed without a target, or with several)
+#   INCLUDE_DIR      include dir, relative to the repo root; default: those its
+#                    target declares (needed without a target, or with several
+#                    when biga installs its headers)
 #   OPTIONS          KEY=VALUE cache entries for the dep's own CMake; CMAKE_*: variables
 #                    of its directory only
 #   DEFINES          macros for biga targets using the dep; the dep's own build
 #                    never sees them (ABI switches go in OPTIONS)
 #   PATCH            .patch/.diff files or CMake scripts (BIGA_DEP_SOURCE_DIR:
-#                    the checkout), applied in order; see cmake/patches/README.md
+#                    the checkout), applied in order; see cmake/biga/patches/README.md
 #   SUBMODULES       OFF, or the submodule paths to fetch; default: all of them
 #                    (as FetchContent), recursive, shallow
 #   BUILD_TYPE       overrides BIGA_DEPS_BUILD_TYPE (empty: the project's)
 #   COMPILERS        minimum versions, <CMAKE_CXX_COMPILER_ID>=<version>
 #   PACKAGE          find_package name, when it isn't <ns>
+#   COMPONENTS       the components the project's package asks it for, when its
+#                    package needs them named (zlib's static)
 #   INSTALL_HEADERS  biga installs the INCLUDE_DIR headers instead of the dep's own
 #                    install rules; automatic for header-only targets linking
 #                    nothing but the system's libraries. With dirs or files in it, only those (Eigen,
@@ -39,7 +46,7 @@
 # usable rules, generate fails with "requires target <x> that is not in any
 # export set": turn them on, or keep the dep in PRIVATE_DEPS of a SHARED lib.
 #
-# cmake/deps.lock (BIGA_DEPS_LOCK, empty: none): the commit each dep's URL@TAG
+# cmake/biga/deps.lock (BIGA_DEPS_LOCK, empty: none): the commit each dep's URL@TAG
 # resolved to, written on configure. A dep whose URL@TAG matches its line is
 # fetched at that commit, so a moved tag or branch doesn't change the build.
 # `biga update` moves one: a line only dropped keeps sources already in BIGA_DEPS_DIR.
@@ -64,12 +71,20 @@ if(BIGA_DEPS_OFFLINE AND NOT "$ENV{GIT_ALLOW_PROTOCOL}" STREQUAL "file")
   biga_log_status("Offline (BIGA_DEPS_OFFLINE): what a dependency fetches with git while it configures fails too")
 endif()
 
+get_property(__shared_said GLOBAL PROPERTY __biga_deps_shared_said)
+if(NOT __shared_said AND NOT BIGA_DEPS_SHARED STREQUAL "" AND DEFINED CACHE{BUILD_SHARED_LIBS})
+  if((BIGA_DEPS_SHARED AND NOT "$CACHE{BUILD_SHARED_LIBS}") OR ("$CACHE{BUILD_SHARED_LIBS}" AND NOT BIGA_DEPS_SHARED))
+    biga_log_status("BUILD_SHARED_LIBS=$CACHE{BUILD_SHARED_LIBS} isn't for the dependencies: BIGA_DEPS_SHARED=${BIGA_DEPS_SHARED}")
+  endif()
+  set_property(GLOBAL PROPERTY __biga_deps_shared_said ON)
+endif()
+
 # Deps are shared and the first import wins, so only the outermost biga
 # project's lock is read, and written only when it's the top-level project.
 get_property(__lock_set GLOBAL PROPERTY __biga_lock SET)
 if(NOT __lock_set)
   if(NOT DEFINED BIGA_DEPS_LOCK)
-    set(BIGA_DEPS_LOCK "${PROJECT_SOURCE_DIR}/cmake/deps.lock")
+    set(BIGA_DEPS_LOCK "${PROJECT_SOURCE_DIR}/cmake/biga/deps.lock")
   endif()
   set(__lock_lines "")
   if(BIGA_DEPS_LOCK AND EXISTS "${BIGA_DEPS_LOCK}")
@@ -92,14 +107,50 @@ if(NOT __lock_set)
 endif()
 
 
-function(biga_import_dependency qualified)
+function(biga_import_dependency)
   __biga_store_outer()
-  list(REMOVE_ITEM __biga_outer qualified)
+  __biga_split_names(__biga_names __biga_args biga_import_dependency "${ARGV}")
+  foreach(__biga_name IN LISTS __biga_names)
+    __biga_import_one(${__biga_name})
+  endforeach()
+endfunction()
+
+
+# The names before the first keyword: the first argument, and those after it with
+# a ::, so a misspelt keyword isn't one. As text: a list command would split an
+# argument that has a "\;".
+function(__biga_split_names out_names out_args call arguments)
+  if(NOT arguments MATCHES "^([^;]+)(;.*)?$")
+    biga_log_fatal("${call}(): needs a name, <ns>::<target>")
+  endif()
+  set(names "")
+  set(name "${CMAKE_MATCH_1}")
+  while(NOT name STREQUAL "")
+    list(APPEND names "${name}")
+    string(LENGTH "${name};" length)
+    string(SUBSTRING "${arguments};" ${length} -1 arguments)
+    string(REGEX REPLACE ";$" "" arguments "${arguments}")
+    set(name "")
+    if(arguments MATCHES "^([A-Za-z0-9_.+-]+::[A-Za-z0-9_.:+-]+)(;|$)")
+      set(name "${CMAKE_MATCH_1}")
+    endif()
+  endwhile()
+  list(REMOVE_DUPLICATES names)
+  set(${out_names} "${names}" PARENT_SCOPE)
+  set(${out_args} "${arguments}" PARENT_SCOPE)
+endfunction()
+
+
+# One name of a biga_import_dependency, its __biga_args.
+function(__biga_import_one qualified)
   cmake_parse_arguments(ARG "DUPLICATE_OK;DEV"
     "REPOSITORY;GITHUB;GITLAB;BITBUCKET;CODEBERG;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE;CACHE"
-    "OPTIONS;DEFINES;COMPILERS;PATCH;SUBMODULES;INSTALL_HEADERS" ${ARGN})
+    "OPTIONS;DEFINES;COMPILERS;PATCH;SUBMODULES;INSTALL_HEADERS;COMPONENTS" ${__biga_args})
+  if("COMPONENTS" IN_LIST ARG_KEYWORDS_MISSING_VALUES)
+    biga_log_fatal("biga_import_dependency(${qualified}): COMPONENTS needs names, those of its find_package")
+  endif()
   set(install_headers OFF)
-  if("INSTALL_HEADERS" IN_LIST ARGN)
+  if("INSTALL_HEADERS" IN_LIST __biga_args)
     set(install_headers ON)
   endif()
   if(ARG_UNPARSED_ARGUMENTS)
@@ -135,22 +186,42 @@ function(biga_import_dependency qualified)
   if(len GREATER 1)
     biga_log_fatal("biga_import_dependency(${qualified}): one source only, got ${sources}")
   endif()
-  set(missing "")
   if(NOT url)
-    list(APPEND missing "a source (REPOSITORY, GITHUB, GITLAB, BITBUCKET or CODEBERG)")
-  endif()
-  if("${ARG_TAG}" STREQUAL "")
-    list(APPEND missing TAG)
-  endif()
-  if(missing)
-    list(JOIN missing ", " missing)
-    biga_log_fatal("biga_import_dependency(${qualified}): needs ${missing}")
+    biga_log_fatal("biga_import_dependency(${qualified}): needs a source (REPOSITORY, GITHUB, GITLAB, BITBUCKET or CODEBERG), and its TAG")
   endif()
   if(ARG_DEV)
     __biga_dev_dep(skip ${qualified})
     if(skip)
       return()
     endif()
+  endif()
+  # What a later import of the repo leaves out is as in its first one.
+  __biga_repo_id(fetch_id "${url}")
+  get_property(first GLOBAL PROPERTY __biga_first_${fetch_id})
+  if(first)
+    if("${ARG_TAG}" STREQUAL "")
+      get_property(first_dev GLOBAL PROPERTY __biga_first_dev_${fetch_id})
+      if(first_dev AND NOT ARG_DEV)
+        biga_log_fatal("biga_import_dependency(${qualified}): needs a TAG, as ${first}, the first import of its repo, is DEV: "
+          "it isn't there when ${PROJECT_NAME} is inside another project. Or put this import first")
+      endif()
+    endif()
+    foreach(key TAG SUBMODULES PATCH OPTIONS BUILD_TYPE)
+      get_property(given GLOBAL PROPERTY __biga_first_${key}_${fetch_id} SET)
+      if(given AND "${ARG_${key}}" STREQUAL "")
+        get_property(ARG_${key} GLOBAL PROPERTY __biga_first_${key}_${fetch_id})
+      endif()
+    endforeach()
+  elseif("${ARG_TAG}" STREQUAL "")
+    biga_log_fatal("biga_import_dependency(${qualified}): needs TAG, the version (only a later import of the same repo can leave it out)")
+  else()
+    set_property(GLOBAL PROPERTY __biga_first_${fetch_id} ${qualified})
+    set_property(GLOBAL PROPERTY __biga_first_dev_${fetch_id} ${ARG_DEV})
+    foreach(key TAG SUBMODULES PATCH OPTIONS BUILD_TYPE)
+      if(DEFINED ARG_${key})
+        set_property(GLOBAL PROPERTY __biga_first_${key}_${fetch_id} "${ARG_${key}}")
+      endif()
+    endforeach()
   endif()
   # Cache entries for the dep's own configure: an if() there sees the text,
   # not the value; target_* calls passing it on still evaluate it.
@@ -173,7 +244,6 @@ function(biga_import_dependency qualified)
     biga_log_fatal("biga_import_dependency(${qualified}): CACHE takes ON or OFF, got '${ARG_CACHE}'")
   endif()
 
-  __biga_repo_id(fetch_id "${url}")
   set(src "${BIGA_DEPS_DIR}/${fetch_id}-src")
 
   set(build_type "${BIGA_DEPS_BUILD_TYPE}")
@@ -186,6 +256,13 @@ function(biga_import_dependency qualified)
   # A repo is configured once (its first import): a later import of it (another
   # of its targets, a nested biga project's) can't change its OPTIONS or build type.
   get_property(configured GLOBAL PROPERTY __biga_configured_${fetch_id} SET)
+  if(NOT configured AND NOT PROJECT_IS_TOP_LEVEL)
+    __biga_use_parents(used ${qualified} ${ns} ${name} ${ARG_PACKAGE} "${ARG_TAG}" "${ARG_DEFINES}" "${ARG_PATCH}")
+    if(used)
+      __biga_dep_ask_components(${qualified} ${ARG_COMPONENTS})
+      return()
+    endif()
+  endif()
   if(configured)
     set(asked "")
     if(DEFINED ARG_BUILD_TYPE AND NOT __biga_multi_config)
@@ -207,6 +284,14 @@ function(biga_import_dependency qualified)
     set_property(GLOBAL PROPERTY __biga_options_${fetch_id} "${ARG_OPTIONS}")
     set_property(GLOBAL PROPERTY __biga_build_type_${fetch_id} "${build_type}")
   endif()
+  set(own_options "${ARG_OPTIONS}")
+  if(NOT configured AND NOT BIGA_DEPS_SHARED STREQUAL "" AND NOT ARG_OPTIONS MATCHES "(^|;)BUILD_SHARED_LIBS=")
+    list(PREPEND ARG_OPTIONS "BUILD_SHARED_LIBS=${BIGA_DEPS_SHARED}")
+  endif()
+
+  # For the deps after it that search for it.
+  string(TOLOWER "${ns}|${ARG_PACKAGE}" packages)
+  set_property(GLOBAL APPEND PROPERTY __biga_import_packages "${qualified}|${fetch_id}|${packages}")
 
   set(shared_was "")
   set(shared_cached OFF)
@@ -220,6 +305,7 @@ function(biga_import_dependency qualified)
   if(BIGA_DEPS_CACHE AND NOT qualified STREQUAL "biga_add::biga_add")
     __biga_store_import(stored)
     if(stored)
+      __biga_dep_ask_components(${qualified} ${ARG_COMPONENTS})
       return()
     endif()
   endif()
@@ -250,7 +336,7 @@ function(biga_import_dependency qualified)
     set(__biga_shared_before "${shared_cached};${shared_was};${testing_cached};${testing_was}" CACHE INTERNAL "")
   endif()
 
-  if(ARG_OPTIONS AND NOT EXISTS "${src}/CMakeLists.txt")
+  if(own_options AND NOT EXISTS "${src}/CMakeLists.txt")
     biga_log_warning("biga_import_dependency(${qualified}): no CMakeLists.txt, OPTIONS are ignored (use DEFINES for macros)")
   endif()
   if(qualified STREQUAL "biga_add::biga_add")
@@ -261,8 +347,16 @@ function(biga_import_dependency qualified)
     __biga_share_imports(${qualified} ${fetch_id} "${src}")
     set_property(GLOBAL APPEND PROPERTY __biga_dep_ids ${fetch_id})
   endif()
+  if(NOT configured)
+    set(searched_known OFF)
+    if("$CACHE{__biga_searched_${fetch_id}}" STREQUAL cache_stamp)
+      set(searched_known ON)
+    endif()
+    __biga_say_searched(${qualified} ${fetch_id} "${src}" ${searched_known})
+  endif()
   __biga_build_dep(${qualified} ${fetch_id} "${src}" "${build_type}" ${ARG_OPTIONS})
   if(NOT configured)
+    set(__biga_searched_${fetch_id} "${cache_stamp}" CACHE INTERNAL "")
     __biga_shared_sources(${fetch_id} "${src}")
   endif()
   if(NOT configured AND ARG_OPTIONS AND EXISTS "${src}/CMakeLists.txt")
@@ -294,10 +388,20 @@ function(biga_import_dependency qualified)
   elseif(NOT real STREQUAL qualified)
     string(APPEND status "  (target ${real})")
   endif()
+  __biga_dep_wrapper(wrapper ${qualified})
+  __biga_dep_objects(objects ${wrapper})
+  if(objects)
+    string(APPEND status "  (loose objects, in each target with it in its DEPS)")
+  endif()
   if("${ARG_INCLUDE_DIR}" STREQUAL "")
-    __biga_dep_wrapper(wrapper ${qualified})
     get_target_property(include_dir ${wrapper} __biga_dep_include_dir)
-    string(APPEND status "  (include dir ${include_dir})")
+    get_property(several TARGET ${wrapper} PROPERTY __biga_dep_include_dirs)
+    list(LENGTH several count)
+    if(count)
+      string(APPEND status "  (its target's include dirs: ${count})")
+    else()
+      string(APPEND status "  (include dir ${include_dir})")
+    endif()
   endif()
   get_property(here GLOBAL PROPERTY __biga_store_here_${fetch_id})
   if(here AND NOT configured)
@@ -309,6 +413,41 @@ function(biga_import_dependency qualified)
     __biga_dep_wrapper(wrapper ${qualified})
     set_property(TARGET ${wrapper} PROPERTY __biga_duplicate_ok ON)
   endif()
+  __biga_dep_ask_components(${qualified} ${ARG_COMPONENTS})
+endfunction()
+
+
+# The target of a dep that is an OBJECT library, else empty. CMake gives its objects
+# only to who links it directly, not through biga's wrapper: __biga_link_objects does.
+function(__biga_dep_objects out wrapper)
+  set(${out} "" PARENT_SCOPE)
+  get_target_property(real ${wrapper} __biga_dep_target)
+  if(real AND TARGET "${real}")
+    get_target_property(aliased ${real} ALIASED_TARGET)
+    if(aliased)
+      set(real ${aliased})
+    endif()
+    get_target_property(type ${real} TYPE)
+    get_target_property(imported ${real} IMPORTED)
+    if(type STREQUAL "OBJECT_LIBRARY" AND NOT imported)
+      set(${out} ${real} PARENT_SCOPE)
+    endif()
+  endif()
+endfunction()
+
+
+# For the find_dependency of the project's package (export.cmake).
+function(__biga_dep_ask_components qualified)
+  __biga_dep_wrapper(wrapper ${qualified})
+  if(ARGN AND TARGET ${wrapper})
+    get_target_property(components ${wrapper} __biga_dep_components)
+    if(NOT components)
+      set(components "")
+    endif()
+    list(APPEND components ${ARGN})
+    list(REMOVE_DUPLICATES components)
+    set_property(TARGET ${wrapper} PROPERTY __biga_dep_components ${components})
+  endif()
 endfunction()
 
 
@@ -319,9 +458,12 @@ endfunction()
 function(biga_dep_source_dir qualified out)
   __biga_dep_wrapper(wrapper ${qualified})
   if(NOT TARGET ${wrapper})
-    biga_log_fatal("biga_dep_source_dir(${qualified}): not imported with biga_import_dependency (yet: cmake/deps.cmake runs first)")
+    biga_log_fatal("biga_dep_source_dir(${qualified}): not imported with biga_import_dependency (yet: cmake/biga/deps.cmake runs first)")
   endif()
   get_target_property(src ${wrapper} __biga_dep_source)
+  if(NOT src)
+    biga_log_fatal("biga_dep_source_dir(${qualified}): it is the parent project's (${CMAKE_PROJECT_NAME}), whose sources biga doesn't know")
+  endif()
   set(${out} "${src}" PARENT_SCOPE)
 endfunction()
 
@@ -414,6 +556,8 @@ endfunction()
 #-------------------------------------------------------------------------------
 # biga_find_dependency(<package target> [PACKAGE <name>] [VERSION <min>]
 #                    [COMPONENTS ...] [COMPILERS ...] [OPTIONAL] [DEV])
+# biga_find_dependency(<ns>::<name> LIBRARY <names>... HEADER <header>
+#                    [INCLUDE_DIR <dirs>...] [COMPILERS ...] [OPTIONAL] [DEV])
 #
 #   <package target>  the package's own target (Qt6::Widgets, Threads::Threads,
 #                     or without :: as glfw), linked by that name in DEPS
@@ -424,6 +568,11 @@ endfunction()
 #   COMPILERS         minimum versions, <CMAKE_CXX_COMPILER_ID>=<version>
 #   OPTIONAL          not found: skipped, no target (if(TARGET <it>))
 #   DEV               as biga_import_dependency's
+#   LIBRARY           for a library without a CMake package (or whose find module
+#                     makes no target): its file's name, without lib and extension
+#                     (usb-1.0); several: the first there is
+#   HEADER            what the code writes in its #include (libusb.h)
+#   INCLUDE_DIR       where that starts, if not in include/ itself (libusb-1.0)
 #
 # A system (or vcpkg/Conan) package: found with find_package in the calling
 # directory's scope, so its variables and functions are there as after a
@@ -434,13 +583,36 @@ endfunction()
 # installing your package install it too.
 #-------------------------------------------------------------------------------
 
+# Several names: the rest is for each.
 macro(biga_find_dependency)
+  __biga_split_names(__biga_find_names __biga_find_rest biga_find_dependency "${ARGN}")
+  foreach(__biga_find_name IN LISTS __biga_find_names)
+    __biga_find_one(${__biga_find_name} ${__biga_find_rest})
+  endforeach()
+  unset(__biga_find_names)
+  unset(__biga_find_rest)
+  unset(__biga_find_name)
+endmacro()
+
+
+macro(__biga_find_one)
   __biga_find_dependency_args(__biga_find_args ${ARGN})
   if(__biga_find_args)
-    find_package(${__biga_find_args})
+    get_directory_property(__biga_find_before IMPORTED_TARGETS)
+    set(__biga_find_had OFF)
+    if(TARGET ${ARGV0})
+      set(__biga_find_had ON)
+    endif()
+    if(NOT __biga_find_args_found)
+      find_package(${__biga_find_args})
+      __biga_remember_found(${__biga_find_args})
+    endif()
     __biga_register_system(${ARGN})
   endif()
   unset(__biga_find_args)
+  unset(__biga_find_args_found)
+  unset(__biga_find_before)
+  unset(__biga_find_had)
 endmacro()
 
 
@@ -451,9 +623,11 @@ endmacro()
 # Files the app loads at run time that nothing links (Qt's OpenSSL, plugins,
 # data): copied into the runtime output dir (bin/, bin/<config>/ with
 # multi-config generators) at build, when changed, and
-# installed into bin/. A dir goes as a whole (bin/<dir>/), its files tracked
-# at configure: an added file needs no reconfigure by hand. Top-level project
-# only for install, as biga_setup_export.
+# installed into bin/ if the dir's target is: not a test's, a NO_INSTALL
+# target's, nor those of tests/ and examples/ without a target of the dir's
+# (__biga_install_runtime). A dir goes as a whole (bin/<dir>/), its files tracked
+# at configure: an added file needs no reconfigure by hand. In another project,
+# installed only with <project>_INSTALL ON, as biga_setup_export.
 # DESTINATION: into bin/<subdir>/ instead (fonts/, a dir as bin/<subdir>/<dir>/).
 # GENERATED: a file a build step writes (a compiled shader). <var> is the
 # path for that step's add_custom_command(OUTPUT), which must be in the same
@@ -539,16 +713,46 @@ function(biga_runtime_files)
   list(REMOVE_ITEM shared ${runtime_target})
   __biga_defer_attach(${runtime_target} "${outputs}" "${shared}")
   # PROGRAMS: executable bits kept for tools; harmless on the rest.
-  if(PROJECT_IS_TOP_LEVEL)
-    if(files)
-      install(PROGRAMS ${files} DESTINATION ${dest} COMPONENT Runtime)
-    endif()
-    if(dirs)
-      install(DIRECTORY ${dirs} DESTINATION ${dest} USE_SOURCE_PERMISSIONS COMPONENT Runtime)
-    endif()
+  __biga_installs_all(installs)
+  if(installs)
+    __biga_defer_install_runtime("${dest}" "${files}" "${dirs}")
   endif()
   list(JOIN names ", " names)
   biga_log_status("Runtime files -> ${names}")
+endfunction()
+
+
+# At the end of the caller's dir, when its target is known.
+function(__biga_defer_install_runtime dest files dirs)
+  cmake_language(EVAL CODE "cmake_language(DEFER CALL __biga_install_runtime [[${dest}]] [[${files}]] [[${dirs}]])")
+endfunction()
+
+
+# What a target that isn't installed loads isn't either: a test's data, and
+# maybe its private keys.
+function(__biga_install_runtime dest files dirs)
+  set(__biga_deferred ON)
+  get_directory_property(target __biga_target)
+  get_directory_property(of_tests __biga_not_installed)
+  if(of_tests)
+    return()
+  elseif(target)
+    get_target_property(no_install ${target} __biga_no_install)
+    if(no_install)
+      return()
+    endif()
+  else()
+    file(RELATIVE_PATH rel "${PROJECT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}")
+    if(rel MATCHES "^(tests|examples)(/|$)")
+      return()
+    endif()
+  endif()
+  if(files)
+    install(PROGRAMS ${files} DESTINATION "${dest}" COMPONENT Runtime)
+  endif()
+  if(dirs)
+    install(DIRECTORY ${dirs} DESTINATION "${dest}" USE_SOURCE_PERMISSIONS COMPONENT Runtime)
+  endif()
 endfunction()
 
 
@@ -622,9 +826,10 @@ macro(__biga_runtime_generated)
   if(NOT __biga_sub MATCHES "\\$<")
     file(MAKE_DIRECTORY "${__biga_sub}")
   endif()
-  if(PROJECT_IS_TOP_LEVEL)
+  __biga_installs_all(__biga_installs)
+  if(__biga_installs)
     cmake_path(GET __biga_gen_GENERATED PARENT_PATH __biga_sub)
-    install(FILES "${__biga_written}" DESTINATION "${CMAKE_INSTALL_BINDIR}/${__biga_sub}" COMPONENT Runtime)
+    __biga_defer_install_runtime("${CMAKE_INSTALL_BINDIR}/${__biga_sub}" "${__biga_written}" "")
   endif()
   # Deferred: the step's add_custom_command and the dir's biga_make_* may come
   # after this call.
@@ -682,7 +887,7 @@ function(__biga_warn_plain_shared cached was)
     set_property(GLOBAL PROPERTY __biga_plain_shared_warned ON)
     biga_log_warning("BUILD_SHARED_LIBS is set as a plain variable (${plain}, set() without CACHE): "
       "it reaches every dep imported after it, and hides their OPTIONS BUILD_SHARED_LIBS=... "
-      "Drop it: give each dep its own OPTIONS BUILD_SHARED_LIBS=..., or -D BUILD_SHARED_LIBS=... for all")
+      "Drop it: give each dep its own OPTIONS BUILD_SHARED_LIBS=..., or BIGA_DEPS_SHARED for all (docs/dependencies.md, \"Shared or static\")")
   endif()
 endfunction()
 
@@ -747,7 +952,7 @@ endfunction()
 function(__biga_check_dev target dep)
   get_property(skipped GLOBAL PROPERTY __biga_dev_skipped_${PROJECT_NAME})
   if(dep IN_LIST skipped)
-    biga_log_fatal("${target} uses ${dep}, which ${PROJECT_NAME}'s cmake/deps.cmake has as DEV: not there when "
+    biga_log_fatal("${target} uses ${dep}, which ${PROJECT_NAME}'s cmake/biga/deps.cmake has as DEV: not there when "
       "${PROJECT_NAME} is inside another project. Remove DEV, or add the target only if(PROJECT_IS_TOP_LEVEL)")
   endif()
   get_property(dev GLOBAL PROPERTY __biga_dev_${PROJECT_NAME})
@@ -755,7 +960,7 @@ function(__biga_check_dev target dep)
     set(projects "${PROJECT_SOURCE_DIR}/projects")
     cmake_path(IS_PREFIX projects "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE inside)
     if(inside)
-      biga_log_fatal("${target} uses ${dep}, which is DEV in cmake/deps.cmake: only for tests/ and examples/. Projects "
+      biga_log_fatal("${target} uses ${dep}, which is DEV in cmake/biga/deps.cmake: only for tests/ and examples/. Projects "
         "that use this one build projects/ without it: remove DEV")
     endif()
   endif()
@@ -764,9 +969,13 @@ endfunction()
 
 # biga_find_dependency's find_package arguments; empty when the target is
 # already there (a parent biga project found it), or it's DEV and not needed.
+# <out>_found: that same search was made here and gave the target too. Searching
+# again runs the find module again, and many make their targets without looking
+# if they are there.
 function(__biga_find_dependency_args out target)
-  cmake_parse_arguments(ARG "OPTIONAL;DEV" "PACKAGE;VERSION" "COMPONENTS;COMPILERS" ${ARGN})
+  cmake_parse_arguments(ARG "OPTIONAL;DEV" "PACKAGE;VERSION;HEADER" "COMPONENTS;COMPILERS;LIBRARY;INCLUDE_DIR" ${ARGN})
   set(${out} "" PARENT_SCOPE)
+  set(${out}_found OFF PARENT_SCOPE)
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
     biga_log_fatal("biga_find_dependency(${target}): unknown arguments '${ARG_UNPARSED_ARGUMENTS}'")
@@ -790,11 +999,121 @@ function(__biga_find_dependency_args out target)
     biga_log_status("Already found -> ${target}")
     return()
   endif()
+  if("LIBRARY" IN_LIST ARGN OR "HEADER" IN_LIST ARGN OR "INCLUDE_DIR" IN_LIST ARGN)
+    if(ARG_PACKAGE OR ARG_VERSION OR ARG_COMPONENTS)
+      biga_log_fatal("biga_find_dependency(${target}): PACKAGE, VERSION and COMPONENTS are for a CMake package, "
+        "LIBRARY and HEADER for a library without one: its file doesn't tell its version")
+    endif()
+    list(LENGTH __biga_find_names names)
+    if(names GREATER 1)
+      biga_log_fatal("biga_find_dependency(${target}): LIBRARY and HEADER are of one library: a call for each name")
+    endif()
+    __biga_find_library(${target} "${ARG_LIBRARY}" "${ARG_HEADER}" "${ARG_INCLUDE_DIR}" "${ARG_OPTIONAL}")
+    return()
+  endif()
   set(args ${package} ${ARG_VERSION} QUIET)
   if(ARG_COMPONENTS)
     list(APPEND args COMPONENTS ${ARG_COMPONENTS})
   endif()
   set(${out} ${args} PARENT_SCOPE)
+  # The variables may be gone: found in a function.
+  string(TOUPPER "${package}" upper)
+  get_property(before DIRECTORY PROPERTY __biga_found_${package})
+  if(TARGET ${target} AND before STREQUAL "${args}" AND (${package}_FOUND OR ${upper}_FOUND))
+    set(${out}_found ON PARENT_SCOPE)
+  endif()
+endfunction()
+
+
+# biga_find_dependency(LIBRARY HEADER INCLUDE_DIR): the target, of the file and the
+# dir found. Looked for in every configure: no cache entry keeps an old answer.
+function(__biga_find_library target names header dirs optional)
+  set(call "biga_find_dependency(${target})")
+  if(names STREQUAL "" OR header STREQUAL "")
+    biga_log_fatal("${call}: LIBRARY <its file's name, without lib and extension> and HEADER <what your #include says>, both")
+  endif()
+  foreach(path IN LISTS header dirs)
+    if(IS_ABSOLUTE "${path}" OR path MATCHES "(^|/)\\.\\.(/|$)")
+      biga_log_fatal("${call}: '${path}': HEADER and INCLUDE_DIR are paths in include/ (${header}); to look in another "
+        "place, CMAKE_PREFIX_PATH, e.g. in a user preset")
+    endif()
+  endforeach()
+  unset(library)
+  unset(include)
+  find_library(library NAMES ${names} NO_CACHE)
+  find_path(include NAMES "${header}" PATH_SUFFIXES ${dirs} NO_CACHE)
+  if(NOT library OR NOT include)
+    set(missing "")
+    if(NOT library)
+      list(JOIN names " or " text)
+      list(APPEND missing "library file ${text}")
+    endif()
+    if(NOT include)
+      set(text "header ${header}")
+      if(dirs)
+        list(JOIN dirs " or " in)
+        string(APPEND text " (in ${in})")
+      endif()
+      list(APPEND missing "${text}")
+    endif()
+    list(JOIN missing " and no " missing)
+    if(optional)
+      biga_log_status("Not found, OPTIONAL -> ${target} (no ${missing})")
+      return()
+    endif()
+    # There, in a dir of its own: what INCLUDE_DIR is for.
+    set(hint "")
+    if(library AND NOT include)
+      set(places "")
+      cmake_path(CONVERT "$ENV{CMAKE_PREFIX_PATH}" TO_CMAKE_PATH_LIST environment)
+      foreach(prefix IN LISTS CMAKE_PREFIX_PATH environment CMAKE_SYSTEM_PREFIX_PATH)
+        file(GLOB found RELATIVE "${prefix}/include" "${prefix}/include/*/${header}")
+        foreach(each IN LISTS found)
+          string(REGEX REPLACE "/.*" "" each "${each}")
+          list(APPEND places "INCLUDE_DIR ${each}")
+        endforeach()
+      endforeach()
+      list(REMOVE_DUPLICATES places)
+      list(JOIN places " or " places)
+      if(places)
+        set(hint " There is one with ${places}.")
+      endif()
+    endif()
+    biga_log_fatal("${call}: no ${missing} found.${hint} Install it, with its development files, or point "
+      "CMAKE_PREFIX_PATH at it, e.g. with a user preset (docs/dependencies.md)")
+  endif()
+  add_library(${target} INTERFACE IMPORTED)
+  set_target_properties(${target} PROPERTIES
+    INTERFACE_LINK_LIBRARIES "${library}" INTERFACE_INCLUDE_DIRECTORIES "${include}")
+  set_property(GLOBAL APPEND PROPERTY __biga_dep_names ${target})
+  set_property(GLOBAL PROPERTY __biga_system_${target} "${target}||")
+  # For who installs a lib that has it in its interface.
+  set(code "if(NOT TARGET ${target})
+  unset(__biga_library)
+  unset(__biga_include)
+  find_library(__biga_library NAMES ${names} NO_CACHE)
+  find_path(__biga_include NAMES \"${header}\" PATH_SUFFIXES ${dirs} NO_CACHE)
+  if(NOT __biga_library OR NOT __biga_include)
+    set(\${CMAKE_FIND_PACKAGE_NAME}_FOUND FALSE)
+    set(\${CMAKE_FIND_PACKAGE_NAME}_NOT_FOUND_MESSAGE \"it needs ${target}: a library file (${names}) and the header ${header}\")
+    return()
+  endif()
+  add_library(${target} INTERFACE IMPORTED)
+  set_target_properties(${target} PROPERTIES
+    INTERFACE_LINK_LIBRARIES \"\${__biga_library}\" INTERFACE_INCLUDE_DIRECTORIES \"\${__biga_include}\")
+  unset(__biga_library)
+  unset(__biga_include)
+endif()
+")
+  string(REPLACE ";" " " code "${code}")
+  set_property(GLOBAL PROPERTY __biga_system_library_${target} "${code}")
+  biga_log_status("System -> ${target} (${library}, ${include})")
+endfunction()
+
+
+# By directory, as the targets and variables of a find_package.
+function(__biga_remember_found package)
+  set_property(DIRECTORY PROPERTY __biga_found_${package} "${ARGV}")
 endfunction()
 
 
@@ -817,9 +1136,43 @@ function(__biga_register_system target)
     string(APPEND request " (${components})")
   endif()
 
-  if(NOT TARGET ${target})
-    if(${package}_FOUND)
+  # A find module may make its target without having found anything
+  # (<x>_LIBRARY-NOTFOUND in it). One that sets neither name says nothing.
+  string(TOUPPER "${package}" upper)
+  set(missing OFF)
+  if((DEFINED ${package}_FOUND AND NOT ${package}_FOUND) AND NOT ${upper}_FOUND)
+    set(missing ON)
+  endif()
+  # There before looking (a parent's), and not what a find module left: used.
+  get_property(left GLOBAL PROPERTY __biga_find_left_${target})
+  if(missing AND __biga_find_had AND NOT left)
+    set(missing OFF)
+    get_target_property(real ${target} ALIASED_TARGET)
+    if(NOT real)
+      set(real ${target})
+    endif()
+    get_target_property(dep ${real} __biga_dep_name)
+    if(NOT dep)
+      __biga_wrapper_of(dep ${real})
+    endif()
+    if(dep) # an import, that whoever has it installs
+      biga_log_status("Parent's copy -> ${target} (${CMAKE_PROJECT_NAME} has it, and ${request} isn't in the system)")
+      return()
+    endif()
+  endif()
+  if(NOT TARGET ${target} OR missing)
+    if(NOT missing AND ${package}_FOUND)
       get_directory_property(imported IMPORTED_TARGETS)
+      # A find module: what it made, not what was there.
+      if(NOT ${package}_DIR AND __biga_find_before)
+        list(REMOVE_ITEM imported ${__biga_find_before})
+      endif()
+      __biga_module_library(library ${package})
+      if(NOT imported AND NOT "${library}" STREQUAL "")
+        biga_log_fatal("biga_find_dependency(${target}): ${request} found, but its find module only sets variables, it makes "
+          "no target. Have biga look for the library itself, with the header your code includes: "
+          "biga_find_dependency(${target} LIBRARY ${library} HEADER <header>)")
+      endif()
       # Its own, else all: they may have another name (glfw3's glfw).
       set(of_ns ${imported})
       list(FILTER of_ns INCLUDE REGEX "^${ns}::")
@@ -837,6 +1190,11 @@ function(__biga_register_system target)
     endif()
     if(ARG_OPTIONAL)
       biga_log_status("Not found, OPTIONAL -> ${target} (${request})")
+      if(TARGET ${target})
+        set_property(GLOBAL PROPERTY __biga_find_left_${target} ON)
+        biga_log_warning("biga_find_dependency(${target}): ${package} wasn't found, but its find module makes ${target} "
+          "all the same: check if(${package}_FOUND), not if(TARGET ${target})")
+      endif()
       return()
     endif()
     set(considered "")
@@ -882,7 +1240,32 @@ function(__biga_register_system target)
     string(APPEND found ", ${${package}_DIR}")
   endif()
   biga_log_status("System -> ${target} (${found})")
+  __biga_find_module_files(modules ${package})
+  set_property(GLOBAL PROPERTY __biga_find_modules_${package} "${modules}")
   __biga_check_build_type(${real} ${target} ${package} "${${package}_DIR}")
+endfunction()
+
+
+# The library a find module that makes no target left in a variable, as its file's
+# name: only for a message, as these variables have no fixed names.
+function(__biga_module_library out package)
+  set(${out} "" PARENT_SCOPE)
+  string(TOUPPER "${package}" upper)
+  foreach(name ${package} ${upper})
+    foreach(var LIBRARY LIBRARIES)
+      foreach(file IN LISTS ${name}_${var})
+        if(IS_ABSOLUTE "${file}")
+          cmake_path(GET file FILENAME file)
+          string(REGEX REPLACE "\\.(so|a|dylib|tbd|lib|dll\\.a|framework)([.][0-9.]+)?$" "" file "${file}")
+          if(NOT WIN32)
+            string(REGEX REPLACE "^lib" "" file "${file}")
+          endif()
+          set(${out} "${file}" PARENT_SCOPE)
+          return()
+        endif()
+      endforeach()
+    endforeach()
+  endforeach()
 endfunction()
 
 
@@ -1040,7 +1423,7 @@ function(__biga_sync_source out qualified ns url tag patch submodules fetch_id s
   # Build dirs configured at once share BIGA_DEPS_DIR.
   if(NOT IS_DIRECTORY "${BIGA_DEPS_DIR}")
     # Made by biga: ignored by git, whatever repo it lands in (a plain parent's
-    # has no .deps/ in its .gitignore). As in cmake/biga/biga.cmake and biga's CLI.
+    # has no .deps/ in its .gitignore). As in cmake/biga/internal/biga.cmake and biga's CLI.
     file(WRITE "${BIGA_DEPS_DIR}/.gitignore" "*\n")
   endif()
   file(LOCK "${BIGA_DEPS_DIR}/${fetch_id}.lock" GUARD FUNCTION TIMEOUT 600 RESULT_VARIABLE lock_rc)
@@ -1094,7 +1477,7 @@ function(__biga_sync_source out qualified ns url tag patch submodules fetch_id s
   __biga_mirror_url(fetch_url "${url}")
   get_property(vendored GLOBAL PROPERTY __biga_from_vendor_${fetch_id})
   if(vendored)
-    string(APPEND status "  (cmake/vendor/)")
+    string(APPEND status "  (cmake/biga/vendor/)")
   elseif(NOT fetch_url STREQUAL url)
     string(APPEND status "  (mirror: ${fetch_url})")
   endif()
@@ -1139,6 +1522,34 @@ function(__biga_lock_record qualified source commit)
 endfunction()
 
 
+# Can the import `call`, whose name has variables, be the one of `name`? What each
+# variable would hold is a word of `text` (the foreach's list): one taken out of
+# it isn't imported any more.
+function(__biga_name_made_of out call name text)
+  set(${out} OFF PARENT_SCOPE)
+  string(REGEX REPLACE "^[^(]*\\([ \t\r\n]*\"?([^ \t\r\n\"]*).*$" "\\1" pattern "${call}")
+  string(REGEX MATCHALL "[$]{[^}]*}" vars "${pattern}")
+  string(REGEX REPLACE "[$]{[^}]*}" "@" pattern "${pattern}")
+  string(REGEX REPLACE "([.+*?^$()|\\])" "\\\\\\1" pattern "${pattern}")
+  string(REPLACE "@" "(.+)" pattern "${pattern}")
+  if(NOT name MATCHES "^${pattern}$")
+    return()
+  endif()
+  list(LENGTH vars count)
+  set(values "")
+  foreach(i RANGE 1 ${count})
+    list(APPEND values "${CMAKE_MATCH_${i}}")
+  endforeach()
+  foreach(value IN LISTS values)
+    string(REGEX REPLACE "([.+*?^$()|\\])" "\\\\\\1" value "${value}")
+    if(NOT text MATCHES "(^|[ \t\r\n\"(])${value}([ \t\r\n\")]|$)")
+      return()
+    endif()
+  endforeach()
+  set(${out} ON PARENT_SCOPE)
+endfunction()
+
+
 # Deferred to the end of the top-level configure: nested biga projects import
 # their deps after the parent's deps.cmake. Rewritten only when it changes.
 function(__biga_write_lock file)
@@ -1150,33 +1561,57 @@ function(__biga_write_lock file)
   if(NOT lines AND NOT EXISTS "${file}")
     return()
   endif()
-  # Those of another system (if(WIN32)): not imported here, and deps.cmake or a file beside
-  # it, of this project or one inside it, still has them (with that TAG, or one in a
+  # Those of another system (if(WIN32)): not imported here, and deps.cmake or another
+  # .cmake file of cmake/, of this project or one inside it, still has them (with that TAG, or one in a
   # variable, unknown here).
   set(text "")
   get_property(dirs GLOBAL PROPERTY __biga_deps_dirs)
+  set(root_text "")
   foreach(dir IN LISTS dirs)
-    file(GLOB files "${dir}/*.cmake")
+    file(GLOB files "${dir}/cmake/biga/*.cmake" "${dir}/cmake/*.cmake")
     foreach(each IN LISTS files)
       file(READ "${each}" more)
       string(APPEND text "\n${more}")
     endforeach()
+    if(EXISTS "${dir}/CMakeLists.txt")
+      file(READ "${dir}/CMakeLists.txt" more)
+      string(APPEND root_text "\n${more}")
+    endif()
   endforeach()
   string(REGEX REPLACE "(^|\n)[ \t]*#[^\n]*" "\\1" text "${text}")
   string(REGEX REPLACE "[][;]" " " text "${text}")
+  string(REGEX REPLACE "(^|\n)[ \t]*#[^\n]*" "\\1" root_text "${root_text}")
+  string(REGEX REPLACE "[][;]" " " root_text "${root_text}")
+  # A name with variables, of a foreach: Vorbis::${lib}.
+  string(REGEX MATCHALL "biga_import_dependency[ \t]*\\([ \t\r\n]*[^ \t\r\n()]*[$]{[^ \t\r\n()]*[ \t\r\n][^()]*" made "${text}")
   get_property(was GLOBAL PROPERTY __biga_lock)
   foreach(line IN LISTS was)
     if(NOT line MATCHES "^([^ ]+) .+@([^@]+) [0-9a-f]+$")
       continue()
     endif()
     set(tag "${CMAKE_MATCH_2}")
-    string(REGEX REPLACE "([.+*?^$()|\\])" "\\\\\\1" name "${CMAKE_MATCH_1}")
+    set(import "${CMAKE_MATCH_1}")
+    string(REGEX REPLACE "([.+*?^$()|\\])" "\\\\\\1" name "${import}")
     string(REGEX REPLACE "([.+*?^$()|\\])" "\\\\\\1" tag "${tag}")
     set(imported ${lines})
     list(FILTER imported INCLUDE REGEX "^${name} ")
-    if(NOT imported AND text MATCHES "biga_import_dependency[ \t]*\\([ \t\r\n]*\"?${name}\"?[ \t\r\n][^()]*TAG[ \t\r\n]+\"?(${tag}|[^ \t\r\n\"]*[$]{[^ \t\r\n]*)\"?[ \t\r\n)]")
-      list(APPEND lines "${line}")
+    if(imported)
+      continue()
     endif()
+    set(tag_of "TAG[ \t\r\n]+\"?(${tag}|[^ \t\r\n\"]*[$]{[^ \t\r\n]*)\"?([ \t\r\n)]|$)")
+    if(text MATCHES "biga_import_dependency[ \t]*\\([ \t\r\n]*\"?${name}\"?[ \t\r\n][^()]*${tag_of}")
+      list(APPEND lines "${line}")
+      continue()
+    endif()
+    foreach(call IN LISTS made)
+      if(call MATCHES "${tag_of}")
+        __biga_name_made_of(made_of "${call}" "${import}" "${text}\n${root_text}")
+        if(made_of)
+          list(APPEND lines "${line}")
+          break()
+        endif()
+      endif()
+    endforeach()
   endforeach()
   list(SORT lines)
   list(JOIN lines "\n" lines)
@@ -1575,7 +2010,8 @@ endfunction()
 
 # INCLUDE_DIR left out: the one dir of the dep's checkout its target has in
 # its build interface, or, when it has none, the first target it links that
-# has (glm::glm's glm-header-only). None or several: fatal, asking for it.
+# has (glm::glm's glm-header-only). None: fatal, asking for it. Several: empty, as
+# linking the target brings them all.
 function(__biga_dep_include_dir out qualified real src)
   set(dirs "")
   if(real)
@@ -1608,15 +2044,15 @@ function(__biga_dep_include_dir out qualified real src)
     endforeach()
     list(REMOVE_DUPLICATES dirs)
   endif()
+  set(${out}_several "" PARENT_SCOPE)
   list(LENGTH dirs count)
-  if(NOT count EQUAL 1)
-    if(NOT real)
-      set(why "the dep has no target to take it from")
-    elseif(count EQUAL 0)
+  if(count GREATER 1)
+    set(${out}_several "${dirs}" PARENT_SCOPE)
+    set(dirs "")
+  elseif(count EQUAL 0)
+    set(why "the dep has no target to take it from")
+    if(real)
       set(why "its target ${real} declares no include dir in the dep's checkout")
-    else()
-      list(JOIN dirs ", " dirs)
-      set(why "its target ${real} declares several (${dirs})")
     endif()
     biga_log_fatal("biga_import_dependency(${qualified}): couldn't infer INCLUDE_DIR, ${why}. "
       "Set it, relative to the repo root (\".\" is the root).")
@@ -1660,6 +2096,10 @@ function(__biga_add_dependency out qualified ns name package src bin subdir defi
     set(subdir .)
   elseif("${subdir}" STREQUAL "")
     __biga_dep_include_dir(subdir ${qualified} "${real}" "${src}")
+    if(subdir_several)
+      set(own_dirs ON)
+      set(subdir .)
+    endif()
   elseif(NOT IS_DIRECTORY "${src}/${subdir}")
     # Its own target may still bring the right dirs.
     set(why "biga_import_dependency(${qualified}): no INCLUDE_DIR ${subdir} in the dep's sources (${src})")
@@ -1696,8 +2136,11 @@ function(__biga_add_dependency out qualified ns name package src bin subdir defi
     __biga_dep_name ${qualified}
     __biga_dep_source "${src}"
     __biga_dep_include_dir "${subdir}"
+    __biga_dep_include_dirs "${subdir_several}"
     __biga_dep_headers "${headers}"
-    __biga_dep_headers_only "${ARGN}")
+    __biga_dep_headers_only "${ARGN}"
+    __biga_dep_package "${package}"
+    __biga_dep_bin "${bin}")
   # SYSTEM: FetchContent's SYSTEM doesn't cover a target in our directory.
   if(NOT own_dirs)
     target_include_directories(${wrapper} SYSTEM INTERFACE "$<BUILD_INTERFACE:${headers}>")
@@ -1716,7 +2159,12 @@ function(__biga_add_dependency out qualified ns name package src bin subdir defi
     endif()
     get_target_property(type ${aliased} TYPE)
     get_target_property(links ${aliased} INTERFACE_LINK_LIBRARIES)
-    __biga_system_links(system ${aliased} "${src}" "${bin}" "${headers}" "${links}")
+    set(system_headers "${headers}")
+    if(subdir_several) # any, as if it had been given: only the links count
+      list(GET subdir_several 0 first)
+      file(REAL_PATH "${src}/${first}" system_headers)
+    endif()
+    __biga_system_links(system ${aliased} "${src}" "${bin}" "${system_headers}" "${links}")
     if(type STREQUAL "INTERFACE_LIBRARY" AND system AND NOT nested)
       set(install_headers ON)
       set_target_properties(${wrapper} PROPERTIES __biga_dep_headers_auto ON)
@@ -1727,6 +2175,12 @@ function(__biga_add_dependency out qualified ns name package src bin subdir defi
         endif()
       endforeach()
     endif()
+  endif()
+
+  if(install_headers AND subdir_several)
+    list(JOIN subdir_several ", " several)
+    biga_log_fatal("biga_import_dependency(${qualified}): biga installs its headers, and its target ${real} declares several "
+      "include dirs (${several}): set INCLUDE_DIR, the one to install, relative to the repo root (\".\" is the root).")
   endif()
 
   if(real AND NOT install_headers)
@@ -2315,6 +2769,82 @@ function(__biga_probe_dep src out)
 endfunction()
 
 
+# A project inside another whose parent has the dep already (add_subdirectory,
+# FetchContent, find_package): that one is used, as a second copy would clash by
+# name. The parent installs it, or not.
+function(__biga_use_parents out qualified ns name package tag defines patch)
+  set(${out} OFF PARENT_SCOPE)
+  __biga_dep_wrapper(wrapper ${qualified})
+  set(candidates ${qualified})
+  string(TOLOWER "${ns}" lower_ns)
+  string(TOLOWER "${name}" lower_name)
+  if(lower_ns STREQUAL lower_name) # glfw::glfw: glfw. Not box2d::core: core may be anyone's
+    list(APPEND candidates ${name})
+  endif()
+  set(real "")
+  foreach(candidate IN LISTS candidates)
+    if(TARGET ${candidate} AND NOT real)
+      set(real ${candidate})
+    endif()
+  endforeach()
+  if(TARGET ${wrapper} OR NOT real)
+    return()
+  endif()
+  get_target_property(aliased ${real} ALIASED_TARGET)
+  if(NOT aliased)
+    set(aliased ${real})
+  endif()
+  get_target_property(imported ${aliased} IMPORTED)
+  set(version "")
+  set(source "")
+  set(bin "")
+  if(imported)
+    set(version "${${package}_VERSION}")
+  else()
+    get_target_property(dir ${aliased} SOURCE_DIR)
+    get_directory_property(source DIRECTORY "${dir}" DEFINITION PROJECT_SOURCE_DIR)
+    if(source STREQUAL CMAKE_SOURCE_DIR) # made by the parent itself
+      set(source "")
+    else()
+      get_directory_property(version DIRECTORY "${dir}" DEFINITION PROJECT_VERSION)
+      get_directory_property(bin DIRECTORY "${dir}" DEFINITION PROJECT_BINARY_DIR)
+      if(NOT version)
+        __biga_package_version(version "${bin}" ${package})
+      endif()
+    endif()
+  endif()
+
+  string(REPLACE "__biga_" "" export_name ${wrapper})
+  add_library(${wrapper} INTERFACE)
+  set_target_properties(${wrapper} PROPERTIES
+    EXPORT_NAME ${export_name}
+    __biga_dep_target "${real}"
+    __biga_dep_name ${qualified}
+    __biga_dep_package "${package}"
+    __biga_dep_version "${version}"
+    __biga_dep_source "${source}"
+    __biga_dep_bin "${bin}"
+    __biga_dep_parents ON)
+  target_link_libraries(${wrapper} INTERFACE ${real})
+  target_compile_definitions(${wrapper} INTERFACE ${defines})
+  # Its headers' warnings aren't this project's.
+  target_include_directories(${wrapper} SYSTEM INTERFACE
+    "$<BUILD_INTERFACE:$<TARGET_PROPERTY:${real},INTERFACE_INCLUDE_DIRECTORIES>>")
+  if(NOT TARGET ${qualified})
+    add_library(${qualified} ALIAS ${wrapper})
+  endif()
+  if(version)
+    string(PREPEND version " ")
+  endif()
+  biga_log_status("Parent's copy -> ${qualified}${version} (${CMAKE_PROJECT_NAME} has it, and ${PROJECT_NAME}'s import is ${tag})")
+  if(patch)
+    biga_log_warning("biga_import_dependency(${qualified}): ${CMAKE_PROJECT_NAME} has this dependency already, and it is used "
+      "without ${PROJECT_NAME}'s PATCH: apply it to that copy if ${PROJECT_NAME} needs it")
+  endif()
+  set(${out} ON PARENT_SCOPE)
+endfunction()
+
+
 # The dep's target behind <ns>::<name>: the first of these names that the dep
 # itself defines (under `src`; an ALIAS by where its target is), so another
 # dep's or project's `core` is never taken for box2d::core. None while the
@@ -2589,7 +3119,7 @@ function(__biga_submodules_note out dir)
     WORKING_DIRECTORY "${dir}"
     OUTPUT_VARIABLE lines
     ERROR_QUIET)
-  if(lines STREQUAL "") # from cmake/vendor/: its files, if any, are in the commit
+  if(lines STREQUAL "") # from cmake/biga/vendor/: its files, if any, are in the commit
     return()
   endif()
   string(REGEX MATCHALL "(^|\n)[ +U]" checked_out "${lines}")
@@ -2818,7 +3348,7 @@ endfunction()
 
 
 # The edits of a checkout are in one of the patches already: written from them
-# (cmake/patches/README.md).
+# (cmake/biga/patches/README.md).
 function(__biga_saved_as_patch out dir patches)
   set(${out} OFF PARENT_SCOPE)
   if(NOT patches)
@@ -2922,7 +3452,7 @@ function(__biga_check_clean dir ns fetch_id patches)
   string(APPEND changes "${commits}")
 
   __biga_base_tag(base "${dir}")
-  set(patch_file "${PROJECT_SOURCE_DIR}/cmake/patches/${ns}.patch")
+  set(patch_file "${PROJECT_SOURCE_DIR}/cmake/biga/patches/${ns}.patch")
   # Edits in submodules: staged there too, and their diffs inlined (git apply
   # takes them, the patch then needs the submodules).
   set(diff "    git -C \"${dir}\" diff --cached --binary ${base} > \"${patch_file}\"\n")
@@ -2938,7 +3468,7 @@ function(__biga_check_clean dir ns fetch_id patches)
     "  Keep them as a patch (full diff from upstream, includes the current PATCH files):\n"
     "    git -C \"${dir}\" add -A\n"
     ${diff}
-    "  and point this dep's PATCH at it alone in cmake/deps.cmake (it replaces the current ones).\n"
+    "  and point this dep's PATCH at it alone in cmake/biga/deps.cmake (it replaces the current ones).\n"
     "  Then (or to discard them) remove the checkout:\n"
     "    cmake -E rm -rf \"${dir}\"")
 endfunction()

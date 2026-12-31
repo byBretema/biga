@@ -4,6 +4,7 @@
 # themselves. Not the system's packages, which aren't shipped.
 
 include_guard(DIRECTORY)
+include("${CMAKE_CURRENT_LIST_DIR}/install_dep.cmake") # __biga_has_license
 
 
 function(__biga_install_licenses)
@@ -144,9 +145,11 @@ function(__biga_license_files out dir)
         file(GLOB_RECURSE inside LIST_DIRECTORIES OFF RELATIVE "${dir}" "${dir}/${entry}/*")
         list(APPEND files ${inside})
       endif()
-    elseif(lower MATCHES "(^|[-_.])(un)?licen[cs]es?([-_.0-9]|$)|^(copying|copyright|notices?)([-_.0-9]|$)|^third[-_.]?party[-_.]?(notices?|licen[cs]es?)"
-        AND NOT lower MATCHES "^\\.|\\.(c|cc|cpp|cxx|h|hh|hpp|in|cmake|py|js|sh|bat|ps1|pl|json|ya?ml|toml|xml)$")
-      list(APPEND files "${entry}")
+    else()
+      __biga_has_license(is_license "${entry}")
+      if(is_license)
+        list(APPEND files "${entry}")
+      endif()
     endif()
   endforeach()
   set(${out} "${files}" PARENT_SCOPE)

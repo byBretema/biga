@@ -37,9 +37,10 @@ foreach(package IN LISTS BIGA_DEP_USES)
   string(REGEX MATCH "^([^=]+)=(.*)$" package "${package}")
   set(${CMAKE_MATCH_1}_DIR "${CMAKE_MATCH_2}")
 endforeach()
+__biga_store_read_components()
 foreach(package IN LISTS BIGA_DEP_USES)
   string(REGEX REPLACE "=.*" "" package "${package}")
-  find_package(${package} CONFIG REQUIRED GLOBAL)
+  find_package(${package} CONFIG REQUIRED GLOBAL ${__biga_components_${package}})
 endforeach()
 foreach(name IN LISTS BIGA_DEP_ALIASES)
   string(REGEX MATCH "^([^=]+)=(.*)$" name "${name}")
@@ -72,6 +73,7 @@ endforeach()
 
 # For dep_store.cmake:
 #   target|<name>|<installed name, without its namespace>, libraries and programs
+#   objects|<name>, an OBJECT library: its package never has them
 #   include|<name>|<an include dir of it in the sources, relative>
 #   program|<one it found>
 #   install|<near or far>|<NAME>=<value>, options that may turn install rules on
@@ -99,6 +101,10 @@ foreach(name IN LISTS libs aliases)
   get_target_property(export_name ${real} EXPORT_NAME)
   if(NOT export_name)
     set(export_name ${real})
+  endif()
+  get_target_property(type ${real} TYPE)
+  if(type STREQUAL "OBJECT_LIBRARY")
+    string(APPEND out "objects|${name}\n")
   endif()
   string(APPEND out "target|${name}|${export_name}\n")
   get_target_property(dirs ${real} INTERFACE_INCLUDE_DIRECTORIES)

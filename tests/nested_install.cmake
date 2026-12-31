@@ -3,7 +3,8 @@
 # project's package is bundled, with those libs and what they need (its own libs,
 # a fetched dep), not the others. A plain CMake project uses it all, also with
 # the parent's dep on another of its libs through a second biga project. The
-# import needs no INCLUDE_DIR.
+# import needs no INCLUDE_DIR. Its SHARED and MODULE libs that nobody links are
+# installed, so built, but the NO_INSTALL ones.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 find_program(GIT git REQUIRED)
@@ -21,7 +22,7 @@ function(project_named name deps)
   file(READ "${WORK}/${name}/CMakeLists.txt" lists)
   string(REGEX REPLACE "\nproject\\([A-Za-z_]+ VERSION [0-9.]+" "\nproject(${name} VERSION 1.4.2" lists "${lists}")
   file(WRITE "${WORK}/${name}/CMakeLists.txt" "${lists}")
-  file(WRITE "${WORK}/${name}/cmake/deps.cmake" "${deps}")
+  file(WRITE "${WORK}/${name}/cmake/biga/deps.cmake" "${deps}")
   file(WRITE "${WORK}/${name}/projects/CMakeLists.txt" "")
 endfunction()
 function(lib project name keywords includes calls)
@@ -64,6 +65,9 @@ lib(nest head "HEADER_ONLY DEPS gen::gen" "gen.hpp" "gen()")
 lib(nest inner "STATIC DEPS nest::head PRIVATE_DEPS nest::below" "nest/head/head.hpp" "head() + below()")
 lib(nest loose "SHARED DEPS gen::gen" "gen.hpp" "100 * gen()")
 lib(nest unused "STATIC" "" "0")
+lib(nest alone "SHARED" "" "0")
+lib(nest plug "MODULE" "" "0")
+lib(nest spare "SHARED NO_INSTALL" "" "0")
 release(nest)
 set(nest "REPOSITORY \"file://${WORK}/nest\" TAG 1.0")
 project_named(mid "biga_import_dependency(nest::loose ${nest})\n")
@@ -103,5 +107,9 @@ execute_process(COMMAND "${WORK}/use/consumer" COMMAND_ERROR_IS_FATAL ANY)
 file(GLOB_RECURSE installed RELATIVE "${WORK}/install" "${WORK}/install/*")
 if(installed MATCHES "unused")
   message(FATAL_ERROR "a lib nobody needs is installed: ${installed}")
+endif()
+file(GLOB_RECURSE built RELATIVE "${WORK}/build" "${WORK}/build/*.so" "${WORK}/build/*.dylib" "${WORK}/build/*.dll")
+if(NOT installed MATCHES "nest_alone" OR NOT installed MATCHES "bin/(lib)?plug[.]" OR "${installed};${built}" MATCHES "spare")
+  message(FATAL_ERROR "SHARED and MODULE libs nobody links: built ${built}\ninstalled ${installed}")
 endif()
 message(STATUS "nested biga project: packaged")

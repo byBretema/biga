@@ -2,7 +2,7 @@
 #   <project>_doc  <build>/doc/: html/, warnings.txt, missing.txt (what has no comment)
 # Not in `all`. Top-level project with libs only. Configure only writes what
 # it needs, <build>/biga_doc/settings.cmake: Doxygen is looked for, and asked for
-# its options, when it runs (doc_run/). Options: the project's cmake/doxygen.cmake
+# its options, when it runs (doc_run/). Options: the project's cmake/biga/doxygen.cmake
 # (DOXYGEN_<option>, CMake's FindDoxygen), then its own variables, then biga's.
 
 include_guard(DIRECTORY)
@@ -26,14 +26,22 @@ function(__biga_doc_targets project)
       continue()
     endif()
     get_property(own TARGET ${target} PROPERTY __biga_headers)
+    get_property(hidden TARGET ${target} PROPERTY __biga_private_headers)
+    if(hidden)
+      list(REMOVE_ITEM own ${hidden})
+    endif()
     get_property(export_header TARGET ${target} PROPERTY __biga_export_header)
     get_target_property(prefix ${target} __biga_include_prefix)
+    set(before "${prefix}/")
+    if(prefix STREQUAL ".")
+      set(before "")
+    endif()
     get_target_property(dir ${target} __biga_doc_dir)
     foreach(header IN LISTS own)
       # A page per file: how to include it. Also makes Doxygen see the free
       # functions of a file that has no comment of its own.
       file(RELATIVE_PATH rel "${dir}" "${header}")
-      string(APPEND pages "/** @file \"${header}\"\n * @code{.cpp}\n * #include \"${prefix}/${rel}\"\n * @endcode\n */\n")
+      string(APPEND pages "/** @file \"${header}\"\n * @code{.cpp}\n * #include \"${before}${rel}\"\n * @endcode\n */\n")
     endforeach()
     get_target_property(modules ${target} CXX_MODULE_SET)
     if(modules)
@@ -59,9 +67,9 @@ function(__biga_doc_targets project)
 
   # Those of the file: a name Doxygen doesn't have is said.
   # The glob: one added later is seen without configuring by hand.
-  file(GLOB unused CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/cmake/doxygen.cmake" "${PROJECT_SOURCE_DIR}/README.md")
+  file(GLOB unused CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/cmake/biga/doxygen.cmake" "${PROJECT_SOURCE_DIR}/README.md")
   get_cmake_property(before VARIABLES)
-  include("${PROJECT_SOURCE_DIR}/cmake/doxygen.cmake" OPTIONAL)
+  include("${PROJECT_SOURCE_DIR}/cmake/biga/doxygen.cmake" OPTIONAL)
   get_cmake_property(after VARIABLES)
   list(FILTER after INCLUDE REGEX "^DOXYGEN_")
   set(from_file ${after})

@@ -14,7 +14,7 @@ set(__biga_base_dir ${CMAKE_CURRENT_LIST_DIR})
 # behaviour of that release where a later one changed it (__biga_compat_before);
 # in 0.x changes apply directly.
 macro(biga_pre_project)
-  # As in cmake/biga/biga.cmake, for a project whose copy is older: git gives its hooks
+  # As in cmake/biga/internal/biga.cmake, for a project whose copy is older: git gives its hooks
   # and `rebase --exec` the repo they run for, which every git call would work on.
   foreach(__biga_var GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX GIT_NAMESPACE)
     unset(ENV{${__biga_var}})
@@ -58,6 +58,39 @@ macro(biga_pre_project)
   endif()
 
 endmacro()
+
+
+# The project's cmake/biga/internal/ edited: `biga upgrade` would lose it. Compared with
+# this biga's own, only when both are of the same release: another's may differ.
+function(__biga_check_internal)
+  __biga_is_dep(is_dep)
+  if(is_dep OR NOT "${__biga_version}" STREQUAL BIGA_VERSION)
+    return()
+  endif()
+  set(edited "")
+  foreach(file IN ITEMS biga.cmake presets.json)
+    set(mine "${PROJECT_SOURCE_DIR}/cmake/biga/internal/${file}")
+    set(shipped "${__biga_base_dir}/../template/cmake/biga/internal/${file}")
+    if(NOT EXISTS "${mine}" OR NOT EXISTS "${shipped}")
+      continue()
+    endif()
+    file(READ "${mine}" mine)
+    file(READ "${shipped}" shipped)
+    # git on Windows may change the line endings.
+    string(REPLACE "\r\n" "\n" mine "${mine}")
+    string(REPLACE "\r\n" "\n" shipped "${shipped}")
+    if(NOT mine STREQUAL shipped)
+      list(APPEND edited "cmake/biga/internal/${file}")
+    endif()
+  endforeach()
+  if(edited)
+    list(JOIN edited ", " edited)
+    __biga_log_warning_once(internal_edited "${edited}: not biga ${BIGA_VERSION}'s, edited?"
+      "${edited}: not as in biga ${BIGA_VERSION}, which owns that directory. "
+      "Your settings go in CMakeLists.txt or in a preset of yours (docs/configuration.md, \"Customizing\"). "
+      "`biga upgrade` puts biga's files back, and keeps yours beside them.")
+  endif()
+endfunction()
 
 
 macro(biga_post_project)
@@ -148,6 +181,7 @@ macro(biga_post_project)
   biga_log_header("Dependencies")
 
   include(${__biga_base_dir}/utils/importer.cmake)
+  __biga_check_internal() # needs BIGA_DEPS_DIR
   if(BIGA_DEPS_WARNINGS)
     biga_log_status("Warnings and messages of deps -> shown (BIGA_DEPS_WARNINGS)")
   else()
@@ -166,8 +200,8 @@ macro(biga_post_project)
   if(NOT "$ENV{__BIGA_PROBE_SYSTEM}" STREQUAL "" AND PROJECT_IS_TOP_LEVEL)
     __biga_probe_system(OFF)
   endif()
-  set_property(GLOBAL APPEND PROPERTY __biga_deps_dirs "${PROJECT_SOURCE_DIR}/cmake")
-  include(${PROJECT_SOURCE_DIR}/cmake/deps.cmake OPTIONAL)
+  set_property(GLOBAL APPEND PROPERTY __biga_deps_dirs "${PROJECT_SOURCE_DIR}")
+  include(${PROJECT_SOURCE_DIR}/cmake/biga/deps.cmake OPTIONAL)
   get_cmake_property(__biga_vars_after_deps VARIABLES)
   __biga_probe_new_dep()
 
@@ -185,7 +219,8 @@ macro(biga_post_project)
 
   # Made here, so it exists in a project without targets too (the template's CI).
   if(NOT TARGET verify_headers)
-    add_custom_target(verify_headers)
+    file(WRITE "${CMAKE_BINARY_DIR}/biga_verify.txt" "")
+    add_custom_target(verify_headers COMMAND ${CMAKE_COMMAND} -E cat "${CMAKE_BINARY_DIR}/biga_verify.txt" VERBATIM)
   endif()
 
   # Testing on for every dir added from here (projects/, legacy dirs, tests/),
@@ -202,7 +237,7 @@ endmacro()
 # State biga's later calls (biga_make_*, biga_setup_export, deferred ones) and a
 # nested biga project read: kept in the project's directory scope, inherited
 # by its subdirs. Every other __ variable biga_post_project() set is dropped,
-# but not those the project's cmake/deps.cmake set.
+# but not those the project's cmake/biga/deps.cmake set.
 set(__biga_state
   __biga_multi_config __biga_cxx_std __biga_header_exts __biga_source_exts __biga_inline_ext_regex __biga_module_exts
   __biga_origin __biga_default_rpath __biga_lto __biga_thinlto_cache __biga_ccache __biga_cache_launcher __biga_linker_flag __biga_msvc_debug_format

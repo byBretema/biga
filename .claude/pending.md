@@ -26,6 +26,8 @@ Don't propose these again unless the user brings them up.
 - A `check` command, `proof`, `audit`, styles, `biga add <name>` without its owner.
 - `biga_topping()`, and pizza words (topping, menu, kitchen, slices, pantry) as names in the CLI or API.
 - `biga doc --missing`; renaming `--tidy` to `vet`.
-- `cmake/deps.lock` as JSON: it stays plain text.
+- `cmake/biga/deps.lock` as JSON: it stays plain text.
 - Code or rules for one library in particular: fixes are generic.
+- Making a target from a find module's variables by guessing their names: each module names them its
+  own way. `LIBRARY` and `HEADER` instead.
 - Hidden commands, flags or aliases: what exists is in the help and the docs.

@@ -1,7 +1,7 @@
 # Dependency patches
 
 Local modifications to third-party dependencies fetched by `biga_import_dependency()`
-(`cmake/deps.cmake`), hooked up with the `PATCH` argument: one file, or
+(`cmake/biga/deps.cmake`), hooked up with the `PATCH` argument: one file, or
 several applied in order (e.g. a diff, then a script adding generated files):
 
 ```cmake
@@ -45,7 +45,7 @@ diff from upstream (it includes the patches already applied, so it replaces them
 
 ```sh
 git -C .deps/<org>_<repo>-src add -A
-git -C .deps/<org>_<repo>-src diff --cached --binary biga-base > cmake/patches/<name>.patch
+git -C .deps/<org>_<repo>-src diff --cached --binary biga-base > cmake/biga/patches/<name>.patch
 ```
 
 For a dependency with submodules, stage inside them too and diff the working
@@ -54,7 +54,7 @@ tree (the patch then holds their changes, applied after they're fetched):
 ```sh
 git -C .deps/<org>_<repo>-src add -A
 git -C .deps/<org>_<repo>-src submodule foreach --recursive git add -A
-git -C .deps/<org>_<repo>-src diff --binary --submodule=diff biga-base > cmake/patches/<name>.patch
+git -C .deps/<org>_<repo>-src diff --binary --submodule=diff biga-base > cmake/biga/patches/<name>.patch
 ```
 
 Point the dependency's `PATCH` at the new file alone (dropping the previous ones) and
