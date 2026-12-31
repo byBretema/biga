@@ -48,6 +48,7 @@ If you create a directory by hand, add it to `projects/CMakeLists.txt`:
 | `GUI` | executables | A desktop app: [Desktop apps](#desktop-apps). |
 | `NO_INSTALL` | executables, libraries | Built, but not installed: [What is installed](install.md#what-is-installed). |
 | `INSTALL` | libraries | Installed even if only `NO_INSTALL` targets use it. |
+| `UNDEFINED_OK` | `MODULE` | It uses symbols of the program that loads it: [Plugins](#plugins). |
 | `VERSION <x.y.z>`, `VERSION OFF` | `SHARED` | Its own version, or none: [Version of SHARED libraries](#version-of-shared-libraries). |
 | `DUPLICATE_OK` | `STATIC` | No warning about its copies: [One copy per shared lib](#one-copy-per-shared-lib). |
 | `EXPORTS OWN`, `EXPORTS ALL` | `SHARED`, `STATIC` | The code has its own export macro, or none: [Code with its own way to export](#code-with-its-own-way-to-export). |
@@ -530,7 +531,10 @@ extern "C" MYPROJ_ENCODER_API int encoder_init();
   it by name. Two plugins with the same name stop configure.
 - It is built next to the executables and installed in `bin/`.
 - It takes `DEPS`, not `PRIVATE_DEPS`.
-- It can use symbols of the program that loads it.
+- A symbol that none of its `DEPS` has stops the link, as in a `SHARED` library. Without
+  that, the error would come when the app loads it. If the symbol is of the program that
+  loads the plugin, as in a Python or Node extension, add `UNDEFINED_OK`. On Windows it
+  changes nothing: a DLL always needs all its symbols.
 
 To put it in a subdirectory, both built and installed:
 
@@ -539,7 +543,13 @@ set_target_properties(${BIGA_TARGET} PROPERTIES
   LIBRARY_OUTPUT_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/plugins)
 ```
 
-On macOS, each `GUI` app's bundle also gets a copy, in `Contents/PlugIns/` with the
+If the app loads a library and other plugins link it too, make it `SHARED`, with the same
+line. It is installed in that subdirectory, and everything that links it finds it there.
+Any other `SHARED` library is installed in `lib/` (its DLL, in `bin/`). On Windows, set
+`RUNTIME_OUTPUT_DIRECTORY` too, and don't link it from an executable: Windows doesn't look
+for DLLs in subdirectories, and configure warns.
+
+On macOS, each `GUI` app's bundle also gets a copy of a `MODULE`, in `Contents/PlugIns/` with the
 same subdirectory. The app must look there: `<exe dir>/../PlugIns/plugins`. Qt does
 it for you. biga doesn't sign bundles, so sign the installed one.
 

@@ -12,13 +12,18 @@ starting the program showed them.
 
 ## After the review
 
-What changed in biga for it, in 0.19.0 too, checked on ImHex itself. The other findings are open.
+What changed in biga for it, in 0.19.0 too, checked on ImHex itself. Finding 6 is open.
 
 | Finding | Now |
 |---|---|
 | 1 | Fixed: the objects go in each target with the library in its `DEPS`, and configure says so. The two `target_sources` are gone |
 | 2 | Documented: what changes, how to find it, and how to turn extensions on for one target or for all |
+| 3 | Fixed: it doesn't link. `UNDEFINED_OK` is for plugins that use symbols of the program |
+| 4 | Fixed: one built in `bin/plugins/` is installed there. The symbolic links are gone |
+| 5 | Fixed: with several directories in the target, it takes them. It asks only if biga installs the headers |
+| 7 | Fixed: several names in one import, and a later one takes `TAG`, `PATCH` and `SUBMODULES` from the first |
 | 8 | Fixed: PatternLanguage's package isn't taken for CLI11's, and yours asks for CLI11's if it needs it |
+| 9 | Fixed: `INCLUDE_PREFIX .` |
 | 10 | Fixed |
 
 The rest of this page is the review as it was.

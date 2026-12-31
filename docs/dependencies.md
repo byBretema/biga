@@ -381,14 +381,26 @@ the name:
 biga_import_dependency(SDL3::SDL3 GITHUB libsdl-org/SDL TAG release-3.2.0)
 ```
 
-To use two targets of the same repository, import it twice. Put `OPTIONS` and
-`BUILD_TYPE` in the first import: it is the one that configures the library, and biga
-warns if a later one asks for something else.
+To use several targets of the same repository, write them all:
+
+```cmake
+biga_import_dependency(SFML::Graphics SFML::Audio GITHUB SFML/SFML TAG 3.0.2)
+```
+
+The rest of the line is for all of them. `biga_find_dependency` takes several too, for a
+package of the system.
+
+If one of them needs something of its own, such as `INCLUDE_DIR`, import the repository
+again. **The first import is the one that counts.** A later one only needs where the library
+comes from: it takes the rest (`TAG`, `SUBMODULES`, `PATCH`, `OPTIONS`, `BUILD_TYPE`) from the first.
+If it says something else, biga warns and keeps what the first one says.
 
 If biga can't find the include directory, configure stops and asks for `INCLUDE_DIR`. This
-happens when a library has no CMake target, or its target declares no directory or
-several, as zlib (`INCLUDE_DIR .`) and enet (`INCLUDE_DIR include`). `biga add` finds many
-of them and writes it; for the rest, `biga add --include-dir <dir>`.
+happens when a library has no CMake target, or its target declares no directory, as enet
+(`INCLUDE_DIR include`). `biga add` finds many of them and writes it; for the rest, `biga add
+--include-dir <dir>`. If the target declares several, you get them all. It only asks which one
+if biga has to install the headers itself (`INSTALL_HEADERS`, or a library without install
+rules).
 
 ## Options
 

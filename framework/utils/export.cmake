@@ -115,6 +115,7 @@ function(biga_setup_export)
     endif()
     __biga_install_target(${target} "${export}" "${export_modules}")
   endforeach()
+  __biga_find_own_subdirs("${bundles}" ${targets})
 
   set(find_deps "")
   set(modules "")
@@ -274,17 +275,92 @@ function(__biga_install_target target export export_modules)
   if(target IN_LIST export_modules)
     set(modules FILE_SET CXX_MODULES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix} COMPONENT Development)
   endif()
+  __biga_shared_dests(${target} runtime library)
   # The first COMPONENT is the unlisted kinds': else CPack also sees an
   # "Unspecified" one, an empty package.
   install(TARGETS ${target}
     ${export}
     COMPONENT Development
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime
+    RUNTIME DESTINATION ${runtime} COMPONENT Runtime
     BUNDLE DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Runtime NAMELINK_COMPONENT Development
+    LIBRARY DESTINATION ${library} COMPONENT Runtime NAMELINK_COMPONENT Development
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Development
     ${modules}
     ${includes})
+endfunction()
+
+
+# Where a SHARED lib goes: bin/<its own subdir> when it has one (__biga_own_subdir).
+function(__biga_shared_dests target out_runtime out_library)
+  __biga_own_subdir(${target} subdir)
+  if(subdir)
+    set(${out_runtime} "${CMAKE_INSTALL_BINDIR}/${subdir}" PARENT_SCOPE)
+    set(${out_library} "${CMAKE_INSTALL_BINDIR}/${subdir}" PARENT_SCOPE)
+  else()
+    set(${out_runtime} "${CMAKE_INSTALL_BINDIR}" PARENT_SCOPE)
+    set(${out_library} "${CMAKE_INSTALL_LIBDIR}" PARENT_SCOPE)
+  endif()
+endfunction()
+
+
+# Installed, what links a SHARED lib that is in its own subdir of bin/ looks for it
+# there too (RPATH), and that lib for the others in lib/. Windows has none: an exe
+# linking one wouldn't start.
+function(__biga_find_own_subdirs bundles)
+  foreach(target IN LISTS ARGN)
+    get_target_property(type ${target} TYPE)
+    if(NOT type MATCHES "^(EXECUTABLE|SHARED_LIBRARY|MODULE_LIBRARY)$")
+      continue()
+    endif()
+    set(dirs "")
+    __biga_link_closure(linked "LINK_LIBRARIES;INTERFACE_LINK_LIBRARIES" "(COMPILE_ONLY)" ${target})
+    foreach(lib IN LISTS linked)
+      if(lib STREQUAL target)
+        continue()
+      endif()
+      __biga_own_subdir(${lib} subdir)
+      if(subdir AND NOT subdir IN_LIST dirs)
+        list(APPEND dirs "${subdir}")
+        if(WIN32 AND type STREQUAL "EXECUTABLE")
+          get_target_property(site ${target} __biga_call_site)
+          biga_log_warning("${target} (${site}) links ${lib}, whose DLL is in ${CMAKE_INSTALL_BINDIR}/${subdir}/ "
+            "(its output directory): Windows only looks next to the program, which won't start. Load it at run time, "
+            "or leave its output directory as it is")
+        endif()
+      endif()
+    endforeach()
+    __biga_own_subdir(${target} own)
+    if(NOT __biga_default_rpath OR NOT (dirs OR own))
+      continue()
+    endif()
+    # Where it's installed itself.
+    set(at "${CMAKE_INSTALL_BINDIR}")
+    if(type STREQUAL "MODULE_LIBRARY")
+      __biga_module_subdir(${target} own)
+      string(APPEND at "/${own}")
+    elseif(type STREQUAL "SHARED_LIBRARY")
+      __biga_shared_dests(${target} runtime at)
+    elseif(target IN_LIST bundles)
+      __biga_bundle_name(${target} bundle)
+      string(APPEND at "/${bundle}/Contents/MacOS")
+    endif()
+    get_target_property(rpath ${target} INSTALL_RPATH)
+    if(NOT rpath)
+      set(rpath "")
+    endif()
+    if(type STREQUAL "SHARED_LIBRARY" AND own)
+      file(RELATIVE_PATH up "/${at}" "/${CMAKE_INSTALL_LIBDIR}")
+      list(PREPEND rpath "${__biga_origin}/${up}")
+    endif()
+    foreach(dir IN LISTS dirs)
+      file(RELATIVE_PATH path "/${at}" "/${CMAKE_INSTALL_BINDIR}/${dir}")
+      if(NOT path STREQUAL "")
+        list(APPEND rpath "${__biga_origin}/${path}")
+      endif()
+    endforeach()
+    list(REMOVE_DUPLICATES rpath)
+    set_target_properties(${target} PROPERTIES INSTALL_RPATH "${rpath}")
+  endforeach()
 endfunction()
 
 
@@ -450,9 +526,10 @@ function(__biga_install_nested_runtime)
     if(type STREQUAL "MODULE_LIBRARY")
       __biga_install_module(${target})
     elseif(type STREQUAL "SHARED_LIBRARY")
+      __biga_shared_dests(${target} runtime_dir library_dir)
       install(TARGETS ${target} COMPONENT Runtime
-        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime
-        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Runtime NAMELINK_COMPONENT Development
+        RUNTIME DESTINATION ${runtime_dir} COMPONENT Runtime
+        LIBRARY DESTINATION ${library_dir} COMPONENT Runtime NAMELINK_COMPONENT Development
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Development)
     else()
       continue()
@@ -462,6 +539,7 @@ function(__biga_install_nested_runtime)
   if(NOT runtime)
     return()
   endif()
+  __biga_find_own_subdirs("" ${runtime})
   __biga_install_deps(${PROJECT_NAME}-targets ON code dep_names ${runtime})
   __biga_install_prebuilt(${runtime})
   set(names "")
@@ -647,6 +725,10 @@ endfunction()
 
 # The sources the lib's stubs forward to, at the paths the stubs have.
 function(__biga_install_headers target prefix)
+  set(dest "${CMAKE_INSTALL_INCLUDEDIR}/${prefix}")
+  if(prefix STREQUAL ".")
+    set(dest "${CMAKE_INSTALL_INCLUDEDIR}")
+  endif()
   get_target_property(dir ${target} SOURCE_DIR)
   # A lib without headers: an empty list unsets the property.
   get_property(headers TARGET ${target} PROPERTY __biga_headers)
@@ -657,11 +739,12 @@ function(__biga_install_headers target prefix)
   foreach(header IN LISTS headers)
     file(RELATIVE_PATH rel "${dir}" "${header}")
     get_filename_component(sub "${rel}" DIRECTORY)
-    install(FILES "${header}" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix}/${sub} COMPONENT Development)
+    install(FILES "${header}" DESTINATION ${dest}/${sub} COMPONENT Development)
   endforeach()
   get_target_property(export_header ${target} __biga_export_header)
   if(export_header)
-    install(FILES "${export_header}" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${prefix} COMPONENT Development)
+    get_target_property(export_prefix ${target} __biga_export_prefix)
+    install(FILES "${export_header}" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${export_prefix} COMPONENT Development)
   endif()
   # Generated ones under its include path, less those of a lib whose path is
   # below it, and what PRIVATE_HEADERS of any lib with this one names.
@@ -674,7 +757,9 @@ function(__biga_install_headers target prefix)
     if(other STREQUAL prefix)
       get_property(more TARGET ${lib} PROPERTY __biga_private_globs)
       list(APPEND globs ${more})
-    elseif(other)
+    elseif(other AND prefix STREQUAL ".")
+      list(APPEND others "${other}")
+    elseif(other AND NOT other STREQUAL ".")
       cmake_path(IS_PREFIX prefix "${other}" below)
       if(below)
         cmake_path(RELATIVE_PATH other BASE_DIRECTORY "${prefix}")
@@ -683,7 +768,7 @@ function(__biga_install_headers target prefix)
     endif()
   endforeach()
   install(CODE "include([==[${__biga_base_dir}/utils/install_generated.cmake]==])
-  __biga_install_generated([==[${generated}]==] [==[${CMAKE_INSTALL_INCLUDEDIR}/${prefix}]==] [==[${others}]==] [==[${globs}]==])"
+  __biga_install_generated([==[${generated}]==] [==[${dest}]==] [==[${others}]==] [==[${globs}]==])"
     COMPONENT Development)
 endfunction()
 

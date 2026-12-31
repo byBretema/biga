@@ -126,6 +126,17 @@ projects/net/net.hpp            <foo/net.hpp>
 projects/net/net/socket.hpp     <foo/net/socket.hpp>
 ```
 
+If your headers have several directories at the top, or one with nothing before it, write
+`INCLUDE_PREFIX .`: each header is included by its path in the library's directory, and is
+installed straight in `include/`. Other projects install there too, so check that no name is
+a common one, such as `utils.hpp`.
+
+```cmake
+biga_make_lib(core SHARED INCLUDE_PREFIX .)    # core/foo.hpp is <foo.hpp>, core/foo/bar.hpp is <foo/bar.hpp>
+```
+
+biga's own `export.hpp` stays in `<project>/<lib>/`.
+
 A header can only be in one library. If two of them share all their headers, such as a
 compiled and a header-only version, put the headers in a third one that both have in `DEPS`.
 

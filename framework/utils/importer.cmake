@@ -1,11 +1,16 @@
 #-------------------------------------------------------------------------------
-# biga_import_dependency(<ns>::<target> <source> TAG <ref> [INCLUDE_DIR <dir>] [...])
+# biga_import_dependency(<ns>::<target>... <source> TAG <ref> [INCLUDE_DIR <dir>] [...])
+#
+#   Several names: targets of the one repo, the rest is for each of them. Another import
+#   of it can leave out TAG, SUBMODULES, PATCH, OPTIONS and BUILD_TYPE: the first
+#   one's, which wins (warned if it asks for others).
 #
 #   <source>         REPOSITORY <url> | GITHUB <org/repo> | GITLAB <org/repo>
 #                    | BITBUCKET <org/repo> | CODEBERG <org/repo>
 #   TAG              tag, branch or commit
-#   INCLUDE_DIR      include dir, relative to the repo root; default: the one its
-#                    target declares (needed without a target, or with several)
+#   INCLUDE_DIR      include dir, relative to the repo root; default: those its
+#                    target declares (needed without a target, or with several
+#                    when biga installs its headers)
 #   OPTIONS          KEY=VALUE cache entries for the dep's own CMake; CMAKE_*: variables
 #                    of its directory only
 #   DEFINES          macros for biga targets using the dep; the dep's own build
@@ -102,17 +107,50 @@ if(NOT __lock_set)
 endif()
 
 
-function(biga_import_dependency qualified)
+function(biga_import_dependency)
   __biga_store_outer()
-  list(REMOVE_ITEM __biga_outer qualified)
+  __biga_split_names(__biga_names __biga_args biga_import_dependency "${ARGV}")
+  foreach(__biga_name IN LISTS __biga_names)
+    __biga_import_one(${__biga_name})
+  endforeach()
+endfunction()
+
+
+# The names before the first keyword: the first argument, and those after it with
+# a ::, so a misspelt keyword isn't one. As text: a list command would split an
+# argument that has a "\;".
+function(__biga_split_names out_names out_args call arguments)
+  if(NOT arguments MATCHES "^([^;]+)(;.*)?$")
+    biga_log_fatal("${call}(): needs a name, <ns>::<target>")
+  endif()
+  set(names "")
+  set(name "${CMAKE_MATCH_1}")
+  while(NOT name STREQUAL "")
+    list(APPEND names "${name}")
+    string(LENGTH "${name};" length)
+    string(SUBSTRING "${arguments};" ${length} -1 arguments)
+    string(REGEX REPLACE ";$" "" arguments "${arguments}")
+    set(name "")
+    if(arguments MATCHES "^([A-Za-z0-9_.+-]+::[A-Za-z0-9_.:+-]+)(;|$)")
+      set(name "${CMAKE_MATCH_1}")
+    endif()
+  endwhile()
+  list(REMOVE_DUPLICATES names)
+  set(${out_names} "${names}" PARENT_SCOPE)
+  set(${out_args} "${arguments}" PARENT_SCOPE)
+endfunction()
+
+
+# One name of a biga_import_dependency, its __biga_args.
+function(__biga_import_one qualified)
   cmake_parse_arguments(ARG "DUPLICATE_OK;DEV"
     "REPOSITORY;GITHUB;GITLAB;BITBUCKET;CODEBERG;TAG;INCLUDE_DIR;BUILD_TYPE;PACKAGE;CACHE"
-    "OPTIONS;DEFINES;COMPILERS;PATCH;SUBMODULES;INSTALL_HEADERS;COMPONENTS" ${ARGN})
+    "OPTIONS;DEFINES;COMPILERS;PATCH;SUBMODULES;INSTALL_HEADERS;COMPONENTS" ${__biga_args})
   if("COMPONENTS" IN_LIST ARG_KEYWORDS_MISSING_VALUES)
     biga_log_fatal("biga_import_dependency(${qualified}): COMPONENTS needs names, those of its find_package")
   endif()
   set(install_headers OFF)
-  if("INSTALL_HEADERS" IN_LIST ARGN)
+  if("INSTALL_HEADERS" IN_LIST __biga_args)
     set(install_headers ON)
   endif()
   if(ARG_UNPARSED_ARGUMENTS)
@@ -148,22 +186,42 @@ function(biga_import_dependency qualified)
   if(len GREATER 1)
     biga_log_fatal("biga_import_dependency(${qualified}): one source only, got ${sources}")
   endif()
-  set(missing "")
   if(NOT url)
-    list(APPEND missing "a source (REPOSITORY, GITHUB, GITLAB, BITBUCKET or CODEBERG)")
-  endif()
-  if("${ARG_TAG}" STREQUAL "")
-    list(APPEND missing TAG)
-  endif()
-  if(missing)
-    list(JOIN missing ", " missing)
-    biga_log_fatal("biga_import_dependency(${qualified}): needs ${missing}")
+    biga_log_fatal("biga_import_dependency(${qualified}): needs a source (REPOSITORY, GITHUB, GITLAB, BITBUCKET or CODEBERG), and its TAG")
   endif()
   if(ARG_DEV)
     __biga_dev_dep(skip ${qualified})
     if(skip)
       return()
     endif()
+  endif()
+  # What a later import of the repo leaves out is as in its first one.
+  __biga_repo_id(fetch_id "${url}")
+  get_property(first GLOBAL PROPERTY __biga_first_${fetch_id})
+  if(first)
+    if("${ARG_TAG}" STREQUAL "")
+      get_property(first_dev GLOBAL PROPERTY __biga_first_dev_${fetch_id})
+      if(first_dev AND NOT ARG_DEV)
+        biga_log_fatal("biga_import_dependency(${qualified}): needs a TAG, as ${first}, the first import of its repo, is DEV: "
+          "it isn't there when ${PROJECT_NAME} is inside another project. Or put this import first")
+      endif()
+    endif()
+    foreach(key TAG SUBMODULES PATCH OPTIONS BUILD_TYPE)
+      get_property(given GLOBAL PROPERTY __biga_first_${key}_${fetch_id} SET)
+      if(given AND "${ARG_${key}}" STREQUAL "")
+        get_property(ARG_${key} GLOBAL PROPERTY __biga_first_${key}_${fetch_id})
+      endif()
+    endforeach()
+  elseif("${ARG_TAG}" STREQUAL "")
+    biga_log_fatal("biga_import_dependency(${qualified}): needs TAG, the version (only a later import of the same repo can leave it out)")
+  else()
+    set_property(GLOBAL PROPERTY __biga_first_${fetch_id} ${qualified})
+    set_property(GLOBAL PROPERTY __biga_first_dev_${fetch_id} ${ARG_DEV})
+    foreach(key TAG SUBMODULES PATCH OPTIONS BUILD_TYPE)
+      if(DEFINED ARG_${key})
+        set_property(GLOBAL PROPERTY __biga_first_${key}_${fetch_id} "${ARG_${key}}")
+      endif()
+    endforeach()
   endif()
   # Cache entries for the dep's own configure: an if() there sees the text,
   # not the value; target_* calls passing it on still evaluate it.
@@ -186,7 +244,6 @@ function(biga_import_dependency qualified)
     biga_log_fatal("biga_import_dependency(${qualified}): CACHE takes ON or OFF, got '${ARG_CACHE}'")
   endif()
 
-  __biga_repo_id(fetch_id "${url}")
   set(src "${BIGA_DEPS_DIR}/${fetch_id}-src")
 
   set(build_type "${BIGA_DEPS_BUILD_TYPE}")
@@ -338,7 +395,13 @@ function(biga_import_dependency qualified)
   endif()
   if("${ARG_INCLUDE_DIR}" STREQUAL "")
     get_target_property(include_dir ${wrapper} __biga_dep_include_dir)
-    string(APPEND status "  (include dir ${include_dir})")
+    get_property(several TARGET ${wrapper} PROPERTY __biga_dep_include_dirs)
+    list(LENGTH several count)
+    if(count)
+      string(APPEND status "  (its target's include dirs: ${count})")
+    else()
+      string(APPEND status "  (include dir ${include_dir})")
+    endif()
   endif()
   get_property(here GLOBAL PROPERTY __biga_store_here_${fetch_id})
   if(here AND NOT configured)
@@ -520,7 +583,19 @@ endfunction()
 # installing your package install it too.
 #-------------------------------------------------------------------------------
 
+# Several names: the rest is for each.
 macro(biga_find_dependency)
+  __biga_split_names(__biga_find_names __biga_find_rest biga_find_dependency "${ARGN}")
+  foreach(__biga_find_name IN LISTS __biga_find_names)
+    __biga_find_one(${__biga_find_name} ${__biga_find_rest})
+  endforeach()
+  unset(__biga_find_names)
+  unset(__biga_find_rest)
+  unset(__biga_find_name)
+endmacro()
+
+
+macro(__biga_find_one)
   __biga_find_dependency_args(__biga_find_args ${ARGN})
   if(__biga_find_args)
     get_directory_property(__biga_find_before IMPORTED_TARGETS)
@@ -923,6 +998,10 @@ function(__biga_find_dependency_args out target)
     if(ARG_PACKAGE OR ARG_VERSION OR ARG_COMPONENTS)
       biga_log_fatal("biga_find_dependency(${target}): PACKAGE, VERSION and COMPONENTS are for a CMake package, "
         "LIBRARY and HEADER for a library without one: its file doesn't tell its version")
+    endif()
+    list(LENGTH __biga_find_names names)
+    if(names GREATER 1)
+      biga_log_fatal("biga_find_dependency(${target}): LIBRARY and HEADER are of one library: a call for each name")
     endif()
     __biga_find_library(${target} "${ARG_LIBRARY}" "${ARG_HEADER}" "${ARG_INCLUDE_DIR}" "${ARG_OPTIONAL}")
     return()
@@ -1908,7 +1987,8 @@ endfunction()
 
 # INCLUDE_DIR left out: the one dir of the dep's checkout its target has in
 # its build interface, or, when it has none, the first target it links that
-# has (glm::glm's glm-header-only). None or several: fatal, asking for it.
+# has (glm::glm's glm-header-only). None: fatal, asking for it. Several: empty, as
+# linking the target brings them all.
 function(__biga_dep_include_dir out qualified real src)
   set(dirs "")
   if(real)
@@ -1941,15 +2021,15 @@ function(__biga_dep_include_dir out qualified real src)
     endforeach()
     list(REMOVE_DUPLICATES dirs)
   endif()
+  set(${out}_several "" PARENT_SCOPE)
   list(LENGTH dirs count)
-  if(NOT count EQUAL 1)
-    if(NOT real)
-      set(why "the dep has no target to take it from")
-    elseif(count EQUAL 0)
+  if(count GREATER 1)
+    set(${out}_several "${dirs}" PARENT_SCOPE)
+    set(dirs "")
+  elseif(count EQUAL 0)
+    set(why "the dep has no target to take it from")
+    if(real)
       set(why "its target ${real} declares no include dir in the dep's checkout")
-    else()
-      list(JOIN dirs ", " dirs)
-      set(why "its target ${real} declares several (${dirs})")
     endif()
     biga_log_fatal("biga_import_dependency(${qualified}): couldn't infer INCLUDE_DIR, ${why}. "
       "Set it, relative to the repo root (\".\" is the root).")
@@ -1993,6 +2073,10 @@ function(__biga_add_dependency out qualified ns name package src bin subdir defi
     set(subdir .)
   elseif("${subdir}" STREQUAL "")
     __biga_dep_include_dir(subdir ${qualified} "${real}" "${src}")
+    if(subdir_several)
+      set(own_dirs ON)
+      set(subdir .)
+    endif()
   elseif(NOT IS_DIRECTORY "${src}/${subdir}")
     # Its own target may still bring the right dirs.
     set(why "biga_import_dependency(${qualified}): no INCLUDE_DIR ${subdir} in the dep's sources (${src})")
@@ -2029,6 +2113,7 @@ function(__biga_add_dependency out qualified ns name package src bin subdir defi
     __biga_dep_name ${qualified}
     __biga_dep_source "${src}"
     __biga_dep_include_dir "${subdir}"
+    __biga_dep_include_dirs "${subdir_several}"
     __biga_dep_headers "${headers}"
     __biga_dep_headers_only "${ARGN}"
     __biga_dep_package "${package}"
@@ -2051,7 +2136,12 @@ function(__biga_add_dependency out qualified ns name package src bin subdir defi
     endif()
     get_target_property(type ${aliased} TYPE)
     get_target_property(links ${aliased} INTERFACE_LINK_LIBRARIES)
-    __biga_system_links(system ${aliased} "${src}" "${bin}" "${headers}" "${links}")
+    set(system_headers "${headers}")
+    if(subdir_several) # any, as if it had been given: only the links count
+      list(GET subdir_several 0 first)
+      file(REAL_PATH "${src}/${first}" system_headers)
+    endif()
+    __biga_system_links(system ${aliased} "${src}" "${bin}" "${system_headers}" "${links}")
     if(type STREQUAL "INTERFACE_LIBRARY" AND system AND NOT nested)
       set(install_headers ON)
       set_target_properties(${wrapper} PROPERTIES __biga_dep_headers_auto ON)
@@ -2062,6 +2152,12 @@ function(__biga_add_dependency out qualified ns name package src bin subdir defi
         endif()
       endforeach()
     endif()
+  endif()
+
+  if(install_headers AND subdir_several)
+    list(JOIN subdir_several ", " several)
+    biga_log_fatal("biga_import_dependency(${qualified}): biga installs its headers, and its target ${real} declares several "
+      "include dirs (${several}): set INCLUDE_DIR, the one to install, relative to the repo root (\".\" is the root).")
   endif()
 
   if(real AND NOT install_headers)

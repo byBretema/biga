@@ -1,0 +1,131 @@
+# cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D BIGA=<biga, or empty> -D WORK=<dir> -P import_names.cmake
+# With and without the deps cache:
+# - several targets of a repo in one biga_import_dependency, and in biga_find_dependency;
+# - a later import of the repo leaves out what the first one said, which wins;
+# - a target with several include dirs needs no INCLUDE_DIR, unless biga installs its headers;
+# - biga update, link and remove with them.
+cmake_minimum_required(VERSION 3.28)
+file(REMOVE_RECURSE "${WORK}")
+find_program(GIT git REQUIRED)
+
+function(run expected match)
+  execute_process(COMMAND ${ARGN} OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc WORKING_DIRECTORY "${WORK}/proj")
+  string(REGEX REPLACE "[ \n]+" " " flat "${out}")
+  if((expected STREQUAL "OK" AND rc) OR (expected STREQUAL "FAIL" AND NOT rc) OR NOT flat MATCHES "${match}")
+    message(FATAL_ERROR "${ARGN}: exit ${rc}, expected ${expected} and '${match}':\n${out}")
+  endif()
+  set(flat "${flat}" PARENT_SCOPE)
+endfunction()
+
+# lang: two libs, each with its header, changed by a patch; and one of headers in two dirs.
+set(dep "${WORK}/lang")
+file(WRITE "${dep}/CMakeLists.txt" "cmake_minimum_required(VERSION 3.28)
+project(lang VERSION 1.0 LANGUAGES CXX)
+option(LANG_BIG \"\" OFF)
+include(GNUInstallDirs)
+add_library(lang STATIC lang.cpp)
+target_include_directories(lang PUBLIC \$<BUILD_INTERFACE:\${CMAKE_CURRENT_SOURCE_DIR}/one> \$<BUILD_INTERFACE:\${CMAKE_CURRENT_SOURCE_DIR}/two> \$<INSTALL_INTERFACE:include>)
+if(LANG_BIG)
+  target_compile_definitions(lang PUBLIC LANG_BIG)
+endif()
+add_library(gen STATIC gen.cpp)
+target_include_directories(gen PUBLIC \$<BUILD_INTERFACE:\${CMAKE_CURRENT_SOURCE_DIR}/three> \$<INSTALL_INTERFACE:include>)
+add_library(loose INTERFACE)
+target_include_directories(loose INTERFACE \$<BUILD_INTERFACE:\${CMAKE_CURRENT_SOURCE_DIR}/one> \$<BUILD_INTERFACE:\${CMAKE_CURRENT_SOURCE_DIR}/two>)
+install(TARGETS lang gen EXPORT lang-targets)
+install(DIRECTORY one/ two/ three/ DESTINATION include)
+install(EXPORT lang-targets NAMESPACE lang:: DESTINATION lib/cmake/lang FILE langConfig.cmake)
+")
+file(WRITE "${dep}/one/one.hpp" "#pragma once\n#include <two.hpp>\nint lang();\n")
+file(WRITE "${dep}/two/two.hpp" "#pragma once\n#define TWO 2\n")
+file(WRITE "${dep}/three/gen.hpp" "#pragma once\nint gen();\n")
+file(WRITE "${dep}/lang.cpp" "#include <one.hpp>\nint lang() { return TWO; }\n")
+file(WRITE "${dep}/gen.cpp" "#include <gen.hpp>\nint gen() { return 1; }\n")
+file(WRITE "${dep}/LICENSE" "terms\n")
+foreach(args "init;-q" "add;-A" "-c;user.name=biga;-c;user.email=biga@localhost;commit;-qm;1" "tag;1.0" "tag;1.1")
+  execute_process(COMMAND "${GIT}" ${args} WORKING_DIRECTORY "${dep}" COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)
+endforeach()
+file(WRITE "${WORK}/fix.cmake" "file(WRITE \"\${BIGA_DEP_SOURCE_DIR}/gen.cpp\" \"int gen() { return 40; }\\n\")\n")
+
+set(src "${WORK}/proj")
+file(COPY "${TEMPLATE}/" DESTINATION "${src}")
+file(WRITE "${src}/tests/CMakeLists.txt" "")
+file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(app)\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS lang::lang lang::gen Threads::Threads)\n")
+file(WRITE "${src}/projects/app/main.cpp" "#include <gen.hpp>\n#include <one.hpp>\n#ifndef LANG_BIG\n#error OPTIONS lost\n#endif\nint main() { return lang() + gen() - 42; }\n")
+
+set(deps "${src}/cmake/biga/deps.cmake")
+set(from "REPOSITORY \"file://${dep}\"")
+set(rest "TAG 1.0 PATCH \"${WORK}/fix.cmake\" OPTIONS LANG_BIG=ON")
+set(threads "biga_find_dependency(Threads::Threads)\n")
+
+foreach(cache OFF ON)
+  set(build "${WORK}/build_${cache}")
+  set(configure "${CMAKE_COMMAND}" -S "${src}" -B "${build}" -G Ninja -D CMAKE_BUILD_TYPE=Debug -D "BIGA_DIR=${BIGA_DIR}"
+    -D "BIGA_DEPS_DIR=${WORK}/deps_${cache}" -D BIGA_DEPS_LOCK= -D BIGA_DEPS_CACHE=${cache} -D "BIGA_DEPS_CACHE_DIR=${WORK}/cache")
+  foreach(names "in one|biga_import_dependency(lang::lang lang::gen ${from} ${rest})"
+      "in two|biga_import_dependency(lang::lang ${from} ${rest})\nbiga_import_dependency(lang::gen ${from})")
+    string(REGEX REPLACE "^[^|]*[|]" "" names "${names}")
+    file(WRITE "${deps}" "${names}\n${threads}")
+    run(OK "" ${configure} --fresh)
+    if(flat MATCHES "CMake Warning|ignoring")
+      message(FATAL_ERROR "warned: ${flat}")
+    endif()
+    if(NOT cache AND NOT flat MATCHES "lang::lang[^-]*its target's include dirs: 2")
+      message(FATAL_ERROR "include dirs not said: ${flat}")
+    endif()
+    run(OK "" "${CMAKE_COMMAND}" --build "${build}")
+    run(OK "" "${build}/bin/app")
+  endforeach()
+
+  # What it says and is another: the first one's, warned.
+  file(WRITE "${deps}" "biga_import_dependency(lang::lang ${from} ${rest})\nbiga_import_dependency(lang::gen ${from} TAG 1.1 OPTIONS LANG_SMALL=ON)\n${threads}")
+  run(OK "lang::gen\\): its repo is already configured.*OPTIONS LANG_SMALL=ON can't apply.*already imported as [^ ]*@1.0.*ignoring [^ ]*@1.1" ${configure} --fresh)
+endforeach()
+
+set(configure ${configure} -D BIGA_DEPS_CACHE=OFF)
+foreach(case
+    "biga_import_dependency(lang::lang ${from})|needs TAG"
+    "biga_import_dependency(lang::lang ${from} TAG 1.0 DEV)\nbiga_import_dependency(lang::gen ${from})|needs a TAG, as lang::lang"
+    "biga_import_dependency(lang::lang lang::gen TAGG 1.0 ${from})|unknown arguments 'TAGG 1.0'"
+    "biga_import_dependency(lang::loose ${from} TAG 1.0)|biga installs its headers, and its target loose declares several include dirs \\(one, two\\)"
+    "biga_find_dependency(A::a B::b LIBRARY a HEADER a.h)|a call for each name")
+  string(REPLACE "|" ";" case "${case}")
+  list(GET case 0 code)
+  list(GET case 1 match)
+  file(WRITE "${deps}" "${code}\n")
+  run(FAIL "${match}" ${configure} --fresh)
+endforeach()
+
+# Several of a package, looked for once.
+file(WRITE "${src}/cmake/FindPair.cmake" "message(STATUS \"Pair is looked for\")\nset(Pair_FOUND ON)\nforeach(t \${Pair_FIND_COMPONENTS})\n  if(NOT TARGET Pair::\${t})\n    add_library(Pair::\${t} INTERFACE IMPORTED)\n  endif()\nendforeach()\n")
+file(WRITE "${deps}" "list(APPEND CMAKE_MODULE_PATH \"\${PROJECT_SOURCE_DIR}/cmake\")\nbiga_find_dependency(Pair::a Pair::b COMPONENTS a b)
+if(NOT TARGET Pair::a OR NOT TARGET Pair::b OR DEFINED __biga_find_names)\n  message(FATAL_ERROR \"not found\")\nendif()\n")
+file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS Pair::a Pair::b)\n")
+run(OK "Pair is looked for.*System -> Pair::a.*System -> Pair::b" ${configure} --fresh)
+if(flat MATCHES "Pair is looked for.*Pair is looked for")
+  message(FATAL_ERROR "looked for twice")
+endif()
+
+if(BIGA)
+  set(ENV{BIGA_DIR} "${BIGA_DIR}")
+  set(ENV{BIGA_DEPS_CACHE} OFF)
+  file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS lang::lang)\n")
+  file(WRITE "${src}/projects/app/main.cpp" "#include <one.hpp>\nint main() { return lang() - TWO; }\n")
+  file(WRITE "${deps}" "# The language.\nbiga_import_dependency(lang::lang lang::gen\n  ${from}\n  TAG 1.0\n)\n")
+  run(OK "lang::lang, lang::gen: 1.0 -> 1.1" "${BIGA}" update lang::gen@1.1)
+  run(OK "app: DEPS lang::gen" "${BIGA}" link lang::gen app)
+  run(OK "Removed lang::gen" "${BIGA}" remove lang::gen)
+  file(READ "${deps}" text)
+  if(NOT text STREQUAL "# The language.\nbiga_import_dependency(lang::lang\n  ${from}\n  TAG 1.1\n)\n")
+    message(FATAL_ERROR "biga remove left:\n${text}")
+  endif()
+  file(WRITE "${deps}" "biga_import_dependency(lang::gen lang::lang ${from} TAG 1.0)\nbiga_import_dependency(lang::loose ${from} INCLUDE_DIR one)\n")
+  run(OK "" "${BIGA}" remove lang::gen)
+  run(OK "lang::lang, lang::loose: 1.0 -> 1.1" "${BIGA}" update lang::loose@1.1)
+  file(READ "${deps}" text)
+  if(NOT text STREQUAL "biga_import_dependency(lang::lang ${from} TAG 1.1)\nbiga_import_dependency(lang::loose ${from} INCLUDE_DIR one)\n")
+    message(FATAL_ERROR "biga update left:\n${text}")
+  endif()
+endif()
+message(STATUS "several names in an import: checked")

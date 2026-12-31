@@ -31,6 +31,10 @@ Breaking:
   found nothing. With `OPTIONAL` it warns: check `<package>_FOUND`.
 - `biga_runtime_files` installs the files only if their target is installed. A test's data, and its
   private keys, went in the package.
+- A `MODULE` with a symbol that nothing it links has doesn't build. If it is of the program that
+  loads it, add `UNDEFINED_OK`.
+- A `SHARED` library that you build in a subdirectory of `bin/`, such as `bin/plugins/`, is installed
+  there, as a `MODULE` was. The others are still installed in `lib/`.
 - What dependencies put in `share/doc/` isn't installed, except licenses.
 - Generated headers in `BIGA_GENERATED_DIR` under a library's include path (`<project>/<library>/`)
   are installed with it. Name the private ones in `PRIVATE_HEADERS`.
@@ -38,6 +42,10 @@ Breaking:
 Added:
 - `ONLY_WINDOWS`, `ONLY_LINUX`, `ONLY_BSD`, `ONLY_MACOS` and `ONLY_UNIX`: the files of a target that
   only that system compiles. In `DEPS`, `bsd:` is new.
+- Several targets of a repository in one `biga_import_dependency`, and of a package in one
+  `biga_find_dependency`. A later import of a repository can leave out its `TAG`, `PATCH`,
+  `SUBMODULES`, `OPTIONS` and `BUILD_TYPE`: the first one's are used.
+- `INCLUDE_PREFIX .`: headers included by their path in the library's directory.
 - A warning when `cmake/biga/internal/` was edited. `biga upgrade` puts its files back.
 - `biga_find_dependency(... LIBRARY ... HEADER ...)`: a system library without a CMake package. `biga
   add --system` writes the line.
@@ -70,6 +78,8 @@ Added:
 
 Changed:
 - New projects have no `vendor/` directory. One you make works as before.
+- `biga_import_dependency` doesn't ask for `INCLUDE_DIR` when the library's target declares several
+  directories: you get them all.
 
 Fixed:
 - A dependency that is an `OBJECT` library wasn't linked. In a MODULE nothing said so until the
@@ -88,6 +98,7 @@ Fixed:
   start: `bad $-escape`.
 - `verify_headers` took the C library's headers for a dependency's, if its find module gives
   `/usr/include`.
+- `verify_headers` failed if `PRIVATE_HEADERS` named a generated header.
 - A biga project inside one that already had one of its dependencies didn't configure: it brought
   a second copy, with the same target names. It uses the parent's.
 - `find_package(<project> COMPONENTS <library>)` failed. Each library is a component.

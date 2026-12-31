@@ -214,7 +214,7 @@ refused("Export.hpp" "${dir}/Core/CMakeLists.txt" "biga_make_lib(Core SHARED)\n"
 refused("EXPORTS" "${dir}/all/CMakeLists.txt" "biga_make_lib(all SHARED EXPORTS SOME)\n" "EXPORTS OWN .* or EXPORTS ALL .*got 'SOME'")
 refused("header-only" "${dir}/roof/CMakeLists.txt" "biga_make_lib(roof HEADER_ONLY PRIVATE_HEADERS a.hpp)\n" "header-only one's users need all")
 refused("prefix not installed" "${dir}/roof/CMakeLists.txt" "biga_make_lib(roof HEADER_ONLY NO_INSTALL INCLUDE_PREFIX kit)\n" "a NO_INSTALL one has none")
-refused("no prefix" "${dir}/roof/CMakeLists.txt" "biga_make_lib(roof HEADER_ONLY INCLUDE_PREFIX .)\n" "a path like foo")
+refused("no prefix" "${dir}/roof/CMakeLists.txt" "biga_make_lib(roof HEADER_ONLY INCLUDE_PREFIX ../foo)\n" "a path like foo")
 file(WRITE "${dir}/roof/Core.hpp" "#pragma once\n")
 refused("two of one path" "${dir}/roof/CMakeLists.txt" "biga_make_lib(roof HEADER_ONLY INCLUDE_PREFIX kit/Core)\n" "both have the header kit/core/core.hpp")
 file(REMOVE "${dir}/roof/Core.hpp")

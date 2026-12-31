@@ -596,6 +596,21 @@ add_test(NAME target_files
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/target_files" -P "${CMAKE_CURRENT_SOURCE_DIR}/target_files.cmake")
 
+# MODULE libs with undefined symbols, SHARED ones among them, INCLUDE_PREFIX .
+add_test(NAME plugin_libs
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/plugin_libs" -P "${CMAKE_CURRENT_SOURCE_DIR}/plugin_libs.cmake")
+set_tests_properties(plugin_libs PROPERTIES PASS_REGULAR_EXPRESSION "INCLUDE_PREFIX [.]: checked")
+
+# Several targets of a repo in one import, and what a later import leaves out.
+add_test(NAME import_names
+  COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework" -D "BIGA=${biga_cli}"
+    -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/import_names" -P "${CMAKE_CURRENT_SOURCE_DIR}/import_names.cmake")
+set_tests_properties(import_names PROPERTIES PASS_REGULAR_EXPRESSION "several names in an import: checked")
+if(biga_cli)
+  set_tests_properties(import_names PROPERTIES FIXTURES_REQUIRED biga_cli)
+endif()
+
 # Libraries without a CMake package, and a project's own cmake/deps.cmake.
 add_test(NAME system_library
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework" -D "BIGA=${biga_cli}"
@@ -835,7 +850,7 @@ foreach(case_regex
     "internals_static|INTERNALS_OF[ \n]+api_misuse::istatic:[ \n]+for[ \n]+SHARED[ \n]+libs"
     "import_missing|needs[ \n]+TAG"
     "target_include_dir_none|couldn't[ \n]+infer[ \n]+INCLUDE_DIR,[ \n]+the[ \n]+dep[ \n]+has[ \n]+no[ \n]+target"
-    "target_include_dir_several|couldn't[ \n]+infer[ \n]+INCLUDE_DIR,[ \n]+its[ \n]+target[ \n]+mydep_extra[ \n]+declares[ \n]+several[ \n]+\\(a,[ \n]+b\\)"
+    "target_include_dir_several|installs[ \n]+its[ \n]+headers,[ \n]+and[ \n]+its[ \n]+target[ \n]+mydep_extra[ \n]+declares[ \n]+several[ \n]+include[ \n]+dirs[ \n]+\\(a,[ \n]+b\\)"
     "target_include_dir_private|couldn't[ \n]+infer[ \n]+INCLUDE_DIR,[ \n]+its[ \n]+target[ \n]+mydep_plain[ \n]+declares[ \n]+no[ \n]+include[ \n]+dir"
     "import_genex_option|OPTIONS[ \n]+hold[ \n]+a[ \n]+generator"
     "no_install_needed|api_misuse_tool[ \n]+\\([^)]*no_install_tool/CMakeLists\\.txt:1\\)[ \n]+is[ \n]+NO_INSTALL,[ \n]+but[ \n]+installed"

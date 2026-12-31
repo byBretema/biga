@@ -1324,7 +1324,7 @@ CMAKE_TOKEN = re.compile(r'#\[(=*)\[.*?\]\1\]|#[^\n]*|\[(=*)\[.*?\]\2\]|[()]|(?:
 # What ends a DEPS list in a biga_make_* call (framework/utils/scaffolding.cmake).
 BIGA_KEYWORDS = {"DEPS", "PRIVATE_DEPS", "EXCLUDE", "LTO", "PCH", "NO_INSTALL", "INSTALL", "GUI", "LEGACY_INCLUDES",
                "VERSION", "DUPLICATE_OK", "INTERNALS_OF", "ARGS", "NO_CTEST", "EXPORTS", "PRIVATE_HEADERS", "INCLUDE_PREFIX",
-               "ONLY_WINDOWS", "ONLY_LINUX", "ONLY_BSD", "ONLY_MACOS", "ONLY_UNIX", "LAUNCHER"}
+               "ONLY_WINDOWS", "ONLY_LINUX", "ONLY_BSD", "ONLY_MACOS", "ONLY_UNIX", "LAUNCHER", "UNDEFINED_OK"}
 
 
 def dep_lists(args):
@@ -1514,7 +1514,7 @@ def link_deps(root, targets):
     """What a target can list in DEPS: cmake/biga/deps.cmake's names, then the
     project's own libs."""
     deps = root / "cmake/biga/deps.cmake"
-    names = [n for n in map(declares, cmake_calls(read_text(deps) if deps.is_file() else "")) if n]
+    names = [n for call in cmake_calls(read_text(deps) if deps.is_file() else "") for n in declares(call)]
     project = next((args[0][0] for command, args, *_ in cmake_calls(read_text(root / "CMakeLists.txt"))
                     if command == "project" and args), "").strip('"')
     own = [f"{project}::{t.name}" for t in targets.values() if t.kind in ("SHARED", "STATIC", "HEADER_ONLY")]
@@ -1664,7 +1664,7 @@ def export_hint(p, run, tried=None):
         deps = p.root / "cmake/biga/deps.cmake"
         source = read_text(deps) if deps.is_file() else ""
         line = next((source.count("\n", 0, c[2]) + 1 for c in cmake_calls(source)
-                     if (declares(c) or "").split("::")[0] == clash[1].split("::")[0]), None)
+                     if any(n.split("::")[0] == clash[1].split("::")[0] for n in declares(c))), None)
         # biga's own warning, before the error, says it better.
         fetched = re.search(r"\S+, imported before, already fetched its own.*?both use it", text)
         return (f"\nbiga: two dependencies bring {clash[1]}" + (f", one declared in cmake/biga/deps.cmake:{line}" if line else "")
@@ -1887,7 +1887,7 @@ def write_install_options(p, run):
     text = was = read_text(deps) if found else ""
     added = []
     for dep, options in dict(found).items():
-        if any(declares(c) == dep and c[0] == "biga_import_dependency" and not c[4] for c in cmake_calls(text)):
+        if any(dep in declares(c) and c[0] == "biga_import_dependency" and not c[4] for c in cmake_calls(text)):
             for option in options.split():
                 text = with_option(text, dep, option)
             added.append(f"OPTIONS {options.strip()} to {dep}")
@@ -1905,8 +1905,8 @@ def with_option(text, name, option):
     """deps.cmake with an option (<NAME>=<value>) in the OPTIONS of the import
     that configures name's repo, its first one."""
     calls = [c for c in cmake_calls(text) if c[0] == "biga_import_dependency" and c[1]]
-    url = next(import_args(c)[1] for c in calls if declares(c) == name)
-    call = next(c for c in calls if declares(c) == name or (url and same_repo(import_args(c)[1], url)))
+    url = next(import_args(c)[1] for c in calls if name in declares(c))
+    call = next(c for c in calls if name in declares(c) or (url and same_repo(import_args(c)[1], url)))
     args = call[1]
     words = [a[0] for a in args]
     if "OPTIONS" in words:
@@ -1937,8 +1937,8 @@ def with_install_rules(p, edits, run, tried):
         """The dependency CMake stops at, as deps.cmake declares it."""
         found = re.search(r'includes target "([^"]+)" which requires target "[^"]+" that is not in any export set',
                           " ".join(run.stdout.split()))
-        return next((declares(c) for c in cmake_calls(text) if found and c[0] == "biga_import_dependency"
-                     and found[1] == "__biga_dep_" + (declares(c) or "").replace("::", "_")), None)
+        return next((n for c in cmake_calls(text) if found and c[0] == "biga_import_dependency"
+                     for n in declares(c) if found[1] == "__biga_dep_" + n.replace("::", "_")), None)
 
     before = {f: f.read_bytes() for f in {*edits, deps, p.root / "cmake/biga/deps.lock"} if f.is_file()}
     written = {}
@@ -2011,18 +2011,26 @@ def mentions(root, dep, edits=None):
 
 
 def undeclared(root, dep):
-    """cmake/biga/deps.cmake without dep: its call, and the comment right above."""
+    """cmake/biga/deps.cmake without dep: its name in a call for several, or its call and
+    the comment right above."""
     file = root / "cmake/biga/deps.cmake"
     text = read_text(file)
     while True:
-        call = next((c for c in cmake_calls(text) if declares(c) == dep), None)
+        call = next((c for c in cmake_calls(text) if dep in declares(c)), None)
         if not call:
             return text
-        _, _, start, end, nested = call
+        _, args, start, end, nested = call
         start = re.search(r"\w+\s*\(\Z", text[:start]).start()
         if nested:
             die(f"{dep} is declared in an if(), a loop or a function: remove it by hand, "
                 f"cmake/biga/deps.cmake:{text.count(chr(10), 0, start) + 1}")
+        names = declares(call)
+        if len(names) > 1:
+            at = names.index(dep)
+            # With the space after it; the last one, with the one before.
+            text = (text[:args[at][1]] + text[args[at + 1][1]:] if at + 1 < len(names)
+                    else text[:args[at - 1][2]] + text[args[at][2]:])
+            continue
         start = text.rfind("\n", 0, start) + 1
         end = re.compile(r"\)[^\n]*\n?").match(text, end).end()
         above = re.search(r"(?:^[ \t]*#[^\n]*\n)+\Z", text[:start], re.M)
@@ -2039,11 +2047,17 @@ def undeclared(root, dep):
 
 
 def declares(call):
-    """The dependency a cmake/biga/deps.cmake call declares, or None."""
+    """The dependencies a cmake/biga/deps.cmake call declares: its first argument, and
+    those after it with a :: (framework/utils/importer.cmake, __biga_split_names)."""
     command, args, *_ = call
-    if command in ("biga_import_dependency", "biga_find_dependency", "biga_import_prebuilt") and args:
-        return args[0][0].strip('"')
-    return None
+    if command not in ("biga_import_dependency", "biga_find_dependency", "biga_import_prebuilt") or not args:
+        return []
+    names = [args[0][0].strip('"')]
+    for word, *_ in args[1:] if command != "biga_import_prebuilt" else []:
+        if not re.fullmatch(r'"?[\w.+-]+::[\w.:+-]+"?', word):
+            break
+        names.append(word.strip('"'))
+    return names
 
 
 def unused(p, dep, menu):
@@ -2465,7 +2479,8 @@ def add_system(p, args):
     for call in cmake_calls(text):
         if declares(call):
             line = text.count("\n", 0, call[2]) + 1
-            declared.setdefault(declares(call).lower(), line)
+            for name in declares(call):
+                declared.setdefault(name.lower(), line)
             words = [unquoted(a) for a in call[1]]
             if call[0] == "biga_find_dependency":
                 used[words[words.index("PACKAGE") + 1] if "PACKAGE" in words[:-1] else words[0].split("::")[0]] = line
@@ -2622,7 +2637,7 @@ def cmd_add(p, args, rest):
                 + ("" if terminal() else "; --keep leaves it there, for you to finish"))
         write(name, include_dir, True)
         text = read_text(deps)
-        line = next(text.count("\n", 0, c[2]) + 1 for c in cmake_calls(text) if declares(c) == name)
+        line = next(text.count("\n", 0, c[2]) + 1 for c in cmake_calls(text) if name in declares(c))
         print(f"Left {name} {tag} in cmake/biga/deps.cmake:{line}. The project doesn't configure until it does: "
               f"edit it, then `biga config`; or `biga remove {name}`")
 
@@ -2724,8 +2739,8 @@ def cmd_add(p, args, rest):
 class Imported:
     """A git repo cmake/biga/deps.cmake imports: the names imported from it (one per
     library), its URL and TAG; `why` biga can't change that TAG, if so."""
-    def __init__(self, name, url, tag, line):
-        self.names, self.url, self.tag, self.line, self.why = [name], url, tag, line, ""
+    def __init__(self, names, url, tag, line):
+        self.names, self.url, self.tag, self.line, self.why = names, url, tag, line, ""
         self.new = ""  # the TAG to move to; the same one for a branch with new commits
         self.commit = ""  # that branch's
         self.note = ""
@@ -2740,7 +2755,7 @@ class Imported:
 
 
 def import_args(call):
-    """(name, url, TAG's arg) of a biga_import_dependency call; TAG's: the
+    """(names, url, TAG's arg) of a biga_import_dependency call; TAG's: the
     token and where it is, or None."""
     words = [a[0].strip('"') for a in call[1]]
     after = dict(zip(words, words[1:]))
@@ -2749,7 +2764,7 @@ def import_args(call):
         if keyword in after:
             url = f"https://{host}/{after[keyword]}.git"
     at = words.index("TAG") + 1 if "TAG" in words else len(words)
-    return words[0], url, call[1][at] if at < len(words) else None
+    return declares(call), url, call[1][at] if at < len(words) else None
 
 
 def same_repo(a, b):
@@ -2761,17 +2776,18 @@ def imported_deps(text):
     for call in cmake_calls(text):
         if call[0] != "biga_import_dependency" or not call[1]:
             continue
-        name, url, tag = import_args(call)
-        if not url or not tag:
-            continue
-        # The same repo again, for another of its libraries: one checkout.
+        names, url, tag = import_args(call)
+        # The same repo again, for another of its libraries: one checkout, and the
+        # TAG may be left out.
         key = url.removesuffix(".git").lower()
         dep = out.get(key)
+        if not url or not (tag or dep):
+            continue
         if dep:
-            dep.names.append(name)
+            dep.names += names
         else:
-            dep = out[key] = Imported(name, url, tag[0].strip('"'), text.count("\n", 0, call[2]) + 1)
-        if "$" in name + url + tag[0]:
+            dep = out[key] = Imported(names, url, tag[0].strip('"'), text.count("\n", 0, call[2]) + 1)
+        if "$" in "".join(names) + url + (tag[0] if tag else ""):
             dep.why = "its TAG or URL comes from a variable"
         elif call[4]:
             dep.why = "it's in an if(), a loop or a function"
@@ -2850,8 +2866,8 @@ def cmd_update(p, args, rest):
         for asked in args.deps:
             asked, _, version = asked.partition("@")
             fetched = [n for d in deps for n in d.names]
-            for other in map(declares, cmake_calls(text)):
-                if other and other not in fetched and asked.lower() in (other.lower(), other.split("::")[-1].lower()):
+            for other in (n for call in cmake_calls(text) for n in declares(call)):
+                if other not in fetched and asked.lower() in (other.lower(), other.split("::")[-1].lower()):
                     die(f"{other} isn't fetched by biga (the system's, or prebuilt): update it where it comes from")
             name = named(asked, fetched, "dependency")
             dep = next(d for d in deps if name in d.names)

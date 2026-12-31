@@ -3,7 +3,7 @@
 #   biga_make_exe(<name> [DEPS ...] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>] [NO_INSTALL] [GUI])
 #   biga_make_lib(<name> SHARED|STATIC|HEADER_ONLY|MODULE [DEPS ...] [PRIVATE_DEPS ...] [EXCLUDE ...]
 #               [LTO ON|OFF] [PCH <headers>] [NO_INSTALL | INSTALL] [VERSION <x.y.z>|OFF]
-#               [LEGACY_INCLUDES [<subdirs>... | **]] [DUPLICATE_OK]
+#               [LEGACY_INCLUDES [<subdirs>... | **]] [DUPLICATE_OK] [UNDEFINED_OK]
 #               [EXPORTS OWN|ALL] [PRIVATE_HEADERS <globs>...] [INCLUDE_PREFIX <path>])
 #   biga_make_test(<name> [DEPS ...] [INTERNALS_OF <libs>] [EXCLUDE ...] [LTO ON|OFF] [PCH <headers>]
 #                [LAUNCHER ...] [ARGS ... | NO_CTEST])
@@ -36,7 +36,10 @@
 # the exes' dir and installed to bin/ (a subdir of it, set as its
 # LIBRARY_OUTPUT_DIRECTORY, kept), never exported; on macOS also into each GUI
 # exe's bundle, Contents/PlugIns/<that subdir>. DEPS only; export.hpp marks
-# the symbols its loader looks up.
+# the symbols its loader looks up. A symbol nothing it links has is an error, as in
+# a SHARED one; UNDEFINED_OK: its loader has them (Python's modules).
+# A SHARED lib whose own output dir is a subdir of the exes' (bin/plugins) is installed
+# there too, not in lib/ (__biga_own_subdir).
 # PCH (compiled targets): headers precompiled for its sources (relative to
 # its dir, or <system> ones), PRIVATE; only with BIGA_USE_PCH (off: sources
 # must build without them) and never under clang-tidy.
@@ -68,7 +71,8 @@
 # too: those in BIGA_GENERATED_DIR under the lib's include path are its headers.
 # INCLUDE_PREFIX (libs; for code being migrated whose users can't change their
 # includes): its headers are "<path>/<path in its dir>", in place of
-# "<project>/<name>/...", installed too. Refused where nobody outside sees it
+# "<project>/<name>/...", installed too; ".": only the path in its dir (its export.hpp
+# stays in "<project>/<name>/"). Refused where nobody outside sees it
 # (NO_INSTALL, NO_PACKAGE).
 # ARGS (biga_make_test): the test program's arguments, up to the next keyword.
 # LAUNCHER (biga_make_test): a program, and its arguments, that starts the test one
@@ -587,12 +591,15 @@ endfunction()
 
 function(__biga_make_target target kind)
   # __SOURCES (biga_make_tests): these files, not the dir's tree.
-  cmake_parse_arguments(ARG "NO_INSTALL;INSTALL;GUI" "LTO;EXPORTS;INCLUDE_PREFIX"
+  cmake_parse_arguments(ARG "NO_INSTALL;INSTALL;GUI;UNDEFINED_OK" "LTO;EXPORTS;INCLUDE_PREFIX"
     "DEPS;PRIVATE_DEPS;EXCLUDE;ONLY_WINDOWS;ONLY_LINUX;ONLY_BSD;ONLY_MACOS;ONLY_UNIX;LEGACY_INCLUDES;PCH;PRIVATE_HEADERS;__SOURCES" ${ARGN})
   set(dir "${CMAKE_CURRENT_SOURCE_DIR}")
   if(ARG_UNPARSED_ARGUMENTS)
     list(JOIN ARG_UNPARSED_ARGUMENTS " " ARG_UNPARSED_ARGUMENTS)
-    biga_log_fatal("${dir}: unknown arguments '${ARG_UNPARSED_ARGUMENTS}' (DEPS, PRIVATE_DEPS, EXCLUDE, ONLY_WINDOWS, ONLY_LINUX, ONLY_BSD, ONLY_MACOS, ONLY_UNIX, LTO, PCH, NO_INSTALL, INSTALL, GUI, LEGACY_INCLUDES, EXPORTS, PRIVATE_HEADERS, INCLUDE_PREFIX)")
+    biga_log_fatal("${dir}: unknown arguments '${ARG_UNPARSED_ARGUMENTS}' (DEPS, PRIVATE_DEPS, EXCLUDE, ONLY_WINDOWS, ONLY_LINUX, ONLY_BSD, ONLY_MACOS, ONLY_UNIX, LTO, PCH, NO_INSTALL, INSTALL, GUI, LEGACY_INCLUDES, EXPORTS, PRIVATE_HEADERS, INCLUDE_PREFIX, UNDEFINED_OK)")
+  endif()
+  if(ARG_UNDEFINED_OK AND NOT kind STREQUAL "MODULE")
+    biga_log_fatal("${dir}: UNDEFINED_OK is for MODULE libs, whose loader may have the symbols they use")
   endif()
   if(ARG_INSTALL AND kind STREQUAL "EXE")
     biga_log_fatal("${dir}: INSTALL is for libs (an exe is installed unless NO_INSTALL)")
@@ -625,8 +632,8 @@ function(__biga_make_target target kind)
   if(DEFINED ARG_INCLUDE_PREFIX OR "INCLUDE_PREFIX" IN_LIST ARG_KEYWORDS_MISSING_VALUES)
     if(NOT kind MATCHES "^(SHARED|STATIC|HEADER_ONLY)$")
       biga_log_fatal("${dir}: INCLUDE_PREFIX is for libs")
-    elseif(NOT ARG_INCLUDE_PREFIX MATCHES "^[A-Za-z0-9_+-][A-Za-z0-9_.+-]*(/[A-Za-z0-9_+-][A-Za-z0-9_.+-]*)*$")
-      biga_log_fatal("${dir}: INCLUDE_PREFIX is a path like foo or foo/bar, what its users write before the header's, "
+    elseif(NOT ARG_INCLUDE_PREFIX MATCHES "^[.]$|^[A-Za-z0-9_+-][A-Za-z0-9_.+-]*(/[A-Za-z0-9_+-][A-Za-z0-9_.+-]*)*$")
+      biga_log_fatal("${dir}: INCLUDE_PREFIX is a path like foo or foo/bar, what its users write before the header's, or . for nothing, "
         "got '${ARG_INCLUDE_PREFIX}'")
     elseif(ARG_NO_INSTALL)
       biga_log_fatal("${dir}: INCLUDE_PREFIX keeps the includes of an installed lib's users: a NO_INSTALL one has none. "
@@ -779,7 +786,11 @@ function(__biga_make_target target kind)
     endif()
     set(generated "")
     foreach(glob IN LISTS ARG_PRIVATE_HEADERS)
-      string(APPEND generated "generated|${BIGA_GENERATED_DIR}|${prefix}/${glob}\n")
+      if(prefix STREQUAL ".")
+        string(APPEND generated "generated|${BIGA_GENERATED_DIR}|${glob}\n")
+      else()
+        string(APPEND generated "generated|${BIGA_GENERATED_DIR}|${prefix}/${glob}\n")
+      endif()
     endforeach()
     __biga_verify_deps(verify_deps ${target} ${short} "${public_headers};${modules}" "${private_headers}" "${generated}"
       "${ARG_DEPS}" "${ARG_PRIVATE_DEPS}")
@@ -871,8 +882,11 @@ function(__biga_make_target target kind)
     __biga_copy_runtime_dlls(${target})
   endif()
 
-  # A MODULE may use symbols of the exe loading it: no --no-undefined.
-  if(kind STREQUAL "SHARED")
+  if(ARG_UNDEFINED_OK)
+    if(APPLE)
+      target_link_options(${target} PRIVATE "LINKER:-undefined,dynamic_lookup")
+    endif()
+  elseif(kind MATCHES "^(SHARED|MODULE)$")
     __biga_no_undefined(${target})
   endif()
   if(kind MATCHES "^(SHARED|MODULE)$")
@@ -1185,6 +1199,13 @@ function(__biga_lib_headers target name kind)
   if(NOT prefix)
     set(prefix "${PROJECT_NAME}/${name}")
   endif()
+  set(before "${prefix}/")
+  # INCLUDE_PREFIX .: every lib's <export.hpp> would be the same one.
+  set(export_prefix "${prefix}")
+  if(prefix STREQUAL ".")
+    set(before "")
+    set(export_prefix "${PROJECT_NAME}/${name}")
+  endif()
   # A lib without headers: an empty list unsets the property.
   get_property(headers TARGET ${target} PROPERTY __biga_headers)
   get_property(private_headers TARGET ${target} PROPERTY __biga_private_headers)
@@ -1206,25 +1227,26 @@ function(__biga_lib_headers target name kind)
     file(RELATIVE_PATH rel "${dir}" "${header}")
     # Export.hpp too: the same file on Windows and macOS.
     string(TOLOWER "${rel}" lower)
-    if(lower STREQUAL "export.hpp" AND generates_export)
+    if("${before}${lower}" STREQUAL "${export_prefix}/export.hpp" AND generates_export)
       biga_log_fatal("${header}: export.hpp is the name of the lib's generated export header (Windows and macOS don't "
         "tell Export.hpp from it). If this one defines the code's own export macro, keep it with EXPORTS OWN")
     endif()
-    list(APPEND outputs "${root}/${prefix}/${rel}")
+    list(APPEND outputs "${root}/${before}${rel}")
     if(header IN_LIST private_headers)
-      list(APPEND private_outputs "${root}/${prefix}/${rel}")
+      list(APPEND private_outputs "${root}/${before}${rel}")
     endif()
-    __biga_write_include("${root}/${prefix}/${rel}" "${header}")
-    __biga_claim_include("${prefix}/${rel}" ${target})
+    __biga_write_include("${root}/${before}${rel}" "${header}")
+    __biga_claim_include("${before}${rel}" ${target})
   endforeach()
   __biga_legacy_includes(${target} ${name} ${scope} "${legacy}" "${headers}")
 
   if(generates_export)
-    __biga_claim_include("${prefix}/export.hpp" ${target})
+    __biga_claim_include("${export_prefix}/export.hpp" ${target})
     include(GenerateExportHeader)
     string(MAKE_C_IDENTIFIER "${PROJECT_NAME}_${name}" id)
     string(TOUPPER "${id}" id)
-    set(export_header "${root}/${prefix}/export.hpp")
+    set(export_header "${root}/${export_prefix}/export.hpp")
+    set_property(TARGET ${target} PROPERTY __biga_export_prefix "${export_prefix}")
     generate_export_header(${target} BASE_NAME ${id} EXPORT_MACRO_NAME ${id}_API EXPORT_FILE_NAME "${export_header}")
     list(APPEND outputs "${export_header}")
     set_property(TARGET ${target} PROPERTY __biga_export_header "${export_header}")
@@ -1244,7 +1266,8 @@ function(__biga_lib_headers target name kind)
 
   target_include_directories(${target} ${scope} "$<BUILD_INTERFACE:${root}>")
   set_property(TARGET ${target} PROPERTY __biga_include_prefix "${prefix}")
-  set_property(TARGET ${target} PROPERTY __biga_generated_dir "${BIGA_GENERATED_DIR}/${prefix}")
+  string(REGEX REPLACE "/$" "" generated_dir "${BIGA_GENERATED_DIR}/${before}")
+  set_property(TARGET ${target} PROPERTY __biga_generated_dir "${generated_dir}")
   set_property(TARGET ${target} PROPERTY __biga_doc_dir "${dir}")
 
   # Each public header compiled on its own (target verify_headers); also gives
@@ -1452,7 +1475,12 @@ endfunction()
 # Its dir relative to the exes' ("" when there or outside it: bin/ itself).
 function(__biga_module_subdir target out)
   set(rel "")
-  get_target_property(dir ${target} LIBRARY_OUTPUT_DIRECTORY)
+  get_target_property(type ${target} TYPE)
+  set(artifact LIBRARY)
+  if(WIN32 AND type STREQUAL "SHARED_LIBRARY") # a DLL
+    set(artifact RUNTIME)
+  endif()
+  get_target_property(dir ${target} ${artifact}_OUTPUT_DIRECTORY)
   # Multi-config: per config (__biga_module_config_dir).
   string(REPLACE "/$<CONFIG>" "" dir "${dir}")
   if(dir AND CMAKE_RUNTIME_OUTPUT_DIRECTORY AND NOT dir MATCHES "\\$<")
@@ -1461,6 +1489,28 @@ function(__biga_module_subdir target out)
       set(rel "")
     endif()
   endif()
+  set(${out} "${rel}" PARENT_SCOPE)
+endfunction()
+
+
+# A SHARED lib's, when that dir is its own and not where the project puts every lib:
+# bin/<out>/ is where it's installed. Empty: lib/, as any.
+function(__biga_own_subdir target out)
+  set(${out} "" PARENT_SCOPE)
+  get_target_property(type ${target} TYPE)
+  get_target_property(site ${target} __biga_call_site)
+  if(NOT type STREQUAL "SHARED_LIBRARY" OR NOT site)
+    return()
+  endif()
+  if(NOT WIN32)
+    get_target_property(dir ${target} LIBRARY_OUTPUT_DIRECTORY)
+    foreach(all IN ITEMS "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}" "${CMAKE_BINARY_DIR}/lib")
+      if(dir STREQUAL all)
+        return()
+      endif()
+    endforeach()
+  endif()
+  __biga_module_subdir(${target} rel)
   set(${out} "${rel}" PARENT_SCOPE)
 endfunction()
 
@@ -1727,6 +1777,11 @@ function(__biga_targets_summary project)
       __biga_check_module_file(${target} "${file}")
       string(APPEND file " (module)")
     endif()
+    __biga_own_subdir(${target} subdir)
+    if(subdir)
+      __biga_module_config_dir(${target})
+      string(APPEND file ", installed in ${CMAKE_INSTALL_BINDIR}/${subdir}/, as its output directory")
+    endif()
     get_target_property(legacy_kind ${target} __biga_legacy)
     if(type STREQUAL "SHARED_LIBRARY" AND NOT legacy_kind)
       math(EXPR shared "${shared} + 1")
@@ -1747,7 +1802,11 @@ function(__biga_targets_summary project)
     endif()
     get_target_property(own_prefix ${target} __biga_own_prefix)
     if(own_prefix)
-      string(APPEND file ", headers included as ${own_prefix}/<path> (INCLUDE_PREFIX)")
+      if(own_prefix STREQUAL ".")
+        string(APPEND file ", headers included as <path> (INCLUDE_PREFIX .)")
+      else()
+        string(APPEND file ", headers included as ${own_prefix}/<path> (INCLUDE_PREFIX)")
+      endif()
     endif()
     list(APPEND lines "${project}::${name} -> ${file}")
     get_target_property(dirs ${target} __biga_legacy_includes)
@@ -1969,10 +2028,15 @@ endfunction()
 # Multi-config generators append the config to a plain output dir: a module
 # in bin/plugins would land in bin/plugins/Debug, off the exes' bin/Debug.
 function(__biga_module_config_dir target)
-  get_target_property(dir ${target} LIBRARY_OUTPUT_DIRECTORY)
+  get_target_property(type ${target} TYPE)
+  set(artifact LIBRARY)
+  if(WIN32 AND type STREQUAL "SHARED_LIBRARY")
+    set(artifact RUNTIME)
+  endif()
+  get_target_property(dir ${target} ${artifact}_OUTPUT_DIRECTORY)
   __biga_module_subdir(${target} rel)
   if(__biga_multi_config AND rel AND NOT dir MATCHES "\\$<" AND NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY MATCHES "\\$<")
-    set_target_properties(${target} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/$<CONFIG>/${rel}")
+    set_target_properties(${target} PROPERTIES ${artifact}_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/$<CONFIG>/${rel}")
   endif()
 endfunction()
 
