@@ -1,0 +1,90 @@
+# Review: ImHex moved to biga
+
+biga 0.19.0 (`83c957c`, in development), ImHex `6e03e05` (1.39.0.WIP). Linux only: GCC 14.
+Nothing in biga was changed for it. The migrated code is in the private repository `biga-migrations`, `imhex/`.
+
+**Result**: it builds, passes the same 101 tests as the original, its 56 interface tests included, and once installed
+it starts and loads its 11 plugins. Its C++ code didn't change, only two includes. Its 3,500 lines of CMake are now 1,100. Its 14 git
+submodules, and three of the libraries it had copied, are now lines in `cmake/biga/deps.cmake`. Its kit for writing
+plugins outside ImHex went from a copy of 32 MB of sources to biga's package and one small file.
+biga made two mistakes without a word (findings 1 and 2). Both changed what the program does, and only a test and
+starting the program showed them.
+
+## Findings
+
+### High
+
+1. **A dependency made of loose objects isn't linked, and biga doesn't say so.** Some libraries are
+   `add_library(x OBJECT ...)`. CMake gives their objects only to who links them directly, and biga puts a target of its
+   own in between, so nothing arrives. The import says `From fetch`, and the headers work. ImHex has three:
+   PatternLanguage's `libpl` and `plcli`, and Capstone's `capstone`, the name anyone would write (its real library is
+   `capstone_static`). In a SHARED library, the link fails with hundreds of undefined symbols. In a `MODULE`, it
+   doesn't fail (finding 3): the disassembler was built, installed, and never loaded, with every test passing. The way
+   out is `target_sources(... $<TARGET_OBJECTS:libpl>)`, by hand. biga knows the kind of each target when it imports
+   it: it could link the objects itself, or stop and explain.
+2. **biga turns the compiler's extensions off, and a program can change.** It builds with `-std=c++23`, and CMake by
+   itself with `-std=gnu++23`. In ImHex, `std::signed_integral<__int128>` is true only with the second, so
+   `encodeSleb128(0x7F)` returned wrong bytes. It compiled without a warning; one test saw it. The way out is
+   `set(CMAKE_CXX_EXTENSIONS ON)` after `biga_post_project()`. No page of the documentation says any of this, and
+   `docs/migrating.md` should. The default is a good one for new projects.
+
+### Medium
+
+3. **A `MODULE` with a missing symbol builds.** biga links SHARED libraries with `--no-undefined`, so a missing one
+   stops the link. `MODULE` ones go without it: a plugin can use symbols of the program that loads it. But many don't,
+   and then the error comes out when a user opens the program. Here all of them pass with it, added by hand.
+4. **A SHARED library is always installed in `lib/`.** biga follows the output directory of a `MODULE` when it installs
+   it (`bin/plugins/`), and not that of a SHARED one. ImHex has two plugins that others link, `fonts` and `ui`, and it
+   looks for them in `plugins/` like the rest. Undone with two symbolic links, which don't work on Windows.
+5. **It asks for `INCLUDE_DIR` when the library already says its directories.** HashLibPlus declares 14, and PatternLanguage
+   two. biga stops with `couldn't infer INCLUDE_DIR, its target declares several`. Any of them will do as an answer,
+   because the target brings the rest: a question whose answer changes nothing. It could go on with what the target says.
+
+### Low
+
+6. `DUPLICATE_OK` counts only for who links the library through biga. `fmt` and `libwolv` have it, and they still are in
+   the warning about copies in several libraries, because PatternLanguage and Disassembler link them too.
+7. To use three targets of one repository, it is imported three times, and `SUBMODULES` and `PATCH` must be in all of
+   them, or biga warns that it ignores the later ones. The documentation says that the options go in the first import only.
+   For `OPTIONS` that works.
+8. A dependency with `install(TARGETS)` and no CMake package goes in the project's package, which works well. It stops
+   working if a third library inside it has a package: with CLI11 in PatternLanguage's `external/`, biga takes that package for
+   PatternLanguage's. CMake's error is about export sets, and names neither.
+9. `INCLUDE_PREFIX` has no way to say "none". ImHex's plugins include `<hex.hpp>` and `<imgui.h>`, which are above any prefix, so
+   those are added and installed by hand. One of its libraries had four top directories, now four libraries.
+10. A typo: `found no a library file nettle nor the header nettle/sha2.h`.
+
+### What biga did well
+
+- **The plugin kit.** A plugin of others, made from ImHex's template, compiles with `find_package(ImHex)` against what
+  biga installs, and ImHex loads it. The original installs the sources of its libraries, and every plugin builds them again.
+- **The warning about copies was right.** GLFW was in `libimhex`, in the program and in a plugin, each with its own state: the
+  window opened by one doesn't exist for another. biga named the three before building anything, with the solution:
+  `OPTIONS BUILD_SHARED_LIBS=ON`.
+- **`PATCH` for what has no CMake.** YARA, miniaudio 0.11.21 and Boost.Regex without the rest of Boost are files of 10 to 30
+  lines. Before, they were copies, or submodules with their CMake apart.
+- **No git submodules.** Upstream stops when somebody clones without `--recursive`. Here nothing is needed. One of the submodules
+  has another inside, on a server this machine can't reach: `SUBMODULES OFF` and a patch of two lines take that file from the system.
+- **Plugins.** `MODULE` libraries of a project's own function, each with its files embedded, are lines such as
+  `imhex_plugin(DEPS ImHex::ui edlib::edlib)`.
+- One lock file has the commit of each dependency, and the licenses of 18 are installed. The original installed only its own.
+
+### Out of biga's reach
+
+- `test ImportLegacy` fails as root, which can write in any file.
+- ImHex's changes to ImGui, ImPlot and others are in copies it keeps. They stay in `vendor/`, built by six plain
+  CMake lines. That is right: they aren't dependencies.
+
+## The earlier projects' findings, again?
+
+| Finding | In ImHex |
+|---|---|
+| Public include paths | Kept with `INCLUDE_PREFIX` in seven libraries, except for finding 9 |
+| Find modules | None needed for magic, libssh2, zstd, LZ4 and Nettle: `LIBRARY` and `HEADER` do it. Nine of its eleven are gone |
+| Tests with their own list of cases | `NO_CTEST`, and one function of four lines |
+| Installed `.cmake` files of the project | By hand, with `install(FILES)`, as in Drogon |
+| `cmake/biga/` | ImHex has its own `cmake/`, and nothing got mixed |
+
+## What was checked
+
+Not finished: the ASan and UBSan build is still running.
