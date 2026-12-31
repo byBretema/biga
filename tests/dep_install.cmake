@@ -240,7 +240,7 @@ file(WRITE "${src}/projects/shared/shared.hpp" "#pragma once\n#include <myproj/s
 file(WRITE "${src}/projects/shared/shared.cpp" "#include \"shared.hpp\"\n#include <loose.hpp>\nint hidden() { return loose(); }\nint shared() { return ++loose(); }\n")
 file(WRITE "${src}/projects/hdr/CMakeLists.txt" "biga_make_lib(hdr HEADER_ONLY NO_INSTALL DEPS loose::loose)\n")
 file(WRITE "${src}/projects/hdr/hdr.hpp" "#pragma once\n#include <loose.hpp>\ninline int hdr() { return loose(); }\n")
-file(WRITE "${src}/projects/plugin/CMakeLists.txt" "biga_make_lib(plugin MODULE NO_INSTALL DEPS linux:loose::loose windows:loose::loose macos:loose::loose)\nif(UNIX)\n  target_link_options(\${BIGA_TARGET} PRIVATE \$<\$<PLATFORM_ID:Linux>:LINKER:--no-undefined>)\nendif()\n")
+file(WRITE "${src}/projects/plugin/CMakeLists.txt" "biga_make_lib(plugin MODULE NO_INSTALL DEPS bsd:loose::loose macos:loose::loose windows:loose::loose linux:loose::loose)\nif(UNIX)\n  target_link_options(\${BIGA_TARGET} PRIVATE \$<\$<PLATFORM_ID:Linux>:LINKER:--no-undefined>)\nendif()\n")
 file(WRITE "${src}/projects/plugin/plugin.cpp" "#include <loose.hpp>\nint plugin() { return loose(); }\n")
 file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app NO_INSTALL DEPS myproj::hdr myproj::shared)\n")
 file(WRITE "${src}/projects/app/main.cpp" "#include <myproj/hdr/hdr.hpp>\n#include <myproj/shared/shared.hpp>\nint main() { return hdr() == 1 && shared() == 2 ? 0 : 1; }\n")

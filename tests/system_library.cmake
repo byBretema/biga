@@ -4,6 +4,8 @@
 # - what is missing said, with the INCLUDE_DIR that would find the header; OPTIONAL;
 # - in the package of an installed library, for a plain CMake project;
 # - a find module that only sets variables: the error says so, with the line to write;
+# - a CMake package that isn't in the system, but whose target the parent project has:
+#   that one is used (a plain parent's, a biga parent's import); alone, it is an error;
 # - `biga add --system` writes that line, from pkg-config and the project's #includes.
 # And a project's own cmake/deps.cmake (Daxa's has FetchContent in it) is left alone.
 cmake_minimum_required(VERSION 3.28)
@@ -77,6 +79,47 @@ run(FAIL "it needs Kettle::Kettle: a library file .kettle-3 kettle-2. and the he
 run(OK "" ${user} "-DCMAKE_PREFIX_PATH=${WORK}/installed\\;${prefix}")
 run(OK "" "${CMAKE_COMMAND}" --build "${WORK}/user/build")
 run(OK "" "${WORK}/user/build/user")
+
+# Inside a project that has it.
+set(child "${WORK}/parents/child")
+file(COPY "${TEMPLATE}/" DESTINATION "${child}")
+file(READ "${child}/CMakeLists.txt" root)
+string(REPLACE "project(myproj" "project(child" text "${root}")
+file(WRITE "${child}/CMakeLists.txt" "${text}")
+file(WRITE "${child}/cmake/biga/deps.cmake" "biga_find_dependency(cup::cup)\n")
+file(WRITE "${child}/projects/CMakeLists.txt" "add_subdirectory(tray)\n")
+file(WRITE "${child}/projects/tray/CMakeLists.txt" "biga_make_lib(tray STATIC DEPS cup::cup)\n")
+file(WRITE "${child}/projects/tray/tray.hpp" "#pragma once\n#include <cup.hpp>\nint tray();\n")
+file(WRITE "${child}/projects/tray/tray.cpp" "#include \"tray.hpp\"\nint tray() { return cup(); }\n")
+set(options -G Ninja -D CMAKE_BUILD_TYPE=Debug -D "BIGA_DIR=${BIGA_DIR}" -D "BIGA_DEPS_DIR=${WORK}/deps" -D BIGA_DEPS_LOCK=)
+run(FAIL "biga_find_dependency.cup::cup.: cup not found" "${CMAKE_COMMAND}" -S "${child}" -B "${WORK}/parents/alone" ${options})
+
+file(WRITE "${WORK}/parents/cup/CMakeLists.txt" "cmake_minimum_required(VERSION 3.28)\nproject(cup VERSION 1.0 LANGUAGES CXX)
+add_library(cup STATIC cup.cpp)\nadd_library(cup::cup ALIAS cup)
+target_include_directories(cup PUBLIC \$<BUILD_INTERFACE:\${CMAKE_CURRENT_SOURCE_DIR}>)\n")
+file(WRITE "${WORK}/parents/cup/cup.hpp" "#pragma once\nint cup();\n")
+file(WRITE "${WORK}/parents/cup/cup.cpp" "#include \"cup.hpp\"\nint cup() { return 0; }\n")
+set(app "add_executable(main main.cpp)\ntarget_link_libraries(main PRIVATE child::tray)\n")
+file(WRITE "${WORK}/parents/plain/CMakeLists.txt" "cmake_minimum_required(VERSION 3.28)\nproject(plain LANGUAGES CXX)
+add_subdirectory(../cup cup)\nadd_subdirectory(../child child)\n${app}")
+file(COPY "${TEMPLATE}/" DESTINATION "${WORK}/parents/biga")
+file(WRITE "${WORK}/parents/biga/projects/CMakeLists.txt" "add_subdirectory(\"${child}\" child)\n${app}")
+find_program(GIT git REQUIRED)
+foreach(args "init;-q" "add;-A" "commit;-qm;1.0" "tag;1.0")
+  run(OK "" "${GIT}" -C "${WORK}/parents/cup" -c user.name=biga -c user.email=biga@localhost ${args})
+endforeach()
+file(WRITE "${WORK}/parents/biga/cmake/biga/deps.cmake" "biga_import_dependency(cup::cup REPOSITORY \"file://${WORK}/parents/cup\" TAG 1.0)\n")
+foreach(parent "plain;System -> cup::cup" "biga;Parent's copy -> cup::cup .myproj has it, and cup isn't in the system.")
+  list(POP_FRONT parent name)
+  set(dir "${WORK}/parents/${name}")
+  file(WRITE "${dir}/main.cpp" "#include <child/tray/tray.hpp>\nint main() { return tray(); }\n")
+  if(name STREQUAL "biga")
+    file(RENAME "${dir}/main.cpp" "${dir}/projects/main.cpp")
+  endif()
+  run(OK "${parent}" "${CMAKE_COMMAND}" -S "${dir}" -B "${dir}/build" ${options})
+  run(OK "" "${CMAKE_COMMAND}" --build "${dir}/build")
+  run(OK "" "${CMAKE_COMMAND}" --install "${dir}/build" --prefix "${dir}/installed")
+endforeach()
 
 find_program(pkg_config NAMES pkg-config pkgconf)
 if(NOT BIGA OR WIN32 OR NOT pkg_config)

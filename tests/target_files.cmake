@@ -1,6 +1,7 @@
 # cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> -P target_files.cmake
 # - ONLY_<system>: files compiled on that system only, in biga_make_lib and
-#   biga_make_tests; a glob without files warned; in several, on each;
+#   biga_make_tests; a glob without files warned; in several, on each; dir/ and ./dir
+#   as dir (EXCLUDE too);
 # - a header named as a test (its Q_OBJECT class) only in that test, the others in all;
 # - LAUNCHER: the program that starts a test, before it and its ARGS;
 # - bsd: and ONLY_BSD, as on FreeBSD; cmake/biga/internal/ edited: warned.
@@ -31,15 +32,16 @@ foreach(system windows linux bsd macos)
 endforeach()
 file(WRITE "${src}/projects/os/windows/CMakeLists.txt" "# another target's, but on Windows: excluded there\n")
 file(WRITE "${src}/projects/os/posix_tty.cpp" "#ifdef _WIN32\n#error posix\n#endif\nint tty() { return 1; }\n")
+file(WRITE "${src}/projects/os/left_out/left_out.cpp" "#error left out\n")
 file(WRITE "${src}/projects/os/desktop.cpp" "int desktop() { return 1; }\n")
 file(WRITE "${src}/projects/os/os.cpp" "int os() { return 1; }\n")
 file(WRITE "${src}/projects/os/CMakeLists.txt" "biga_make_lib(os STATIC
-  ONLY_WINDOWS windows desktop.cpp
+  ONLY_WINDOWS ./windows desktop.cpp
   ONLY_LINUX   linux desktop.cpp
-  ONLY_BSD     bsd desktop.cpp
-  ONLY_MACOS   macos desktop.cpp typo_*.cpp
+  ONLY_BSD     bsd/ desktop.cpp
+  ONLY_MACOS   ./macos/ desktop.cpp typo_*.cpp
   ONLY_UNIX    posix_tty.*
-  EXCLUDE      windows/CMakeLists.txt)
+  EXCLUDE      ./windows/CMakeLists.txt left_out/)
 get_target_property(files \${BIGA_TARGET} SOURCES)
 list(FILTER files INCLUDE REGEX \"\\\\.cpp$\")
 list(TRANSFORM files REPLACE \".*/\" \"\")
@@ -55,7 +57,8 @@ file(WRITE "${src}/tests/shared.h" "#pragma once\n#define SHARED 0\n")
 file(WRITE "${src}/tests/TestGone.h" "#pragma once\n")
 file(WRITE "${src}/tests/TestGone.cpp" "#error gone\n")
 file(WRITE "${src}/tests/test_started/main.cpp" "#include <cstring>\nint main(int argc, char** argv) { return argc == 2 && std::strcmp(argv[1], \"--mine\") == 0 ? 0 : 1; }\n")
-file(WRITE "${src}/tests/test_started/CMakeLists.txt" "biga_make_test(test_started LAUNCHER \${CMAKE_COMMAND} -E env STARTED=1 ARGS --mine DEPS myproj::os)\n")
+file(WRITE "${src}/tests/test_started/bsd.cpp" "#if !defined(__FreeBSD__)\n#error bsd\n#endif\n")
+file(WRITE "${src}/tests/test_started/CMakeLists.txt" "biga_make_test(test_started LAUNCHER \${CMAKE_COMMAND} -E env STARTED=1 ARGS --mine ONLY_BSD bsd.cpp DEPS myproj::os)\n")
 set(tests "biga_make_tests(DEPS myproj::os ONLY_WINDOWS TestGone.cpp ONLY_LINUX nothing_*.cpp EXCLUDE TestGone.cpp)
 add_test(NAME plain COMMAND test_TestOne)
 add_subdirectory(test_started)
@@ -90,7 +93,7 @@ if(out MATCHES "add_test\\(\\) in tests")
   message(FATAL_ERROR "tests/ warned for its add_test():\n${out}")
 endif()
 run(OK "" "${CMAKE_COMMAND}" --build "${build}")
-run(OK "100% tests passed, 0 tests failed out of 4" "${CMAKE_CTEST_COMMAND}" --test-dir "${build}")
+run(OK "100% tests passed(, 0 tests failed)? out of 4" "${CMAKE_CTEST_COMMAND}" --test-dir "${build}")
 run(OK "env.? .?STARTED=1.? .?[^ ]*test_started[^ ]* .?--mine" "${CMAKE_CTEST_COMMAND}" --test-dir "${build}" -N -V -R test_started)
 
 # Without common/, the shared headers go in each test.
@@ -108,9 +111,10 @@ endforeach()
 file(WRITE "${src}/tests/test_started/CMakeLists.txt" "biga_make_manual_test(started LAUNCHER wine)\n")
 run(FAIL "LAUNCHER is for ctest" ${configure})
 
+file(WRITE "${src}/tests/CMakeLists.txt" "")
+
 # As on FreeBSD (configure only, with this compiler): its files, and what bsd: links.
 if(CMAKE_HOST_LINUX)
-  file(WRITE "${src}/tests/CMakeLists.txt" "")
   file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(os)\nadd_subdirectory(app)\n")
   file(WRITE "${src}/projects/app/main.cpp" "int main() { return 0; }\n")
   file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS bsd:for_bsd linux:for_linux unix:for_unix macos:for_macos bsd:)\n")
@@ -145,12 +149,15 @@ file(APPEND "${internal}/biga.cmake" "# mine\n")
 run(OK "cmake/biga/internal/biga.cmake: not as in biga .*`biga upgrade` puts biga's files back" ${configure})
 run(OK "internal/biga.cmake: not biga [0-9.]+'s, edited" ${configure})
 file(READ "${internal}/biga.cmake" text)
-string(REGEX REPLACE "(set\\(__biga_version [0-9]+[.][0-9]+[.])[0-9]+" "\\10" older "${text}")
-if(NOT older STREQUAL text)
-  file(WRITE "${internal}/biga.cmake" "${older}")
-  run(OK "" ${configure})
-  if(flat MATCHES "internal/[a-z.]+: not")
-    message(FATAL_ERROR "compared with another release's:\n${out}")
-  endif()
+file(READ "${BIGA_DIR}/version.cmake" version)
+string(REGEX MATCH "BIGA_COMPAT_OLDEST ([0-9.]+)" _ "${version}")
+string(REGEX REPLACE "(set\\(__biga_version )[0-9.]+" "\\1${CMAKE_MATCH_1}.0" older "${text}")
+if(older STREQUAL text)
+  message(FATAL_ERROR "no older version written in:\n${text}")
+endif()
+file(WRITE "${internal}/biga.cmake" "${older}")
+run(OK "" ${configure})
+if(flat MATCHES "internal/[a-z.]+: not")
+  message(FATAL_ERROR "compared with another release's:\n${out}")
 endif()
 message(STATUS "ONLY_<system>, headers of tests, LAUNCHER")

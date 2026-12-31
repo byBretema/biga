@@ -76,6 +76,8 @@ The configure log says so, with both versions:
 Parent's copy -> fmt::fmt 11.0.2 (app has it, and myproj's import is 12.1.0)
 ```
 
+A `biga_find_dependency` also takes the parent's, when the library isn't in the system.
+
 The `TAG`, `OPTIONS` and `PATCH` of the import don't apply to it. Installing it is the
 parent's job:
 

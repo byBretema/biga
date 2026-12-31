@@ -88,7 +88,7 @@ find_package(myproj REQUIRED CONFIG)\nadd_executable(user main.cpp)\ntarget_link
   foreach(case "as biga does|" "all with the exes|set(CMAKE_LIBRARY_OUTPUT_DIRECTORY \${CMAKE_BINARY_DIR}/bin)"
       "all below the exes|set(CMAKE_RUNTIME_OUTPUT_DIRECTORY \${CMAKE_BINARY_DIR})\nset(CMAKE_LIBRARY_OUTPUT_DIRECTORY \${CMAKE_BINARY_DIR}/libs)"
       "exes in the root|set(CMAKE_RUNTIME_OUTPUT_DIRECTORY \${CMAKE_BINARY_DIR})"
-      "one with the exes|own" "one elsewhere|elsewhere")
+      "one with the exes|own" "one elsewhere|elsewhere" "a relative one, in its own|relative")
     string(REPLACE "|" ";" case "${case}")
     list(GET case 0 name)
     list(GET case 1 code)
@@ -98,6 +98,9 @@ find_package(myproj REQUIRED CONFIG)\nadd_executable(user main.cpp)\ntarget_link
       set(code "")
     elseif(code STREQUAL "elsewhere")
       set(own "set_target_properties(\${BIGA_TARGET} PROPERTIES LIBRARY_OUTPUT_DIRECTORY \"\${CMAKE_BINARY_DIR}/others\")\n")
+      set(code "")
+    elseif(code STREQUAL "relative")
+      set(own "set_target_properties(\${BIGA_TARGET} PROPERTIES LIBRARY_OUTPUT_DIRECTORY plugins)\n")
       set(code "")
     endif()
     file(WRITE "${src}/projects/base/CMakeLists.txt" "${base_make}${own}")

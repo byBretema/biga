@@ -87,7 +87,7 @@ endif()\n")
 set(dir "${top}/projects")
 file(WRITE "${dir}/CMakeLists.txt" "add_subdirectory(Core)\nadd_subdirectory(all)\nadd_subdirectory(arch)\nadd_subdirectory(roof)\n")
 # Its own macro, in a header that Windows and macOS take for export.hpp.
-file(WRITE "${dir}/Core/CMakeLists.txt" "biga_make_lib(Core SHARED EXPORTS OWN PRIVATE_HEADERS detail *Impl.hpp)
+file(WRITE "${dir}/Core/CMakeLists.txt" "biga_make_lib(Core SHARED EXPORTS OWN PRIVATE_HEADERS ./detail/ *Impl.hpp)
 set_target_properties(\${BIGA_TARGET} PROPERTIES DEFINE_SYMBOL KIT_CORE_EXPORTS OUTPUT_NAME kit-core)\n")
 file(WRITE "${dir}/Core/Export.hpp" "#pragma once
 #if !defined(_WIN32)

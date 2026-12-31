@@ -101,6 +101,7 @@ Fixed:
   start: `bad $-escape`.
 - `verify_headers` took the C library's headers for a dependency's, if its find module gives
   `/usr/include`.
+- `EXCLUDE dir/` and `EXCLUDE ./dir` left nothing out, and said nothing. They are `dir`.
 - `verify_headers` failed if `PRIVATE_HEADERS` named a generated header.
 - A biga project inside one that already had one of its dependencies didn't configure: it brought
   a second copy, with the same target names. It uses the parent's.

@@ -31,6 +31,23 @@ function(__biga_ext_patterns out dirs)
 endfunction()
 
 
+# The file(GLOB_RECURSE) pattern of a keyword's path in `dir`: win, win/ and ./win
+# are all the files of win/. Written as is, the paths found (win//a.cpp) wouldn't
+# be those of the target's list.
+function(__biga_glob_pattern out dir glob)
+  cmake_path(NORMAL_PATH glob)
+  string(REGEX REPLACE "/$" "" glob "${glob}")
+  set(pattern "${dir}/${glob}")
+  if(glob STREQUAL ".")
+    set(pattern "${dir}")
+  endif()
+  if(IS_DIRECTORY "${pattern}")
+    string(APPEND pattern "/*")
+  endif()
+  set(${out} "${pattern}" PARENT_SCOPE)
+endfunction()
+
+
 # Files of ARGN whose extension is (INCLUDE), or isn't (EXCLUDE), one of
 # `exts` (a list). A target dir is globbed once, then filtered here:
 # CONFIGURE_DEPENDS re-checks one pattern a target, not one an extension.

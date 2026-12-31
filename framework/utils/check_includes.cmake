@@ -7,6 +7,7 @@
 # public header that includes one of its PRIVATE_HEADERS, which isn't installed.
 # Run by verify_headers (__biga_verify_includes).
 cmake_minimum_required(VERSION 3.28)
+include(${CMAKE_CURRENT_LIST_DIR}/sources.cmake)
 
 # ENCODING: without it a non-ASCII character splits the line.
 file(STRINGS "${FILES}" files ENCODING UTF-8)
@@ -76,10 +77,8 @@ if(DEPS)
     elseif(key STREQUAL "generated")
       # PRIVATE_HEADERS' glob, among the generated ones: <dir>|<prefix>/<glob>.
       list(GET fields 0 pattern)
-      if(IS_DIRECTORY "${value}/${pattern}")
-        string(APPEND pattern "/*")
-      endif()
-      file(GLOB_RECURSE matches RELATIVE "${value}" "${value}/${pattern}")
+      __biga_glob_pattern(pattern "${value}" "${pattern}")
+      file(GLOB_RECURSE matches RELATIVE "${value}" "${pattern}")
       list(APPEND hidden_generated ${matches})
     elseif(key STREQUAL "header")
       list(APPEND headers "${value}")
