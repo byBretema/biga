@@ -60,6 +60,39 @@ macro(biga_pre_project)
 endmacro()
 
 
+# The project's cmake/biga/internal/ edited: `biga upgrade` would lose it. Compared with
+# this biga's own, only when both are of the same release: another's may differ.
+function(__biga_check_internal)
+  __biga_is_dep(is_dep)
+  if(is_dep OR NOT "${__biga_version}" STREQUAL BIGA_VERSION)
+    return()
+  endif()
+  set(edited "")
+  foreach(file IN ITEMS biga.cmake presets.json)
+    set(mine "${PROJECT_SOURCE_DIR}/cmake/biga/internal/${file}")
+    set(shipped "${__biga_base_dir}/../template/cmake/biga/internal/${file}")
+    if(NOT EXISTS "${mine}" OR NOT EXISTS "${shipped}")
+      continue()
+    endif()
+    file(READ "${mine}" mine)
+    file(READ "${shipped}" shipped)
+    # git on Windows may change the line endings.
+    string(REPLACE "\r\n" "\n" mine "${mine}")
+    string(REPLACE "\r\n" "\n" shipped "${shipped}")
+    if(NOT mine STREQUAL shipped)
+      list(APPEND edited "cmake/biga/internal/${file}")
+    endif()
+  endforeach()
+  if(edited)
+    list(JOIN edited ", " edited)
+    __biga_log_warning_once(internal_edited "${edited}: not biga ${BIGA_VERSION}'s, edited?"
+      "${edited}: not as in biga ${BIGA_VERSION}, which owns that directory. "
+      "Your settings go in CMakeLists.txt or in a preset of yours (docs/configuration.md, \"Customizing\"). "
+      "`biga upgrade` puts biga's files back, and keeps yours beside them.")
+  endif()
+endfunction()
+
+
 macro(biga_post_project)
 
   __biga_log_level_restore()
@@ -148,6 +181,7 @@ macro(biga_post_project)
   biga_log_header("Dependencies")
 
   include(${__biga_base_dir}/utils/importer.cmake)
+  __biga_check_internal() # needs BIGA_DEPS_DIR
   if(BIGA_DEPS_WARNINGS)
     biga_log_status("Warnings and messages of deps -> shown (BIGA_DEPS_WARNINGS)")
   else()

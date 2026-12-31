@@ -159,6 +159,9 @@ dependencies, see [`biga update`](dependencies.md#biga-update)):
 Once the project builds with the new biga, raise `biga_pre_project(BIGA_VERSION x.y)`
 in `CMakeLists.txt`.
 
+If `cmake/biga/internal/` was edited, configure warns, and `biga upgrade` puts biga's files back, also
+with no newer release. The edited ones go to the same `.bak` directory.
+
 `biga upgrade` never moves a project back. To upgrade to a release that isn't the
 installed one:
 

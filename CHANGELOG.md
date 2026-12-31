@@ -36,8 +36,9 @@ Breaking:
   are installed with it. Name the private ones in `PRIVATE_HEADERS`.
 
 Added:
-- `ONLY_WINDOWS`, `ONLY_LINUX`, `ONLY_MACOS` and `ONLY_UNIX`: the files of a target that only that
-  system compiles.
+- `ONLY_WINDOWS`, `ONLY_LINUX`, `ONLY_BSD`, `ONLY_MACOS` and `ONLY_UNIX`: the files of a target that
+  only that system compiles. In `DEPS`, `bsd:` is new.
+- A warning when `cmake/biga/internal/` was edited. `biga upgrade` puts its files back.
 - `biga_find_dependency(... LIBRARY ... HEADER ...)`: a system library without a CMake package. `biga
   add --system` writes the line.
 - `biga_make_test(... LAUNCHER ...)`: the program that starts a test, such as `dbus-run-session`.

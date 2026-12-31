@@ -6,7 +6,8 @@ Things biga did wrong once, in projects made in <dir>:
 - biga run leaves Ctrl+C to the program; a preset without biga's base runs no other's;
 - output in an old code page; no CMake; biga fmt after clean --deps;
 - files in other encodings and line endings, comments, quoted project names;
-- biga remove sees names in generator expressions; biga user-preset's two bad files."""
+- biga remove sees names in generator expressions; biga user-preset's two bad files;
+- biga upgrade puts an edited cmake/biga/internal/ back."""
 import os
 import shutil
 import signal
@@ -214,6 +215,18 @@ has(run("clean", "--deps", cwd=demo), "git can't tell")
 config.write_text(good)
 run("clean", "--deps", cwd=demo)
 assert not dep.exists()
+
+# cmake/biga/internal/ edited, no newer biga: upgrade puts it back.
+has(run("upgrade", cwd=demo), "is already biga")
+loader = demo / "cmake/biga/internal/biga.cmake"
+theirs = loader.read_bytes()
+loader.write_bytes(theirs.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+has(run("upgrade", cwd=demo), "is already biga")
+loader.write_bytes(theirs + b"# mine\n")
+has(run("upgrade", cwd=demo), "its own files are back")
+assert loader.read_bytes() == theirs
+kept, = (demo / "cmake/biga").glob("internal_*.bak")
+assert (kept / "biga.cmake").read_bytes() == theirs + b"# mine\n"
 
 has(run("init", "demo/CMakeLists.txt", "--name", "x", cwd=work, rc=1), "is a file")
 print("cli cases: checked")

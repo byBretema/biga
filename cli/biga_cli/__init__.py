@@ -226,6 +226,8 @@ def seed(root, loader, setting=lambda name: os.environ.get(name, "")):
     tmp = dest.with_name(dest.name + ".seed")
     shutil.rmtree(tmp, ignore_errors=True)
     shutil.copytree(FRAMEWORK, tmp / "framework")
+    # What configure compares the project's with (__biga_check_internal).
+    shutil.copytree(TEMPLATE / "cmake/biga/internal", tmp / "template/cmake/biga/internal")
     shutil.rmtree(dest, ignore_errors=True)
     tmp.rename(dest)
 
@@ -1055,19 +1057,27 @@ def cmd_clean(p, args, rest):
 
 def cmd_upgrade(p, args, rest):
     current = pinned(p.loader) or die("cmake/biga/internal/biga.cmake has no 'set(__biga_version x.y.z)' line")
-    if numbers(current) == numbers(VERSION):
+    root = p.root
+    ours = TEMPLATE / "cmake/biga/internal"
+    if numbers(current) == numbers(VERSION) and all(
+            (root / "cmake/biga/internal" / f.name).is_file()
+            and (root / "cmake/biga/internal" / f.name).read_text(encoding="utf-8") == f.read_text(encoding="utf-8")
+            for f in ours.iterdir()):
         print(f"biga: cmake/biga/internal/ is already biga {VERSION}")
         return
     if numbers(current) > numbers(VERSION):
         die(f"cmake/biga/internal/ is biga {current}, newer than this biga ({VERSION}): `biga self update` first")
     # Kept as it was, local edits included (never meant, but nothing stops
     # them): cmake/biga/internal_<old>.bak/, git-ignored by the template's *.bak.
-    root = p.root
     backup = root / f"cmake/biga/internal_{current}.bak"
     if backup.exists():
         remove_tree(backup)
     shutil.move(root / "cmake/biga/internal", backup)
-    shutil.copytree(TEMPLATE / "cmake/biga/internal", root / "cmake/biga/internal")
+    shutil.copytree(ours, root / "cmake/biga/internal")
+    if numbers(current) == numbers(VERSION):
+        print(f"biga: cmake/biga/internal/ was biga {VERSION} with changes; its own files are back, and the changed ones "
+              f"are in cmake/biga/{backup.name}/")
+        return
 
     # The release notes after the current version, up to this one.
     log = SHIPPED / "CHANGELOG.md"
@@ -1314,7 +1324,7 @@ CMAKE_TOKEN = re.compile(r'#\[(=*)\[.*?\]\1\]|#[^\n]*|\[(=*)\[.*?\]\2\]|[()]|(?:
 # What ends a DEPS list in a biga_make_* call (framework/utils/scaffolding.cmake).
 BIGA_KEYWORDS = {"DEPS", "PRIVATE_DEPS", "EXCLUDE", "LTO", "PCH", "NO_INSTALL", "INSTALL", "GUI", "LEGACY_INCLUDES",
                "VERSION", "DUPLICATE_OK", "INTERNALS_OF", "ARGS", "NO_CTEST", "EXPORTS", "PRIVATE_HEADERS", "INCLUDE_PREFIX",
-               "ONLY_WINDOWS", "ONLY_LINUX", "ONLY_MACOS", "ONLY_UNIX", "LAUNCHER"}
+               "ONLY_WINDOWS", "ONLY_LINUX", "ONLY_BSD", "ONLY_MACOS", "ONLY_UNIX", "LAUNCHER"}
 
 
 def dep_lists(args):

@@ -42,7 +42,7 @@ If you create a directory by hand, add it to `projects/CMakeLists.txt`:
 | `DEPS` | all | What the target uses: [Linking](#linking). |
 | `PRIVATE_DEPS` | `SHARED`, `STATIC` | What only the `.cpp` files use: [Linking](#linking). |
 | `EXCLUDE` | all | Files or directories to leave out: [Which files are compiled](#which-files-are-compiled). |
-| `ONLY_WINDOWS`, `ONLY_LINUX`, `ONLY_MACOS`, `ONLY_UNIX` | all | Files of one system: [Files of one system](#files-of-one-system). |
+| `ONLY_WINDOWS`, `ONLY_LINUX`, `ONLY_BSD`, `ONLY_MACOS`, `ONLY_UNIX` | all | Files of one system: [Files of one system](#files-of-one-system). |
 | `LTO ON` or `LTO OFF` | compiled targets | Link-time optimization of this target: [LTO](#lto). |
 | `PCH` | compiled targets | Precompiled headers: [Precompiled headers](#precompiled-headers). |
 | `GUI` | executables | A desktop app: [Desktop apps](#desktop-apps). |
@@ -83,8 +83,8 @@ only:
 biga_make_lib(audio SHARED PRIVATE_DEPS windows:winmm macos:"-framework Cocoa" linux:${CMAKE_DL_LIBS})
 ```
 
-The prefixes are `windows:`, `linux:`, `macos:` and `unix:` (anything but
-Windows). `linux:${CMAKE_DL_LIBS}` is what code using `dlopen` needs on older
+The prefixes are `windows:`, `linux:`, `bsd:`, `macos:` and `unix:`, which is all but
+Windows: [What each system word means](#what-each-system-word-means). `linux:${CMAKE_DL_LIBS}` is what code using `dlopen` needs on older
 Linux systems.
 
 For packages with CMake support, such as Qt or OpenSSL, see
@@ -255,8 +255,8 @@ directory is excluded.
 
 ### Files of one system
 
-`ONLY_WINDOWS`, `ONLY_LINUX`, `ONLY_MACOS` and `ONLY_UNIX` name the files that only that
-system compiles. They take the same patterns as `EXCLUDE`:
+`ONLY_WINDOWS`, `ONLY_LINUX`, `ONLY_BSD`, `ONLY_MACOS` and `ONLY_UNIX` name the files that only
+that system compiles. They take the same patterns as `EXCLUDE`:
 
 ```cmake
 biga_make_lib(gui STATIC
@@ -267,11 +267,25 @@ biga_make_lib(gui STATIC
 ```
 
 - A file that isn't in any of them is compiled on every system.
-- `ONLY_UNIX` is every system but Windows, macOS too, as the
-  [`unix:` prefix](#system-libraries) in `DEPS`.
-- For two systems, put the file in both.
+- For two systems, put the file in both. For Linux and BSD but not macOS, which CMake projects write
+  as `if(UNIX AND NOT APPLE)`, that is `ONLY_LINUX` and `ONLY_BSD`.
 - A pattern without files gives a warning, on every system.
 - For what depends on an option of your project, use `if()` and `EXCLUDE`.
+
+### What each system word means
+
+The same for files and for [the prefixes in `DEPS`](#system-libraries). `UNIX` is what CMake means
+by it: it includes the others.
+
+| Files | `DEPS` | Linux | BSD | macOS | Windows |
+|---|---|---|---|---|---|
+| `ONLY_LINUX` | `linux:` | yes | | | |
+| `ONLY_BSD` | `bsd:` | | yes | | |
+| `ONLY_MACOS` | `macos:` | | | yes | |
+| `ONLY_UNIX` | `unix:` | yes | yes | yes | |
+| `ONLY_WINDOWS` | `windows:` | | | | yes |
+
+BSD is FreeBSD, OpenBSD, NetBSD and DragonFly. biga itself isn't tested there.
 
 ### Sources shared by two programs
 

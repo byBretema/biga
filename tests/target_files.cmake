@@ -2,7 +2,8 @@
 # - ONLY_<system>: files compiled on that system only, in biga_make_lib and
 #   biga_make_tests; a glob without files warned; in several, on each;
 # - a header named as a test (its Q_OBJECT class) only in that test, the others in all;
-# - LAUNCHER: the program that starts a test, before it and its ARGS.
+# - LAUNCHER: the program that starts a test, before it and its ARGS;
+# - bsd: and ONLY_BSD, as on FreeBSD; cmake/biga/internal/ edited: warned.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 
@@ -20,10 +21,11 @@ set(src "${WORK}/proj")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
 file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(os)\n")
 # Each file of another system doesn't compile here.
-foreach(system windows linux macos)
+foreach(system windows linux bsd macos)
   string(TOUPPER ${system} upper)
   set(guard_windows "defined(_WIN32)")
   set(guard_linux "defined(__linux__)")
+  set(guard_bsd "defined(__FreeBSD__)")
   set(guard_macos "defined(__APPLE__)")
   file(WRITE "${src}/projects/os/${system}/${system}.cpp" "#if !${guard_${system}}\n#error ${system}\n#endif\nint ${system}_only() { return 1; }\n")
 endforeach()
@@ -34,6 +36,7 @@ file(WRITE "${src}/projects/os/os.cpp" "int os() { return 1; }\n")
 file(WRITE "${src}/projects/os/CMakeLists.txt" "biga_make_lib(os STATIC
   ONLY_WINDOWS windows desktop.cpp
   ONLY_LINUX   linux desktop.cpp
+  ONLY_BSD     bsd desktop.cpp
   ONLY_MACOS   macos desktop.cpp typo_*.cpp
   ONLY_UNIX    posix_tty.*
   EXCLUDE      windows/CMakeLists.txt)
@@ -104,4 +107,50 @@ foreach(case "LAUNCHER;LAUNCHER needs the program" "NO_CTEST LAUNCHER wine;LAUNC
 endforeach()
 file(WRITE "${src}/tests/test_started/CMakeLists.txt" "biga_make_manual_test(started LAUNCHER wine)\n")
 run(FAIL "LAUNCHER is for ctest" ${configure})
+
+# As on FreeBSD (configure only, with this compiler): its files, and what bsd: links.
+if(CMAKE_HOST_LINUX)
+  file(WRITE "${src}/tests/CMakeLists.txt" "")
+  file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(os)\nadd_subdirectory(app)\n")
+  file(WRITE "${src}/projects/app/main.cpp" "int main() { return 0; }\n")
+  file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS bsd:for_bsd linux:for_linux unix:for_unix macos:for_macos bsd:)\n")
+  foreach(case "FreeBSD|bsd.cpp;desktop.cpp;os.cpp;posix_tty.cpp|for_bsd|for_linux" "Linux|${here}|for_linux|for_bsd")
+    string(REPLACE ";" "," case "${case}")
+    string(REPLACE "|" ";" case "${case}")
+    list(GET case 0 system)
+    list(GET case 1 files)
+    list(GET case 2 linked)
+    list(GET case 3 not_linked)
+    string(REPLACE "," ";" files "${files}")
+    file(REMOVE_RECURSE "${build}")
+    run(OK "os: ${files}[.]" ${configure} -D CMAKE_SYSTEM_NAME=${system})
+    file(READ "${build}/build.ninja" ninja)
+    if(NOT ninja MATCHES "-l${linked}" OR NOT ninja MATCHES "-lfor_unix" OR ninja MATCHES "-l${not_linked}|-lfor_macos")
+      string(REGEX MATCHALL "-lfor_[a-z]+" libs "${ninja}")
+      message(FATAL_ERROR "${system} links ${libs}")
+    endif()
+  endforeach()
+endif()
+
+# cmake/biga/internal/ edited: said, but for other line endings or another release.
+set(internal "${src}/cmake/biga/internal")
+file(REMOVE_RECURSE "${build}")
+file(READ "${internal}/presets.json" text)
+file(CONFIGURE OUTPUT "${internal}/presets.json" CONTENT "${text}" @ONLY NEWLINE_STYLE CRLF)
+run(OK "" ${configure})
+if(flat MATCHES "internal/[a-z.]+: not")
+  message(FATAL_ERROR "said to be edited:\n${out}")
+endif()
+file(APPEND "${internal}/biga.cmake" "# mine\n")
+run(OK "cmake/biga/internal/biga.cmake: not as in biga .*`biga upgrade` puts biga's files back" ${configure})
+run(OK "internal/biga.cmake: not biga [0-9.]+'s, edited" ${configure})
+file(READ "${internal}/biga.cmake" text)
+string(REGEX REPLACE "(set\\(__biga_version [0-9]+[.][0-9]+[.])[0-9]+" "\\10" older "${text}")
+if(NOT older STREQUAL text)
+  file(WRITE "${internal}/biga.cmake" "${older}")
+  run(OK "" ${configure})
+  if(flat MATCHES "internal/[a-z.]+: not")
+    message(FATAL_ERROR "compared with another release's:\n${out}")
+  endif()
+endif()
 message(STATUS "ONLY_<system>, headers of tests, LAUNCHER")
