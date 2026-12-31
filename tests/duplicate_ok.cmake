@@ -49,9 +49,9 @@ repo(wrap "state" wrap:state::state)
 set(src "${WORK}/proj")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
 file(WRITE "${src}/tests/CMakeLists.txt" "")
-file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(own)\nadd_subdirectory(a)\nadd_subdirectory(b)\n")
+file(WRITE "${src}/targets/CMakeLists.txt" "add_subdirectory(own)\nadd_subdirectory(a)\nadd_subdirectory(b)\n")
 foreach(lib own a b)
-  file(WRITE "${src}/projects/${lib}/${lib}.cpp" "int lib_${lib}() { return 1; }\n")
+  file(WRITE "${src}/targets/${lib}/${lib}.cpp" "int lib_${lib}() { return 1; }\n")
 endforeach()
 
 # <a's deps> <b's deps> <libs warned, or empty>, with these DUPLICATE_OK.
@@ -70,9 +70,9 @@ function(warns cache a b expected)
     set(own " DUPLICATE_OK")
   endif()
   file(WRITE "${src}/cmake/biga/deps.cmake" "${deps}")
-  file(WRITE "${src}/projects/own/CMakeLists.txt" "biga_make_lib(own STATIC${own} DEPS state::state)\n")
-  file(WRITE "${src}/projects/a/CMakeLists.txt" "biga_make_lib(a SHARED PRIVATE_DEPS ${a})\n")
-  file(WRITE "${src}/projects/b/CMakeLists.txt" "biga_make_lib(b MODULE DEPS ${b})\n")
+  file(WRITE "${src}/targets/own/CMakeLists.txt" "biga_make_lib(own STATIC${own} DEPS state::state)\n")
+  file(WRITE "${src}/targets/a/CMakeLists.txt" "biga_make_lib(a SHARED PRIVATE_DEPS ${a})\n")
+  file(WRITE "${src}/targets/b/CMakeLists.txt" "biga_make_lib(b MODULE DEPS ${b})\n")
   execute_process(COMMAND "${CMAKE_COMMAND}" --fresh -S "${src}" -B "${WORK}/build" -G Ninja -D CMAKE_BUILD_TYPE=Debug
       -D "BIGA_DIR=${BIGA_DIR}" -D "BIGA_DEPS_DIR=${WORK}/deps_${cache}" -D BIGA_DEPS_LOCK= -D BIGA_COMPILER_CACHE=none
       -D BIGA_DEPS_CACHE=${cache} -D "BIGA_DEPS_CACHE_DIR=${WORK}/cache"

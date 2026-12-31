@@ -28,6 +28,10 @@ Don't propose these again unless the user brings them up.
 - `biga doc --missing`; renaming `--tidy` to `vet`.
 - `cmake/biga/deps.lock` as JSON: it stays plain text.
 - Code or rules for one library in particular: fixes are generic.
+- `INCLUDE_PREFIX` with `NO_INSTALL`: it's for published libraries; `LEGACY_INCLUDES` covers the rest.
+- `EXPORTS` in a `MODULE`: the code's own macro works without it.
+- A keyword for headers that `verify_headers` skips: `ONLY_<SYSTEM>` and `EXCLUDE` do it.
+- `src/` or `sources/` for `targets/`: read as a src + include layout, which biga hasn't.
 - Making a target from a find module's variables by guessing their names: each module names them its
   own way. `LIBRARY` and `HEADER` instead.
 - Hidden commands, flags or aliases: what exists is in the help and the docs.

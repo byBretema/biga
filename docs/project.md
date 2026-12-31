@@ -21,6 +21,8 @@ downloads nothing. It also makes it a git repo, unless it is inside one already.
 - If the directory isn't empty, `biga init` asks before it goes on. `--force`
   skips the question. Your own files are kept, and biga lists the ones you should
   merge with the template's by hand. Only `cmake/biga/internal/` is replaced.
+  If there's C or C++ code, it doesn't add `.clang-format`: `biga fmt` would
+  reformat it all.
 
 To start without the `biga` command, copy `template/` from the biga repo and rename
 `myproj` in its `CMakeLists.txt`.
@@ -60,7 +62,7 @@ cmake/biga/           what biga reads and writes:
   user_presets/       everyone's personal presets (biga user-preset)
   vendor/             the dependencies' sources, if you want them (biga vendor)
   internal/           biga's own, replaced by `biga upgrade`: don't edit it
-projects/<name>/      one target per directory: an executable or a library
+targets/<name>/      one target per directory: an executable or a library
 tests/*.cpp           one test per file, tests/common/ shared
 tests/test_<name>/    a test with its own files or dependencies
 examples/*.cpp        one program per file, not installed
@@ -82,7 +84,7 @@ biga_pre_project(BIGA_VERSION x.y)   # the biga it was written for
 project(myproj VERSION 0.1.0 DESCRIPTION "")
 biga_post_project()
 
-add_subdirectory(projects)
+add_subdirectory(targets)
 if(PROJECT_IS_TOP_LEVEL)
   biga_setup_testing()
   add_subdirectory(tests)

@@ -90,7 +90,7 @@ Each one's project and `log.txt` stay in `.build/real/<name>/`, to look into a f
 
 ## Working in a fixture
 
-A fixture is a small project in `tests/fixtures/`. Those with a `projects/` directory
+A fixture is a small project in `tests/fixtures/`. Those with a `targets/` directory
 are laid over a copy of the template, in `.build/tests/<name>/`. You can work in the copy
 as in any biga project:
 

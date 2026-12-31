@@ -51,6 +51,6 @@ CheckOptions:
   cppcoreguidelines-pro-type-member-init.IgnoreArrays: true
 
 # Own code only: deps are system headers (never checked), a vendor/ and
-# generated headers stay out: a projects/, tests/ or examples/ dir with no dot dir
+# generated headers stay out: a targets/, tests/ or examples/ dir with no dot dir
 # after it, so a checkout under ~/projects/ still leaves out its .build/.
-HeaderFilterRegex: '[/\\](projects|tests|examples)([/\\][^./\\][^/\\]*)+$'
+HeaderFilterRegex: '[/\\](targets|tests|examples)([/\\][^./\\][^/\\]*)+$'

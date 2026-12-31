@@ -18,7 +18,7 @@ endif()
 set(CPACK_VERBATIM_VARIABLES ON)
 
 # biga's dirs anywhere (dot dirs are never sources), build/ and
-# compile_commands.json at the root only (projects/build/ may be source).
+# compile_commands.json at the root only (targets/build/ may be source).
 if(NOT DEFINED CPACK_SOURCE_IGNORE_FILES)
   string(REGEX REPLACE "([][+.*()^$?|\\{}])" "\\\\\\1" __root "${CMAKE_SOURCE_DIR}")
   set(CPACK_SOURCE_IGNORE_FILES

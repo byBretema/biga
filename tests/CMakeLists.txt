@@ -47,7 +47,7 @@ set(deps_dir "${CMAKE_CURRENT_SOURCE_DIR}/.deps")
 set(common -G Ninja -D CMAKE_BUILD_TYPE=Debug -D BIGA_WARNINGS_AS_ERRORS=ON -D BIGA_USE_COMPILE_COMMANDS=OFF
   -D "BIGA_DEPS_DIR=${deps_dir}" -D "BIGA_DIR=${repo}/framework" -D BIGA_DEPS_LOCK=)
 
-# Template project fixtures (with projects/) are laid over copies of the
+# Template project fixtures (with targets/) are laid over copies of the
 # template first, into <this build dir>/<name> (prepare.cmake); `just prepare`
 # makes the same copies, for biga (the CLI) in them.
 add_test(NAME prepare COMMAND ${CMAKE_COMMAND} -D "OUT=${CMAKE_CURRENT_BINARY_DIR}"
@@ -182,7 +182,8 @@ if(uv_exe)
   # biga migrate-check: the moved StateData.cpp pairs with its old path, the
   # stale copy and the dropped Gone.cpp are named, generated sources skipped
   # (old_build's too). Of the main.cpp files, Launcher's pairs by its dir; the
-  # others share only the name, so they are listed, not paired. tests/ and
+  # others share only the name, so they are listed, not paired. The definitions of
+  # paired ones, less biga's own and what -D X and -D X=1 are the same. tests/ and
   # IOT/, each on one side only, print as one line.
   # new.json becomes the root compile_commands.json (ignored by git).
   set(migrate "${CMAKE_CURRENT_BINARY_DIR}/migrate_check")
@@ -195,7 +196,7 @@ if(uv_exe)
     FIXTURES_REQUIRED migrate_check_copied FIXTURES_SETUP migrate_check_ready)
   set_tests_properties(biga_cli_migrate_check PROPERTIES FIXTURES_REQUIRED "biga_cli;migrate_check_ready"
     WORKING_DIRECTORY "${migrate}"
-    PASS_REGULAR_EXPRESSION "3 sources in both builds\nOnly in the new build:\n  projects/Other/StateData\\.cpp \\(the old build has 1 [^\n]*\n  tests/ \\(2 sources\\)\nOnly in the old build[^\n]*\n  [^\n]*/old/POET/Gone\\.cpp\n  [^\n]*/old/POET/IOT/ \\(2 sources\\)\nOnly the name matches[^\n]*\n  main\\.cpp:\n    new: projects/LicenseGenerator/main\\.cpp\n    new: projects/poet-creator/main\\.cpp\n    old: [^\n]*/old/POET/main\\.cpp")
+    PASS_REGULAR_EXPRESSION "3 sources in both builds\nOnly in the new build:\n  targets/Other/StateData\\.cpp \\(the old build has 1 [^\n]*\n  tests/ \\(2 sources\\)\nOnly in the old build[^\n]*\n  [^\n]*/old/POET/Gone\\.cpp\n  [^\n]*/old/POET/IOT/ \\(2 sources\\)\nOnly the name matches[^\n]*\n  main\\.cpp:\n    new: targets/LicenseGenerator/main\\.cpp\n    new: targets/poet-creator/main\\.cpp\n    old: [^\n]*/old/POET/main\\.cpp\nCompiled with other definitions[^\n]*\n  targets/Launcher/ \\(1 sources\\)\n    only in the old build: OLD=\"a b\", V\n    only in the new build: V=2\n  targets/SKEngine/ \\(2 sources\\)\n    only in the old build: BOTH, ENGINE \\(in 1\\)\n")
 endif()
 
 # <name>_configure and <name>_build tests of SOURCE into BIN (default
@@ -585,11 +586,11 @@ if(CMAKE_HOST_LINUX)
   set_tests_properties(install_components PROPERTIES PASS_REGULAR_EXPRESSION "install components: all cases passed")
 endif()
 
-# add_test() under projects/ reaches ctest; in a biga_make_* dir it's warned.
+# add_test() under targets/ reaches ctest; in a biga_make_* dir it's warned.
 add_test(NAME stray_tests
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/stray_tests" -P "${CMAKE_CURRENT_SOURCE_DIR}/stray_tests.cmake")
-set_tests_properties(stray_tests PROPERTIES PASS_REGULAR_EXPRESSION "add_test\\(\\) under projects/: in ctest")
+set_tests_properties(stray_tests PROPERTIES PASS_REGULAR_EXPRESSION "add_test\\(\\) under targets/: in ctest")
 
 # Files of one system, headers of Qt tests, tests another program starts.
 add_test(NAME target_files
@@ -841,7 +842,8 @@ endif()
 # on Windows), so regexes match spaces as [ \n]+.
 foreach(case_regex
     "make_unknown|'DEP[ \n]+fmt::fmt'"
-    "version_static|VERSION[ \n]+is[ \n]+for[ \n]+SHARED[ \n]+libs"
+    "version_header|VERSION[ \n]+is[ \n]+for[ \n]+SHARED[ \n]+libs"
+    "exports_module|MODULE[ \n]+needs[ \n]+no[ \n]+EXPORTS"
     "version_bad|VERSION[ \n]+OFF,[ \n]+got[ \n]+'v2'"
     "import_unknown|'OPTION[ \n]+FMT_TEST=OFF'"
     "import_two_sources|one[ \n]+source[ \n]+only"
@@ -914,7 +916,7 @@ add_test(NAME api_misuse_generated_unwritten_multi_config
 set_tests_properties(api_misuse_generated_unwritten_multi_config PROPERTIES
   PASS_REGULAR_EXPRESSION "nothing[ \n]+writes[ \n]+[^\n]*blit\\.spv")
 
-# biga_add_legacy, in the legacy_migration copy's .build/test: projects/old/,
+# biga_add_legacy, in the legacy_migration copy's .build/test: targets/old/,
 # plain CMake (writes into its sources: WRITES_SOURCES), builds with biga's
 # toolchain but none of its warnings (its unused parameter and C cast pass
 # BIGA_WARNINGS_AS_ERRORS) or visibility (oldshared has no export macros), its
@@ -992,7 +994,7 @@ else()
     COMMAND ${CMAKE_COMMAND} -D "EXE_FILE=${cxx_bin}/exe/app" -P "${CMAKE_CURRENT_SOURCE_DIR}/run_exe.cmake")
   # shapes imports mathm, of its DEPS: biga can't tell whether it is used.
   # Said once: a run of the suite before this one had it said.
-  set(cxx_stamp "${cxx_bin}/projects/shapes/biga_verify/myproj_shapes.stamp")
+  set(cxx_stamp "${cxx_bin}/targets/shapes/biga_verify/myproj_shapes.stamp")
   add_test(NAME cxx_modules_verify_headers_unsaid COMMAND ${CMAKE_COMMAND} -E rm -f "${cxx_stamp}" "${cxx_stamp}.maybe")
   set_tests_properties(cxx_modules_verify_headers_unsaid PROPERTIES FIXTURES_REQUIRED cxx_modules FIXTURES_SETUP cxx_modules_unsaid)
   add_test(NAME cxx_modules_verify_headers COMMAND ${CMAKE_COMMAND} --build "${cxx_bin}" --target verify_headers)
@@ -1061,10 +1063,10 @@ set_tests_properties(header_visibility_configure PROPERTIES
   PASS_REGULAR_EXPRESSION "myproj::noheaders -> myproj_noheaders\\."
   FAIL_REGULAR_EXPRESSION "CMake Error|LEGACY_INCLUDES on a \\(in full|CMake Warning[^\n]*\n[^\n]*LEGACY_INCLUDES")
 add_test(NAME header_visibility_unlinked COMMAND ${CMAKE_COMMAND} --build "${visibility_bin}" --target unlinked)
-add_test(NAME header_visibility_stale COMMAND ${CMAKE_COMMAND} -E rm "${visibility}/projects/a/old.hpp")
+add_test(NAME header_visibility_stale COMMAND ${CMAKE_COMMAND} -E rm "${visibility}/targets/a/old.hpp")
 add_test(NAME header_visibility_stale_reconfigure COMMAND ${CMAKE_COMMAND} "${visibility_bin}")
 add_test(NAME header_visibility_stale_gone
-  COMMAND ${CMAKE_COMMAND} -E cat "${visibility_bin}/projects/a/biga_include/myproj/a/old.hpp")
+  COMMAND ${CMAKE_COMMAND} -E cat "${visibility_bin}/targets/a/biga_include/myproj/a/old.hpp")
 set_tests_properties(header_visibility_unlinked PROPERTIES
   FIXTURES_REQUIRED header_visibility PASS_REGULAR_EXPRESSION "myproj/a/a\\.hpp")
 set_tests_properties(header_visibility_stale PROPERTIES
@@ -1076,7 +1078,7 @@ set_tests_properties(header_visibility_stale_reconfigure PROPERTIES
 set_tests_properties(header_visibility_stale_gone PROPERTIES
   FIXTURES_REQUIRED header_visibility_reconfigured WILL_FAIL TRUE)
 add_test(NAME header_visibility_excluded
-  COMMAND ${CMAKE_COMMAND} -E cat "${visibility_bin}/projects/a/biga_include/myproj/a/other_os/broken.hpp")
+  COMMAND ${CMAKE_COMMAND} -E cat "${visibility_bin}/targets/a/biga_include/myproj/a/other_os/broken.hpp")
 add_test(NAME header_visibility_hidden_symbol COMMAND ${CMAKE_COMMAND} --build "${visibility_bin}" --target myproj_hidden_user)
 set_tests_properties(header_visibility_excluded PROPERTIES FIXTURES_REQUIRED header_visibility WILL_FAIL TRUE)
 set_tests_properties(header_visibility_hidden_symbol PROPERTIES FIXTURES_REQUIRED header_visibility
@@ -1293,7 +1295,7 @@ if(NOT WIN32)
   add_test(NAME nested_biga_tsan_lock_compile_commands
     COMMAND ${CMAKE_COMMAND} -E cat "${nested}/.build/tsan/compile_commands.json")
   set_tests_properties(nested_biga_tsan_lock_compile_commands PROPERTIES FIXTURES_REQUIRED nested_biga_tsan_lock
-    PASS_REGULAR_EXPRESSION "libs_with_deps/projects/" FAIL_REGULAR_EXPRESSION "\"file\": \"[^\"]*-src/")
+    PASS_REGULAR_EXPRESSION "libs_with_deps/targets/" FAIL_REGULAR_EXPRESSION "\"file\": \"[^\"]*-src/")
   # Editing deps.lock or a PATCH file reconfigures (a pull brings the new deps).
   add_test(NAME nested_biga_tsan_lock_reconfigures COMMAND ${CMAKE_COMMAND} -D "BUILD=${nested}/.build/tsan"
     -D "FILES=cmake/biga/deps.lock;argparse.patch;utfcpp.cmake;utfcpp_cache.cmake" -P "${CMAKE_CURRENT_SOURCE_DIR}/configure_depends.cmake")
@@ -1392,14 +1394,14 @@ if(NOT WIN32)
   set_tests_properties(template_example_project_compile_commands PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/template_example_project"
     FIXTURES_REQUIRED template_example_project_build_done
-    PASS_REGULAR_EXPRESSION "projects[/\\\\]" FAIL_REGULAR_EXPRESSION "\"file\": \"[^\"]*fmtlib_fmt-src")
+    PASS_REGULAR_EXPRESSION "targets[/\\\\]" FAIL_REGULAR_EXPRESSION "\"file\": \"[^\"]*fmtlib_fmt-src")
 
   # With clang-tidy on (tidy=true), the template's .clang-tidy must report
   # the tidy_finding exe: an error when strict, else a warning.
   if(BIGA_TEST_CHECKS MATCHES "BIGA_USE_CLANG_TIDY=([^;]*)" AND CMAKE_MATCH_1)
     # Touched: an up-to-date tidy_finding isn't rebuilt, so tidy wouldn't run.
     add_test(NAME template_example_project_tidy_touch
-      COMMAND ${CMAKE_COMMAND} -E touch "${CMAKE_CURRENT_BINARY_DIR}/template_example_project/projects/tidy_finding/main.cpp")
+      COMMAND ${CMAKE_COMMAND} -E touch "${CMAKE_CURRENT_BINARY_DIR}/template_example_project/targets/tidy_finding/main.cpp")
     set_tests_properties(template_example_project_tidy_touch PROPERTIES
       FIXTURES_REQUIRED template_example_project_build_done FIXTURES_SETUP template_example_project_tidy_touched)
     add_test(NAME template_example_project_tidy

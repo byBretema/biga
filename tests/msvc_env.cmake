@@ -23,14 +23,14 @@ set(ENV{PATH} "${kept}")
 
 set(src "${WORK}/project")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
-file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(util)\nadd_subdirectory(app)\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util SHARED)\n")
-file(WRITE "${src}/projects/util/util.hpp"
+file(WRITE "${src}/targets/CMakeLists.txt" "add_subdirectory(util)\nadd_subdirectory(app)\n")
+file(WRITE "${src}/targets/util/CMakeLists.txt" "biga_make_lib(util SHARED)\n")
+file(WRITE "${src}/targets/util/util.hpp"
   "#pragma once\n#include <string>\n#include \"myproj/util/export.hpp\"\nMYPROJ_UTIL_API std::string util_value();\n")
-file(WRITE "${src}/projects/util/util.cpp"
+file(WRITE "${src}/targets/util/util.cpp"
   "#include \"util.hpp\"\n#include <windows.h>\nstd::string util_value() { return GetCurrentProcessId() ? \"42\" : \"\"; }\n")
-file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS myproj::util)\n")
-file(WRITE "${src}/projects/app/main.cpp"
+file(WRITE "${src}/targets/app/CMakeLists.txt" "biga_make_exe(app DEPS myproj::util)\n")
+file(WRITE "${src}/targets/app/main.cpp"
   "#include \"myproj/util/util.hpp\"\nint main() { return util_value() == \"42\" ? 0 : 1; }\n")
 file(WRITE "${src}/tests/CMakeLists.txt" "")
 set(build "${src}/.build/debug")
@@ -53,7 +53,7 @@ foreach(round first again)
   run("build (${round})" "${CMAKE_COMMAND}" --build "${build}")
   run("app (${round})" "${build}/bin/app.exe")
   # A source edit: rebuilt by Ninja alone, from this plain environment.
-  file(APPEND "${src}/projects/util/util.cpp" "// ${round}\n")
+  file(APPEND "${src}/targets/util/util.cpp" "// ${round}\n")
 endforeach()
 run("build (edited)" "${CMAKE_COMMAND}" --build "${build}")
 # clang-cl, off PATH too: VS's own, where that component is installed.

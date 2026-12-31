@@ -6,11 +6,33 @@ The migrated code is in the private repository `biga-migrations`, `poco/`.
 POCO is 47 libraries (one is a C++20 module), 8 programs, about 90 examples, 45 test runners and 30 fuzzers.
 
 **Result**: it builds and gives the same test results as the original. No library source was changed: only nine paths in
-the tests, which had the old directories. The installed headers are the same 1,100 files. The one serious
+the tests, which had the old directories. The installed headers are the same 1,100 files, less the ones of other systems. The one serious
 problem is again in the installed package (finding 1).
 
 323 CMake files with 11,000 lines became 192 files with 3,500, and eleven dependencies no longer have a copy
 in the repository (406,000 lines less of C and C++).
+
+## After the review
+
+What changed in biga for it, in 0.20.0, checked on POCO itself. None is open.
+
+| Finding | Now |
+|---|---|
+| 1 | Fixed: `COMPONENTS Foundation` searches only for what `Foundation` needs |
+| 2 | Fixed: it warns only if the library uses what it found. Both warnings are gone |
+| 3 | Fixed: a library whose headers are all made in the build needs no `INCLUDE_DIR`, as pcre2 in another project. POCO keeps it for pcre2's internal tables, in `src`. libharu keeps its patch: its target declares no directory |
+| 4 | Fixed: `SOURCE_SUBDIR expat`, which `biga add` finds and writes. The patch is gone |
+| 5 | Fixed: `VERSION` does nothing in a STATIC library |
+| 6 | Not changed: `INCLUDE_PREFIX` is for published libraries. `LEGACY_INCLUDES` is for this |
+| 7 | Fixed: `biga migrate-check` compares the definitions too |
+| 8 | Fixed |
+| 9 | Fixed: where there's code already, `biga init` doesn't add it |
+| 10 | Nothing to add: a MODULE doesn't need `EXPORTS`, as the code's own macro works. The error says so now |
+| 11 | A mistake of the migration: those headers go in `ONLY_WINDOWS` and `EXCLUDE`. Now `biga` says it when the check fails, and the docs too |
+
+`projects/` is now `targets/` in biga. The migrated code still has the old name, as it uses 0.19.0.
+
+The rest of this page is the review as it was, but for finding 11.
 
 ## Findings
 
@@ -50,10 +72,10 @@ in the repository (406,000 lines less of C and C++).
 9. `biga init` adds its `.clang-format` to a project that has its own style. Deleted by hand.
 10. A MODULE library can't have `EXPORTS`, and its file goes to `bin/`, without version. `mod_poco` was a SHARED library with
     one, but it needs symbols that only Apache has, and `UNDEFINED_OK` is only for MODULE.
-11. `verify_headers` compiles the headers of other systems (`Mutex_WIN32.h`, `Thread_VX.h`), which POCO installs everywhere.
-    29 fail on Linux for it, so it can't go in CI. It did find two real mistakes of POCO: `Net/SocketDefs.h` and
-    `Net/SingleSocketPoller.h` don't compile alone. It also checks a library with `NO_INSTALL` (an example's), whose
-    headers no user has.
+11. `verify_headers` compiled the headers of other systems (`Mutex_WIN32.h`, `Thread_VX.h`), and 29 failed on Linux.
+    Nothing said that `ONLY_WINDOWS` and `EXCLUDE` are for headers too. With them, three are left. `TypeList.h` has an
+    `#error` on purpose if it's included alone. The other two are real mistakes of POCO: `Net/SocketDefs.h` and
+    `Net/SingleSocketPoller.h` don't compile alone. On Linux, the headers of other systems are no longer installed.
 
 ### Out of biga's reach
 
@@ -87,7 +109,7 @@ in the repository (406,000 lines less of C and C++).
 | Clean build of `Foundation` and `Net`, no cache | 104 s | 108 s; 120 s with LTO, biga's default in Release |
 | Program that uses the installed package | shared | shared and static |
 | Clang 18: C++20 module, 27 fuzzers | not run | build; four fuzzers and the module's example run |
-| `verify_headers` | | fails (finding 11) |
+| `verify_headers` | | three headers of POCO fail (finding 11) |
 
 `Net` runs without network because with this container's it doesn't end in 400 s, in either of them.
 

@@ -1,5 +1,5 @@
 # cmake -D NAME=<name> -D TYPE=<EXE|SHARED|STATIC|HEADER_ONLY|MODULE|TEST|EXAMPLE> -P <biga>/utils/new_target.cmake
-# Scaffolds projects/<NAME> and adds it to projects/CMakeLists.txt; a TEST
+# Scaffolds targets/<NAME> and adds it to targets/CMakeLists.txt; a TEST
 # is one file, tests/test_<NAME>.cpp (the test_ prefix added if missing), a
 # test of its own through tests/CMakeLists.txt's biga_make_tests() (added there
 # when missing). An EXAMPLE is one file too, examples/<NAME>.cpp, with
@@ -9,17 +9,17 @@ cmake_minimum_required(VERSION 3.28)
 
 # Run from the project root: script mode sets CMAKE_SOURCE_DIR to the working directory.
 set(root "${CMAKE_SOURCE_DIR}")
-set(projects "${root}/projects")
+set(parent "${root}/targets")
 if(TYPE STREQUAL "TEST")
   if(NOT NAME MATCHES "^test_")
     set(NAME "test_${NAME}")
   endif()
-  set(projects "${root}/tests")
+  set(parent "${root}/tests")
 endif()
 if(TYPE STREQUAL "EXAMPLE")
-  set(projects "${root}/examples")
+  set(parent "${root}/examples")
 endif()
-set(dir "${projects}/${NAME}")
+set(dir "${parent}/${NAME}")
 
 # Also the libs' C++ namespace.
 if(NOT NAME MATCHES "^[A-Za-z_][A-Za-z0-9_]*$")
@@ -70,7 +70,7 @@ string(TOUPPER "${id}" id)
 
 if(TYPE STREQUAL "TEST")
   file(WRITE "${dir}.cpp" "// Exit code 0 passes; anything else (or a crash) fails.\nint main() {\n    return 0;\n}\n")
-  set(list_file "${projects}/CMakeLists.txt")
+  set(list_file "${parent}/CMakeLists.txt")
   set(content "")
   if(EXISTS "${list_file}")
     file(READ "${list_file}" content)
@@ -87,14 +87,14 @@ if(TYPE STREQUAL "TEST")
 elseif(TYPE STREQUAL "EXAMPLE")
   file(WRITE "${dir}.cpp" "int main() {\n    return 0;\n}\n")
   set(content "")
-  if(EXISTS "${projects}/CMakeLists.txt")
-    file(READ "${projects}/CMakeLists.txt" content)
+  if(EXISTS "${parent}/CMakeLists.txt")
+    file(READ "${parent}/CMakeLists.txt" content)
   endif()
   if(NOT content MATCHES "(^|\n)[ \t]*biga_make_examples\\(")
     if(content AND NOT content MATCHES "\n$")
       string(APPEND content "\n")
     endif()
-    write_list("${projects}/CMakeLists.txt" "${content}# Each source file here is a program of its own, linking DEPS; never installed.\nbiga_make_examples()\n")
+    write_list("${parent}/CMakeLists.txt" "${content}# Each source file here is a program of its own, linking DEPS; never installed.\nbiga_make_examples()\n")
   endif()
   file(RELATIVE_PATH rel "${root}" "${dir}.cpp")
   message(STATUS "created example: ${NAME} (${rel}; its deps: biga_make_examples(DEPS ...) in examples/CMakeLists.txt)")
@@ -129,7 +129,7 @@ else()
   endif()
 endif()
 
-set(list_file "${projects}/CMakeLists.txt")
+set(list_file "${parent}/CMakeLists.txt")
 set(entry "add_subdirectory(${NAME})")
 set(content "")
 if(EXISTS "${list_file}")

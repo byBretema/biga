@@ -6,9 +6,9 @@
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 file(COPY "${TEMPLATE}/" DESTINATION "${WORK}")
-file(WRITE "${WORK}/projects/app/CMakeLists.txt" "biga_make_exe(app)\n")
-file(WRITE "${WORK}/projects/app/main.cpp" "int main() { return 0; }\n")
-file(WRITE "${WORK}/projects/CMakeLists.txt" "add_subdirectory(app)\n")
+file(WRITE "${WORK}/targets/app/CMakeLists.txt" "biga_make_exe(app)\n")
+file(WRITE "${WORK}/targets/app/main.cpp" "int main() { return 0; }\n")
+file(WRITE "${WORK}/targets/CMakeLists.txt" "add_subdirectory(app)\n")
 set(ENV{BIGA_DIR} "${BIGA_DIR}")
 function(expect regex)
   execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${WORK}"

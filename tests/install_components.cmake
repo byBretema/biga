@@ -39,20 +39,20 @@ run(${git} tag v1)
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
 file(WRITE "${src}/cmake/biga/deps.cmake"
   "biga_import_dependency(dep::dep REPOSITORY \"file://${dep}\" TAG v1 INCLUDE_DIR include OPTIONS BUILD_SHARED_LIBS=\${DEP_SHARED})\n")
-file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(util)\nadd_subdirectory(st)\nadd_subdirectory(plug)\nadd_subdirectory(app)\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util SHARED DEPS dep::dep)\n")
-file(WRITE "${src}/projects/util/util.hpp"
+file(WRITE "${src}/targets/CMakeLists.txt" "add_subdirectory(util)\nadd_subdirectory(st)\nadd_subdirectory(plug)\nadd_subdirectory(app)\n")
+file(WRITE "${src}/targets/util/CMakeLists.txt" "biga_make_lib(util SHARED DEPS dep::dep)\n")
+file(WRITE "${src}/targets/util/util.hpp"
   "#pragma once\n#include \"myproj/util/export.hpp\"\nMYPROJ_UTIL_API int util_value();\n")
-file(WRITE "${src}/projects/util/util.cpp"
+file(WRITE "${src}/targets/util/util.cpp"
   "#include \"util.hpp\"\n#include <dep/dep.hpp>\nint util_value() { return dep_value(); }\n")
-file(WRITE "${src}/projects/st/CMakeLists.txt" "biga_make_lib(st STATIC)\n")
-file(WRITE "${src}/projects/st/st.hpp" "#pragma once\nint st_value();\n")
-file(WRITE "${src}/projects/st/st.cpp" "#include \"st.hpp\"\nint st_value() { return 0; }\n")
-file(WRITE "${src}/projects/plug/CMakeLists.txt" "biga_make_lib(plug MODULE)\n")
-file(WRITE "${src}/projects/plug/plug.cpp" "extern \"C\" int plug();\nextern \"C\" int plug() { return 0; }\n")
-file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS myproj::util myproj::st)\nbiga_runtime_files(data.txt)\n")
-file(WRITE "${src}/projects/app/data.txt" "data\n")
-file(WRITE "${src}/projects/app/main.cpp" "#include \"myproj/st/st.hpp\"\n#include \"myproj/util/util.hpp\"\n"
+file(WRITE "${src}/targets/st/CMakeLists.txt" "biga_make_lib(st STATIC VERSION 2)\n")
+file(WRITE "${src}/targets/st/st.hpp" "#pragma once\nint st_value();\n")
+file(WRITE "${src}/targets/st/st.cpp" "#include \"st.hpp\"\nint st_value() { return 0; }\n")
+file(WRITE "${src}/targets/plug/CMakeLists.txt" "biga_make_lib(plug MODULE)\n")
+file(WRITE "${src}/targets/plug/plug.cpp" "extern \"C\" int plug();\nextern \"C\" int plug() { return 0; }\n")
+file(WRITE "${src}/targets/app/CMakeLists.txt" "biga_make_exe(app DEPS myproj::util myproj::st)\nbiga_runtime_files(data.txt)\n")
+file(WRITE "${src}/targets/app/data.txt" "data\n")
+file(WRITE "${src}/targets/app/main.cpp" "#include \"myproj/st/st.hpp\"\n#include \"myproj/util/util.hpp\"\n"
   "int main() { return util_value() == 42 ? st_value() : 1; }\n")
 file(WRITE "${src}/tests/CMakeLists.txt" "")
 file(READ "${src}/CMakeLists.txt" root)
@@ -118,11 +118,11 @@ installed(files Development)
 expect_equal("Development, dep SHARED" "${files}" ${own_dev})
 
 # biga_make_lib(VERSION): the lib's own, or none.
-file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util SHARED VERSION 5.0.1 DEPS dep::dep)\n")
+file(WRITE "${src}/targets/util/CMakeLists.txt" "biga_make_lib(util SHARED VERSION 5.0.1 DEPS dep::dep)\n")
 configure(3.1.0 OFF)
 installed(files Runtime)
 expect_equal("VERSION 5.0.1" "${files}" ${own_runtime} lib/libmyproj_util.so.5 lib/libmyproj_util.so.5.0.1)
-file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util SHARED DEPS dep::dep VERSION OFF)\n")
+file(WRITE "${src}/targets/util/CMakeLists.txt" "biga_make_lib(util SHARED DEPS dep::dep VERSION OFF)\n")
 configure(3.1.0 OFF)
 installed(files Runtime)
 expect_equal("VERSION OFF" "${files}" ${own_runtime} lib/libmyproj_util.so)

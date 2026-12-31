@@ -4,6 +4,42 @@ biga follows [semantic versioning](https://semver.org). While in 0.x, a minor
 release may break projects (listed under "Breaking"); a biga accepts requests
 for its own minor and, from 0.10, the one before it.
 
+## 0.20.0
+
+From moving POCO to biga (`reviews/poco.md`).
+
+Breaking:
+- A project's targets are in `targets/`, not `projects/`: it holds executables and libraries, not
+  projects. Configure stops until you rename it. To move a project:
+  1. `git mv projects targets`, and `add_subdirectory(targets)` in `CMakeLists.txt`.
+  2. In `.clang-tidy`, `projects` is `targets` in `HeaderFilterRegex`. Look for `projects/` in your
+     CI, scripts and `cmake/biga/doxygen.cmake` too.
+  3. `biga upgrade`, and `biga_pre_project(BIGA_VERSION 0.20)` once it builds.
+
+  Includes don't change: they never had `projects/` in them.
+- `find_package(<project> COMPONENTS a b)` searches only for the dependencies of `a`, `b` and the
+  libraries they use, not for all the project's. If a program names some libraries and links another
+  one, add it to its `COMPONENTS`: CMake may now say that a target of a dependency is missing.
+
+Added:
+- `SOURCE_SUBDIR` in `biga_import_dependency`: a dependency whose `CMakeLists.txt` isn't at the root
+  of its repository, such as expat, lz4 and zstd. `biga add` finds it and writes it.
+- `biga migrate-check` also says which definitions (`-D`) are only in the old build or in the new one.
+- When `biga build verify_headers` fails, it says where to list a header of another system.
+
+Changed:
+- A dependency whose headers are all generated in its build directory, such as pcre2, needs no
+  `INCLUDE_DIR`.
+- `VERSION` in a `STATIC` library does nothing, instead of stopping configure.
+- `biga init` in a directory with C or C++ code doesn't add `.clang-format`, as `biga fmt` would
+  reformat it all. It says so.
+- `EXPORTS` in a `MODULE` library: the error says that it isn't needed.
+
+Fixed:
+- "uses the system's ZLIB" for a dependency whose library doesn't use it: only one of its programs
+  does, or it links yours.
+- "there's no such target" for `windows:x::x` in `DEPS` on another system.
+
 ## 0.19.0
 
 From moving five known projects, spdlog, SFML, Drogon, KeePassXC and ImHex, to biga (`reviews/`).

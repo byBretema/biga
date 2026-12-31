@@ -171,15 +171,15 @@ def check(name, jobs, cache=False):
             text = f"{text[:end]}  OPTIONS {options}\n)\n"
         deps.write_text(text, encoding="utf-8")
     biga("link", target, "wrap", cwd=own)
-    (own / "projects/wrap/wrap.hpp").write_text(
+    (own / "targets/wrap/wrap.hpp").write_text(
         f"#pragma once\n#include <own/wrap/export.hpp>\n#include <{include}>\nOWN_WRAP_API int wrap();\n",
         encoding="utf-8")
-    (own / "projects/wrap/wrap.cpp").write_text(
+    (own / "targets/wrap/wrap.cpp").write_text(
         f'#include "wrap.hpp"\nint wrap() {{ return ({wrong}) ? 1 : 0; }}\n', encoding="utf-8")
     if conan:  # in the project too: on Windows, biga puts the package's DLLs beside it
         biga("new", "app", cwd=own)
         biga("link", target, "app", cwd=own)
-        (own / "projects/app/main.cpp").write_text(
+        (own / "targets/app/main.cpp").write_text(
             f"#include <{include}>\nint main() {{ return ({wrong}) ? 1 : 0; }}\n", encoding="utf-8")
         biga("run", "app", cwd=own)
     biga("install", cwd=own)

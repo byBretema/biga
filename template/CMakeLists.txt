@@ -2,12 +2,12 @@ cmake_minimum_required(VERSION 3.28)
 
 include(cmake/biga/internal/biga.cmake)
 
-biga_pre_project(BIGA_VERSION 0.19)
+biga_pre_project(BIGA_VERSION 0.20)
 project(myproj VERSION 0.1.0 DESCRIPTION "")
 biga_post_project()
 
 biga_log_header("Sub Projects")
-add_subdirectory(projects)
+add_subdirectory(targets)
 
 # Tests are skipped when used as a subproject.
 if(PROJECT_IS_TOP_LEVEL)

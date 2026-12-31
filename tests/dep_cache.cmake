@@ -35,7 +35,7 @@ release(3.0 ON "")
 
 set(src "${WORK}/project")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
-file(WRITE "${src}/projects/CMakeLists.txt" "")
+file(WRITE "${src}/targets/CMakeLists.txt" "")
 file(READ "${src}/CMakeLists.txt" root)
 
 # configure(<rc> <TAG> <build dir> [OPTIONS ...] [BEFORE <deps.cmake code>] [ARGS ...])

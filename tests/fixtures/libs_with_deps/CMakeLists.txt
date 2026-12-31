@@ -6,7 +6,7 @@ biga_pre_project(BIGA_VERSION 0.10)
 project(lib VERSION 1.2.3)
 biga_post_project()
 
-add_subdirectory(projects)
+add_subdirectory(targets)
 if(PROJECT_IS_TOP_LEVEL)
   biga_setup_testing()
   add_subdirectory(tests)

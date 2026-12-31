@@ -1,5 +1,5 @@
 # cmake -D OUT=<dir> [-D "NAMES=<name>;..."] -P prepare.cmake
-# Lays each template project fixture (tests/fixtures/<name>/ with a projects/
+# Lays each template project fixture (tests/fixtures/<name>/ with a targets/
 # dir) over a copy of the template, into OUT/<name>/: a project as a user
 # would have it, where biga (the CLI) works with BIGA_DIR=<this checkout>/framework
 # in the environment (printed). NAMES empty or ALL: every one. nested_biga_tsan_lock also
@@ -13,7 +13,7 @@ set(fixtures "${CMAKE_CURRENT_LIST_DIR}/fixtures")
 file(GLOB entries RELATIVE "${fixtures}" "${fixtures}/*")
 set(all "")
 foreach(name IN LISTS entries)
-  if(IS_DIRECTORY "${fixtures}/${name}/projects")
+  if(IS_DIRECTORY "${fixtures}/${name}/targets")
     list(APPEND all ${name})
   endif()
 endforeach()

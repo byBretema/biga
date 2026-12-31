@@ -27,7 +27,7 @@
 # biga_setup_export's install rules (internal tools); a lib only NO_INSTALL
 # targets link (tests aside) is left out too, unless INSTALL. Every target includes
 # BIGA_GENERATED_DIR (<project build>/biga_generated), for configure_file outputs.
-# VERSION (SHARED): its file's version and soname, the project's by default;
+# VERSION (SHARED; nothing in a STATIC): its file's version and soname, the project's by default;
 # OFF: none (libx.so only).
 # DUPLICATE_OK (STATIC): a copy in each shared lib linking it is fine, no
 # end-of-configure warning about it (__biga_check_duplicate_archives).
@@ -135,7 +135,8 @@ function(biga_make_lib name kind)
   set(version "")
   list(FIND ARGN VERSION at)
   if(NOT at EQUAL -1)
-    if(NOT kind STREQUAL "SHARED")
+    # STATIC: the kind may be the project's option, and the file has none to get wrong.
+    if(NOT kind MATCHES "^(SHARED|STATIC)$")
       biga_log_fatal("biga_make_lib(${name}): VERSION is for SHARED libs (a ${kind} lib's file has none)")
     endif()
     list(REMOVE_AT ARGN ${at})
@@ -611,6 +612,10 @@ function(__biga_make_target target kind)
   endif()
   if(DEFINED ARG_EXPORTS OR "EXPORTS" IN_LIST ARG_KEYWORDS_MISSING_VALUES)
     if(NOT kind MATCHES "^(SHARED|STATIC)$")
+      if(kind STREQUAL "MODULE")
+        biga_log_fatal("${dir}: a MODULE needs no EXPORTS, leave it out: the code's own export macro works as it is, with "
+          "its DEFINE_SYMBOL if it has one")
+      endif()
       biga_log_fatal("${dir}: EXPORTS is for SHARED and STATIC libs")
     elseif(NOT ARG_EXPORTS MATCHES "^(OWN|ALL)$")
       biga_log_fatal("${dir}: EXPORTS OWN (the code has its own export macro) or EXPORTS ALL (no macro: every symbol), "
@@ -1141,6 +1146,11 @@ function(__biga_link_deps target scope)
     if(TARGET ${wrapper})
       set(dep ${wrapper})
     elseif(dep MATCHES "^[^$<>]+::[^$<>]+$" AND NOT TARGET "${dep}") # maybe a later one
+      # Another system's: its import is often inside if(WIN32).
+      if((os STREQUAL "windows" AND NOT WIN32) OR (os STREQUAL "linux" AND NOT LINUX) OR (os STREQUAL "macos" AND NOT APPLE)
+          OR (os STREQUAL "bsd" AND NOT BSD) OR (os STREQUAL "unix" AND NOT UNIX))
+        continue()
+      endif()
       set_property(GLOBAL APPEND PROPERTY __biga_deps_unmet "${target}|${dep}|${CMAKE_CURRENT_SOURCE_DIR}")
     elseif(NOT TARGET "${dep}" AND dep MATCHES "^[A-Za-z0-9_.+-]+$")
       # DEPS ZLIB: a library file for the linker, which fails much later.

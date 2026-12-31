@@ -274,6 +274,8 @@ If the system has none, the library is built without it, or its configure stops 
 not your Ogg::ogg
 ```
 
+It doesn't warn if only a program or a test of the library uses what it found, not the library.
+
 biga only warns, because each library needs its own answer. Go to the line that it names,
 see what the library does with the result, and choose one of these three. In all of them,
 your import comes first in `cmake/biga/deps.cmake`.
@@ -332,6 +334,7 @@ With `BIGA_DEPS_CACHE`, a library built in the cache isn't checked.
 | `TAG` | A tag, a branch or a commit. |
 | `OPTIONS` | The library's CMake options, as `NAME=value`. biga warns about one the library never reads. Dependencies use the compiler's default C++ standard, C++14 in Visual Studio: for one that needs a newer one, `CMAKE_CXX_STANDARD=23`. `biga add` tries it by itself. |
 | `DEFINES` | Preprocessor definitions for the targets that use it, such as `ASIO_STANDALONE`. |
+| `SOURCE_SUBDIR` | The directory of its `CMakeLists.txt`, if it isn't at the root of the repository: `SOURCE_SUBDIR expat`. `biga add` finds it. |
 | `INCLUDE_DIR` | Its include directory, relative to its root (`include`, or `.`). Usually biga finds it. |
 | `PATCH` | Changes to apply after fetching: [Changing a dependency](#changing-a-dependency). |
 | `SUBMODULES` | `OFF`, or the ones to fetch: [Submodules](#submodules). |
@@ -357,7 +360,7 @@ biga_import_dependency(Catch2::Catch2WithMain
 ```
 
 When your project is [inside another one](subprojects.md), which doesn't build your
-tests, it isn't fetched. If a target in `projects/` uses it, configure stops, because
+tests, it isn't fetched. If a target in `targets/` uses it, configure stops, because
 that other project does build it. `biga_find_dependency` takes `DEV` too, and
 `biga add --system` takes `--dev`.
 
@@ -392,7 +395,8 @@ package of the system.
 
 If one of them needs something of its own, such as `INCLUDE_DIR`, import the repository
 again. **The first import is the one that counts.** A later one only needs where the library
-comes from: it takes the rest (`TAG`, `SUBMODULES`, `PATCH`, `OPTIONS`, `BUILD_TYPE`) from the first.
+comes from: it takes the rest (`TAG`, `SOURCE_SUBDIR`, `SUBMODULES`, `PATCH`, `OPTIONS`, `BUILD_TYPE`) from
+the first.
 If it says something else, biga warns and keeps what the first one says.
 
 If biga can't find the include directory, configure stops and asks for `INCLUDE_DIR`. This

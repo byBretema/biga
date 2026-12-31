@@ -21,8 +21,8 @@ endfunction()
 
 biga(0 "" new app)
 biga(0 "" new util --lib)
-file(WRITE "${src}/projects/util/util.hpp" "#pragma once\n#include \"myproj/util/export.hpp\"\nMYPROJ_UTIL_API int util();\n")
-file(WRITE "${src}/projects/util/util.cpp" "#include \"util.hpp\"\nint util() { return 7; }\n")
+file(WRITE "${src}/targets/util/util.hpp" "#pragma once\n#include \"myproj/util/export.hpp\"\nMYPROJ_UTIL_API int util();\n")
+file(WRITE "${src}/targets/util/util.cpp" "#include \"util.hpp\"\nint util() { return 7; }\n")
 biga(0 "created example: hello \\(examples/hello.cpp.*added to CMakeLists.txt: add_subdirectory\\(examples\\)" new hello --example)
 biga(0 "Examples \\(biga run <name>\\):\n +hello\n" list) # from the files, before any configure
 biga(1 "already exists" new hello --example)

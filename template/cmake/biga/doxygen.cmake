@@ -113,7 +113,7 @@
 # set(DOXYGEN_FULL_PATH_NAMES YES)
 
 # Start of the paths that isn't shown
-# set(DOXYGEN_STRIP_FROM_PATH "${PROJECT_SOURCE_DIR}/projects" "${PROJECT_SOURCE_DIR}")
+# set(DOXYGEN_STRIP_FROM_PATH "${PROJECT_SOURCE_DIR}/targets" "${PROJECT_SOURCE_DIR}")
 
 # Start of the paths that isn't shown in a class's #include (with SHOW_HEADERFILE)
 # set(DOXYGEN_STRIP_FROM_INC_PATH "")

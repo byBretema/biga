@@ -1,7 +1,7 @@
 # cmake -D TEMPLATE=<dir> -D BIGA_DIR=<dir> -D WORK=<dir> [-D BIGA=<biga>] -P dev_deps.cmake
 # DEV deps, fetched and the system's: there for a project's tests; inside another
 # project, biga's or not, they aren't looked for (their repo is gone, and the
-# package never was). projects/ can't use one, at either place. `biga add --dev`.
+# package never was). targets/ can't use one, at either place. `biga add --dev`.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 foreach(var BIGA_DEPS_DIR BIGA_DEPS_CACHE BIGA_DEPS_MIRROR)
@@ -40,10 +40,10 @@ set(deps "biga_import_dependency(used::used REPOSITORY \"file://${WORK}/repos/us
 biga_import_dependency(checker::checker REPOSITORY \"file://${WORK}/repos/checker\" TAG v1.0.0 DEV)
 biga_find_dependency(sysck::sysck DEV)\n")
 file(WRITE "${lib}/cmake/biga/deps.cmake" "${deps}")
-file(WRITE "${lib}/projects/CMakeLists.txt" "add_subdirectory(geo)\n")
-file(WRITE "${lib}/projects/geo/CMakeLists.txt" "biga_make_lib(geo STATIC DEPS used::used)\n")
-file(WRITE "${lib}/projects/geo/geo.hpp" "#pragma once\n#include <used.h>\nint geo();\n")
-file(WRITE "${lib}/projects/geo/geo.cpp" "#include \"geo.hpp\"\nint geo() { return used(); }\n")
+file(WRITE "${lib}/targets/CMakeLists.txt" "add_subdirectory(geo)\n")
+file(WRITE "${lib}/targets/geo/CMakeLists.txt" "biga_make_lib(geo STATIC DEPS used::used)\n")
+file(WRITE "${lib}/targets/geo/geo.hpp" "#pragma once\n#include <used.h>\nint geo();\n")
+file(WRITE "${lib}/targets/geo/geo.cpp" "#include \"geo.hpp\"\nint geo() { return used(); }\n")
 file(WRITE "${lib}/tests/CMakeLists.txt" "biga_make_tests(DEPS child::geo checker::checker sysck::sysck)\n")
 file(WRITE "${lib}/tests/test_geo.cpp" "#include <checker.h>\n#include <child/geo/geo.hpp>\nint main() { return geo() + checker(); }\n")
 
@@ -57,12 +57,12 @@ if(NOT lock MATCHES "repos/checker@v1.0.0")
   message(FATAL_ERROR "a DEV dep isn't in deps.lock:\n${lock}")
 endif()
 
-# Not for projects/: an exe, a lib, or through $<LINK_ONLY:>.
+# Not for targets/: an exe, a lib, or through $<LINK_ONLY:>.
 foreach(dep checker::checker "$<LINK_ONLY:checker::checker>" sysck::sysck)
-  file(WRITE "${lib}/projects/geo/CMakeLists.txt" "biga_make_lib(geo STATIC DEPS used::used \"${dep}\")\n")
+  file(WRITE "${lib}/targets/geo/CMakeLists.txt" "biga_make_lib(geo STATIC DEPS used::used \"${dep}\")\n")
   run("${lib}" 1 "child_geo uses [a-z]+::[a-z]+, which is DEV" ${preset})
 endforeach()
-file(WRITE "${lib}/projects/geo/CMakeLists.txt" "biga_make_lib(geo STATIC DEPS used::used)\n")
+file(WRITE "${lib}/targets/geo/CMakeLists.txt" "biga_make_lib(geo STATIC DEPS used::used)\n")
 
 # biga add writes it, and biga remove takes it out.
 if(BIGA)
@@ -91,6 +91,6 @@ add_subdirectory(child)\nadd_executable(app main.cpp)\ntarget_link_libraries(app
 set(configure "${CMAKE_COMMAND}" -S . -B build -G Ninja -D CMAKE_BUILD_TYPE=Debug)
 run("${WORK}/parent" 0 "Not needed here, DEV -> checker::checker.*Not needed here, DEV -> sysck::sysck" ${configure})
 run("${WORK}/parent" 0 "" "${CMAKE_COMMAND}" --build build)
-file(WRITE "${lib}/projects/geo/CMakeLists.txt" "biga_make_lib(geo STATIC DEPS used::used checker::checker)\n")
+file(WRITE "${lib}/targets/geo/CMakeLists.txt" "biga_make_lib(geo STATIC DEPS used::used checker::checker)\n")
 run("${WORK}/parent" 1 "child_geo uses checker::checker, which child's cmake/biga/deps.cmake has as DEV" ${configure})
 message(STATUS "DEV deps: checked")

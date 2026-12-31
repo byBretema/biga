@@ -46,7 +46,7 @@ run("init", "demo", cwd=work)
 demo = work / "demo"
 for args in (["app"], ["util", "--lib"], ["util", "--test"]):
     run("new", *args, cwd=demo)
-main = demo / "projects/app/main.cpp"
+main = demo / "targets/app/main.cpp"
 has(run("run", "app", cwd=demo), "Hello from app")
 main.write_text(program("ORIGINAL"))
 (demo / "tests/test_util.cpp").write_text(program("util's test", 1))
@@ -93,7 +93,7 @@ has(run("run", "--port", "80", cwd=demo, rc=1), "-- --port 80)")
 # A copy; the original's build dir isn't its own.
 copy = work / "copy"
 shutil.copytree(demo, copy, symlinks=True)
-(copy / "projects/app/main.cpp").write_text(program("COPY"))
+(copy / "targets/app/main.cpp").write_text(program("COPY"))
 has(run("run", "app", cwd=copy, rc=1), "copied or moved from", "biga clean")
 run("clean", cwd=copy)
 has(run("run", "app", cwd=copy), "COPY")
@@ -143,10 +143,10 @@ int main() {
 run("self", "docs", "dependencies", cwd=work, PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
 
 # Other encodings, line endings and comments.
-other = demo / "projects/app/third_party/CMakeLists.txt"
+other = demo / "targets/app/third_party/CMakeLists.txt"
 other.parent.mkdir()
 other.write_bytes(b"# Librer\xeda\n")
-made = demo / "projects/app/CMakeLists.txt"
+made = demo / "targets/app/CMakeLists.txt"
 made.write_bytes(b"# aplicaci\xf3n\nbiga_make_exe(app EXCLUDE third_party)\n")
 run("link", "demo::util", "app", cwd=demo)
 assert made.read_bytes() == b"# aplicaci\xf3n\nbiga_make_exe(app EXCLUDE third_party DEPS demo::util)\n", made.read_bytes()
@@ -164,10 +164,10 @@ text = root.read_bytes()
 assert b"add_subdirectory(examples)" in text and text.count(b"\r\n") == text.count(b"\n"), text
 assert "biga_make_examples(" in (demo / "examples/CMakeLists.txt").read_text()
 run("new", "other", "--lib", cwd=demo)
-assert '"demo/other/export.hpp"' in (demo / "projects/other/other.hpp").read_text()
+assert '"demo/other/export.hpp"' in (demo / "targets/other/other.hpp").read_text()
 run("link", "demo::other", "app", cwd=demo)
 has(run("build", "show", "app", cwd=demo), "show")
-listed = demo / "projects/app/CMakeLists.txt"
+listed = demo / "targets/app/CMakeLists.txt"
 was = listed.read_text()
 listed.write_text(was.replace("demo::other", "demo::othr"))
 has(run("build", "app", cwd=demo, rc=None), "DEPS demo::othr: there's no such target. Did you mean demo::other?")
@@ -185,7 +185,7 @@ deps.write_text(was + """
 biga_find_dependency(Threads::Threads)
 """)
 made.write_text('biga_make_exe(app EXCLUDE third_party DEPS $<$<PLATFORM_ID:None>:Threads::Threads>)\n')
-has(run("remove", "Threads::Threads", cwd=demo, rc=1), "projects/app/CMakeLists.txt:1")
+has(run("remove", "Threads::Threads", cwd=demo, rc=1), "targets/app/CMakeLists.txt:1")
 made.write_text("biga_make_exe(app EXCLUDE third_party)\n")
 run("remove", "Threads::Threads", cwd=demo)
 assert "Threads::" not in deps.read_text() and "# biga_find_dependency(Boost::json)" in deps.read_text(), deps.read_text()
@@ -230,6 +230,25 @@ kept, = (demo / "cmake/biga").glob("internal_*.bak")
 assert (kept / "biga.cmake").read_bytes() == theirs + b"# mine\n"
 
 has(run("init", "demo/CMakeLists.txt", "--name", "x", cwd=work, rc=1), "is a file")
+
+# A project written for an older biga, its targets in projects/.
+(demo / "targets").rename(demo / "projects")
+has(run("build", cwd=demo, rc=None), "in projects/: rename it targets/")
+(demo / "projects").rename(demo / "targets")
+
+# What only another system compiles, seen by verify_headers.
+sdk = demo / "targets/other/sdk.hpp"
+sdk.write_text("#pragma once\n#include <no_such_sdk.h>\n")
+has(run("build", "verify_headers", cwd=demo, rc=None), "goes in its target's ONLY_WINDOWS")
+sdk.unlink()
+
+# biga init where there's code: no .clang-format, as that would reformat it.
+for name, file, added in (("code", "src/a.cpp", False), ("docs", "notes.txt", True), ("dots", ".cache/a.cpp", True)):
+    (work / name / file).parent.mkdir(parents=True)
+    (work / name / file).write_text("")
+    out = run("init", name, "--force", cwd=work)
+    assert (work / name / ".clang-format").exists() == added, name
+    assert ("no .clang-format added" in " ".join(out.split())) != added, out
 
 # What biga self update says before a release (the update itself needs a network).
 sys.path.insert(0, str(repo / "cli"))

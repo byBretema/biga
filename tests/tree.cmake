@@ -151,14 +151,14 @@ execute_process(COMMAND "${BIGA}" init project WORKING_DIRECTORY "${WORK}" OUTPU
 foreach(args "app" "util;--lib" "util;--test")
   biga(0 "" new ${args})
 endforeach()
-file(WRITE "${src}/projects/app/main.cpp" "#include <fetcher.hpp>\nint main() { return fetcher(); }\n")
-file(GLOB mains "${src}/projects/app/*.cpp")
-if(NOT mains STREQUAL "${src}/projects/app/main.cpp")
+file(WRITE "${src}/targets/app/main.cpp" "#include <fetcher.hpp>\nint main() { return fetcher(); }\n")
+file(GLOB mains "${src}/targets/app/*.cpp")
+if(NOT mains STREQUAL "${src}/targets/app/main.cpp")
   message(FATAL_ERROR "biga new app no longer writes main.cpp: ${mains}")
 endif()
-file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app NO_INSTALL DEPS fetcher::fetcher project::util oldest::oldest)\n")
+file(WRITE "${src}/targets/app/CMakeLists.txt" "biga_make_exe(app NO_INSTALL DEPS fetcher::fetcher project::util oldest::oldest)\n")
 file(WRITE "${src}/tests/CMakeLists.txt" "biga_make_tests(DEPS project::util)\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt"
+file(WRITE "${src}/targets/util/CMakeLists.txt"
   "biga_make_lib(util STATIC NO_INSTALL DEPS base::base windows:taker::taker linux:taker::taker macos:taker::taker PRIVATE_DEPS easy::easy)\n")
 
 # Imported before: one copy, the project's, built and run. Each asks for 2.0.
@@ -245,14 +245,14 @@ foreach(order "oldest fetcher taker" "fetcher oldest taker" "taker oldest always
   biga(11 "" run app)
 endforeach()
 # Without the import, in the same build dir: the dep's own.
-file(READ "${src}/projects/app/CMakeLists.txt" app)
-file(READ "${src}/projects/util/CMakeLists.txt" util)
-file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app NO_INSTALL DEPS fetcher::fetcher)\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util STATIC NO_INSTALL)\n")
+file(READ "${src}/targets/app/CMakeLists.txt" app)
+file(READ "${src}/targets/util/CMakeLists.txt" util)
+file(WRITE "${src}/targets/app/CMakeLists.txt" "biga_make_exe(app NO_INSTALL DEPS fetcher::fetcher)\n")
+file(WRITE "${src}/targets/util/CMakeLists.txt" "biga_make_lib(util STATIC NO_INSTALL)\n")
 deps(fetcher@v1.1)
 biga(12 "" run app)
-file(WRITE "${src}/projects/app/CMakeLists.txt" "${app}")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "${util}")
+file(WRITE "${src}/targets/app/CMakeLists.txt" "${app}")
+file(WRITE "${src}/targets/util/CMakeLists.txt" "${util}")
 deps(base@v1.0 fetcher@v1.1 oldest@v1.0 taker@v1.0 easy@v1.0)
 # One name, two libraries: the first dep only names it, the second fetches it.
 file(APPEND "${src}/cmake/biga/deps.cmake" "biga_import_dependency(namesake::namesake REPOSITORY \"${url}/namesake\" TAG v1.0)\n")
@@ -285,9 +285,9 @@ execute_process(COMMAND ${CMAKE_COMMAND} -E rm -rf "${src}/.build")
 # Not imported: the dep's own, which the lock doesn't hold. One of the same
 # name from another repo is another library.
 deps(fetcher@v1.1)
-file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app NO_INSTALL DEPS fetcher::fetcher project::util)\n")
+file(WRITE "${src}/targets/app/CMakeLists.txt" "biga_make_exe(app NO_INSTALL DEPS fetcher::fetcher project::util)\n")
 file(APPEND "${src}/cmake/biga/deps.cmake" "biga_import_prebuilt(sdk::sdk DIR \"${WORK}/base\")\nfind_package(Threads REQUIRED)\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util SHARED NO_INSTALL DEPS sdk::sdk PRIVATE_DEPS Threads::Threads)\n")
+file(WRITE "${src}/targets/util/CMakeLists.txt" "biga_make_lib(util SHARED NO_INSTALL DEPS sdk::sdk PRIVATE_DEPS Threads::Threads)\n")
 tree("app
 |- fetcher::fetcher v1.1
 |  `- base 2.0  fetched by fetcher::fetcher, not in deps.lock
@@ -296,9 +296,9 @@ tree("app
    `- Threads::Threads  system  PRIVATE_DEPS
 ")
 deps(base@v1.0 namesake@v1.0)
-file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app NO_INSTALL DEPS base::base)\n")
-file(WRITE "${src}/projects/app/main.cpp" "int main() {}\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util STATIC NO_INSTALL DEPS namesake::namesake)\n")
+file(WRITE "${src}/targets/app/CMakeLists.txt" "biga_make_exe(app NO_INSTALL DEPS base::base)\n")
+file(WRITE "${src}/targets/app/main.cpp" "int main() {}\n")
+file(WRITE "${src}/targets/util/CMakeLists.txt" "biga_make_lib(util STATIC NO_INSTALL DEPS namesake::namesake)\n")
 tree("app
 `- base::base v1.0
 util (static)
@@ -310,11 +310,11 @@ util (static)
 execute_process(COMMAND "${BIGA}" init child WORKING_DIRECTORY "${WORK}" OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND "${BIGA}" new core --lib WORKING_DIRECTORY "${WORK}/child" OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
 file(WRITE "${WORK}/child/cmake/biga/deps.cmake" "biga_import_dependency(base::base REPOSITORY \"${url}/base\" TAG v2.0)\n")
-file(WRITE "${WORK}/child/projects/core/CMakeLists.txt" "biga_make_lib(core STATIC PRIVATE_DEPS base::base)\n")
+file(WRITE "${WORK}/child/targets/core/CMakeLists.txt" "biga_make_lib(core STATIC PRIVATE_DEPS base::base)\n")
 commit(child v1.0)
 file(WRITE "${src}/cmake/biga/deps.cmake" "biga_import_dependency(base::base REPOSITORY \"${url}/base\" TAG v1.0)
 biga_import_dependency(child::core REPOSITORY \"${url}/child\" TAG v1.0)\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util STATIC NO_INSTALL DEPS child::core)\n")
+file(WRITE "${src}/targets/util/CMakeLists.txt" "biga_make_lib(util STATIC NO_INSTALL DEPS child::core)\n")
 biga(0 "biga warning: child imports base::base v2.0, but v1.0 is used, imported before by project. To use that one: biga update base::base@v2.0" config)
 tree("child::core v1.0\n`- base::base v1.0  v2.0 is asked for\n" core)
 message(STATUS "biga tree: checked")

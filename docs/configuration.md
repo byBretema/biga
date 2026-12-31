@@ -196,7 +196,7 @@ biga_post_project()
 | One target | After its `biga_make_*`, with [`${BIGA_TARGET}`](targets.md#changing-a-target-further). |
 
 `biga_post_project()` runs `cmake/biga/deps.cmake`. Variables you set there also reach
-`projects/`.
+`targets/`.
 
 ### When a default changes
 
@@ -268,7 +268,7 @@ MSVC already does the equivalent by default.
 ## Formatting
 
 ```sh
-biga fmt            # clang-format over projects/, tests/ and examples/
+biga fmt            # clang-format over targets/, tests/ and examples/
 biga fmt --check    # fails on unformatted files (CI)
 ```
 
@@ -286,7 +286,7 @@ biga build --tidy             # clang-tidy on each of your files as it compiles
 biga build --tidy --strict    # its findings are errors (CI)
 ```
 
-The checks are in `.clang-tidy`. Only your code in `projects/`, `tests/` and
+The checks are in `.clang-tidy`. Only your code in `targets/`, `tests/` and
 `examples/` is checked. Builds are slower while it is on.
 
 To ignore a finding, add `// NOLINT(<check>)` to its line.

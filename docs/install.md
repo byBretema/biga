@@ -31,7 +31,9 @@ It takes CMake's modes: `SameMajorVersion` (the default), `SameMinorVersion`,
 `AnyNewerVersion` and `ExactVersion`.
 
 Each library is also a component. `find_package(myproj REQUIRED COMPONENTS util)` stops if
-the package has no `util`, and lists the ones it has.
+the package has no `util`, and lists the ones it has. It searches only for the dependencies of
+the libraries that you name, and of those they use: without `COMPONENTS`, for all of them. So
+name every library that you link.
 
 ## Using it without CMake
 
@@ -81,7 +83,7 @@ preset configures. You need the preset if your code has the path in it, through
 
 ## What is installed
 
-Every executable and library in `projects/`, with two exceptions:
+Every executable and library in `targets/`, with two exceptions:
 
 - Targets marked `NO_INSTALL`: internal tools, benchmarks.
 - Libraries that only `NO_INSTALL` targets link. Nothing installed uses them, so

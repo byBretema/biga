@@ -15,7 +15,7 @@ foreach(__biga_var GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT
 endforeach()
 
 # The biga release this project is written for; also the minimum accepted.
-set(__biga_version 0.19.0)
+set(__biga_version 0.20.0)
 if(NOT DEFINED BIGA_GIT_REPOSITORY)
   set(BIGA_GIT_REPOSITORY https://github.com/byBretema/biga.git)
 endif()

@@ -10,7 +10,7 @@ the configure log after each step: they name most problems.
    `--name <name>` if the directory isn't named like the project. Your files are kept,
    and biga lists the ones to merge with the template's. biga's go in `cmake/biga/`. The rest
    of `cmake/` is yours: biga doesn't change it.
-2. Move each target to `projects/<name>/`: [Layout](#layout).
+2. Move each target to `targets/<name>/`: [Layout](#layout).
 3. Declare third-party libraries: [Dependencies](#dependencies).
 4. Fix the includes: [Includes and names](#includes-and-names).
 5. Build with `biga build`, and compare with the old build:
@@ -75,7 +75,7 @@ code that watches files.
 
 ## Layout
 
-- Each target is one directory under `projects/`.
+- Each target is one directory under `targets/`.
 - One-file tests go directly in `tests/`, and what they share in `tests/common/`. Put the
   old directory in the file's name: `tests/core/math/geo.cpp` becomes
   `tests/core_math_geo.cpp`.
@@ -101,6 +101,17 @@ It matches the files of both builds, even if they moved, and lists the rest:
 
 It ignores sources that the old build generated.
 
+It also compares the definitions (`-D`) of the files in both builds, without those that biga adds:
+
+```
+Compiled with other definitions (-D), by directory:
+  targets/core/ (24 sources)
+    only in the old build: CORE_THREADS, CORE_MAX=64 (in 2)
+```
+
+A definition that is missing may turn something off without an error. The rest can be fine, so this
+alone doesn't make the command fail.
+
 ## Includes and names
 
 Library headers are included as `"<project>/<lib>/<path>"`. While you change them,
@@ -114,7 +125,7 @@ change it, so `LEGACY_INCLUDES`, which only works in your build, is not enough.
 `INCLUDE_PREFIX` says what goes before the header's path, in the build and once installed:
 
 ```cmake
-biga_make_lib(core SHARED INCLUDE_PREFIX foo)    # projects/core/bar.h is <foo/bar.h>
+biga_make_lib(core SHARED INCLUDE_PREFIX foo)    # targets/core/bar.h is <foo/bar.h>
 ```
 
 Many libraries have a header per module above its directory: `<foo/net.hpp>` includes
@@ -122,9 +133,9 @@ Many libraries have a header per module above its directory: `<foo/net.hpp>` inc
 and they come with the same target:
 
 ```
-projects/net/CMakeLists.txt     biga_make_lib(net SHARED INCLUDE_PREFIX foo)
-projects/net/net.hpp            <foo/net.hpp>
-projects/net/net/socket.hpp     <foo/net/socket.hpp>
+targets/net/CMakeLists.txt     biga_make_lib(net SHARED INCLUDE_PREFIX foo)
+targets/net/net.hpp            <foo/net.hpp>
+targets/net/net/socket.hpp     <foo/net/socket.hpp>
 ```
 
 If your headers have several directories at the top, or one with nothing before it, write
@@ -253,8 +264,8 @@ A large project doesn't have to move at once. `biga_add_legacy` adds a directory
 CMake as it is, next to biga targets:
 
 ```cmake
-# projects/CMakeLists.txt
-biga_add_legacy(old)        # projects/old/CMakeLists.txt, unchanged
+# targets/CMakeLists.txt
+biga_add_legacy(old)        # targets/old/CMakeLists.txt, unchanged
 add_subdirectory(app)       # biga_make_exe(app NO_INSTALL DEPS myproj::oldcore)
 ```
 

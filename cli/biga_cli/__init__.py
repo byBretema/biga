@@ -550,9 +550,9 @@ class Project:
         return sorted(f.stem for f in found if f.suffix in SOURCE_SUFFIXES)
 
     def names(self, pattern):
-        """Dirs under projects/ whose CMakeLists.txt holds pattern."""
+        """Dirs under targets/ whose CMakeLists.txt holds pattern."""
         out = []
-        for cml in sorted((self.root / "projects").glob("*/CMakeLists.txt")):
+        for cml in sorted((self.root / "targets").glob("*/CMakeLists.txt")):
             if pattern in cml.read_text(encoding="utf-8", errors="replace"):
                 out.append(cml.parent.name)
         return out
@@ -721,7 +721,7 @@ def read_tree(p):
     sources = [p.root / "CMakeLists.txt", *(p.root / "cmake").glob("*.cmake"), *(p.root / "cmake/biga").glob("*.cmake"),
                *(p.root / "tests").glob("**/CMakeLists.txt"),
                *(p.root / "examples").glob("**/CMakeLists.txt"),
-               *(p.root / "projects").glob("**/CMakeLists.txt")]
+               *(p.root / "targets").glob("**/CMakeLists.txt")]
     if not current or max((f.stat().st_mtime for f in sources if f.is_file()), default=0) > file.stat().st_mtime:
         seed(p.root, p.loader, p.setting)
         run = quiet_configure(p, relock=False)
@@ -791,7 +791,13 @@ def cmd_build(p, args, rest):
     p.listed(args.targets)
     if args.timings:
         p.recorded()
-    p.build(args.targets, rest)
+    try:
+        p.build(args.targets, rest)
+    except SystemExit as e:
+        if e.code and "verify_headers" in args.targets:
+            print("biga: a header that only another system can compile goes in its target's ONLY_WINDOWS, ONLY_LINUX... "
+                  "(`biga self docs targets`, \"Files of one system\")", file=sys.stderr)
+        raise
     if args.timings:
         banner("TIMINGS")
         p.script("timings.cmake", f"BUILD_DIR={p.active[1]}", f"BEFORE={p.active[1]}/biga_timings.before")
@@ -1490,9 +1496,9 @@ def put_back(before, written):
 
 
 def link_targets(root):
-    """The targets under projects/ and tests/, as their CMakeLists.txt say."""
+    """The targets under targets/ and tests/, as their CMakeLists.txt say."""
     out = {}
-    for top in ("projects", "tests", "examples"):
+    for top in ("targets", "tests", "examples"):
         for file in sorted((root / top).rglob("CMakeLists.txt")):
             text = read_text(file)
             for command, args, start, _, nested in cmake_calls(text):
@@ -1896,7 +1902,8 @@ def write_install_options(p, run):
 
 
 # What ends an OPTIONS list in biga_import_dependency (framework/utils/importer.cmake).
-IMPORT_KEYWORDS = {"DUPLICATE_OK", "REPOSITORY", "GITHUB", "GITLAB", "BITBUCKET", "CODEBERG", "TAG", "INCLUDE_DIR",
+IMPORT_KEYWORDS = {"DUPLICATE_OK", "REPOSITORY", "GITHUB", "GITLAB", "BITBUCKET", "CODEBERG", "TAG", "SOURCE_SUBDIR",
+                   "INCLUDE_DIR",
                    "BUILD_TYPE", "PACKAGE", "COMPONENTS", "OPTIONS", "DEFINES", "COMPILERS", "PATCH", "SUBMODULES", "INSTALL_HEADERS",
                    "CACHE", "DEV"}
 
@@ -1999,7 +2006,7 @@ def mentions(root, dep, edits=None):
     # After one `:`, a generator expression's: $<$<CONFIG:Debug>:fmt::fmt>.
     word = re.compile(rf"(?<![\w.+-])(?<!::){re.escape(dep)}(?![\w:.+-])")
     files = [root / "CMakeLists.txt", *sorted((root / "cmake").glob("*.cmake")), *sorted((root / "cmake/biga").glob("*.cmake")),
-             *(f for top in ("projects", "tests", "examples") for f in sorted((root / top).rglob("CMakeLists.txt")))]
+             *(f for top in ("targets", "tests", "examples") for f in sorted((root / top).rglob("CMakeLists.txt")))]
     out = []
     for file in files:
         if file == root / "cmake/biga/deps.cmake" or not file.is_file():
@@ -2372,7 +2379,7 @@ def library_block(package, target, library="<its file's name, without lib and ex
 def project_includes(root):
     """What the project's code includes: {path: times}."""
     found = Counter()
-    for top in ("projects", "tests", "examples"):
+    for top in ("targets", "tests", "examples"):
         for file in (root / top).rglob("*"):
             if file.suffix.lower() in (".h", ".hh", ".hpp", ".hxx", ".inl", ".c", ".cc", ".cpp", ".cxx", ".cppm", ".ixx", ".m", ".mm") and file.is_file():
                 found.update(re.findall(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', read_text(file), re.M))
@@ -2551,7 +2558,7 @@ def add_system(p, args):
 def offer_links(p, names, dev=False):
     for name in names:
         targets = {n: t for n, t in link_targets(p.root).items()
-                   if not dev or not t.file.is_relative_to(p.root / "projects")}
+                   if not dev or not t.file.is_relative_to(p.root / "targets")}
         changes = choose_links(name, list(targets.values())) if targets and terminal() else {}
         if changes:
             apply_links(p, name, changes)
@@ -2569,7 +2576,7 @@ def cmd_add(p, args, rest):
         return
     if args.all:
         die("--all is for --system")
-    guessed, options = False, ""
+    guessed, options, subdir = False, "", ""
     if len(args.repo) > 1:
         die("biga add takes one repository at a time")
     keyword, value, url, version = dep_source(args.repo[0])
@@ -2588,7 +2595,8 @@ def cmd_add(p, args, rest):
     print(f"biga: {value} {tag}: fetching and configuring", flush=True)
 
     def write(name, include_dir=None, unfinished=False):
-        rows = [(keyword, value), ("TAG", tag)] + ([("INCLUDE_DIR", include_dir)] if include_dir else []) \
+        rows = [(keyword, value), ("TAG", tag)] + ([("SOURCE_SUBDIR", subdir)] if subdir else []) \
+            + ([("INCLUDE_DIR", include_dir)] if include_dir else []) \
             + ([("OPTIONS", options)] if options else [])
         width = max(len(k) for k, _ in rows)
         block = (f"biga_import_dependency({name}\n" + "".join(f"  {k:{width}}  {v}\n" for k, v in rows)
@@ -2648,17 +2656,25 @@ def cmd_add(p, args, rest):
         # First, what the dep defines (importer.cmake, __biga_probe_dep), with
         # deps.cmake untouched: an import takes a name that is only near one
         # of the dep's targets, so a misspelt one would pass.
-        def look(options):
+        def look(options, subdir=""):
             probe.unlink(missing_ok=True)
             run = quiet_configure(p, __BIGA_PROBE_DEP=f"{keyword};{value};{tag}", __BIGA_PROBE_OPTIONS=options,
-                                  __BIGA_PROBE_OUT=probe.as_posix())
+                                  __BIGA_PROBE_SUBDIR=subdir, __BIGA_PROBE_OUT=probe.as_posix())
             return run, probe.is_file() and probe.read_text(encoding="utf-8").splitlines()
 
         run, lines = look("")
+        subdirs = [line.partition(" ")[2] for line in lines or [] if line.startswith("subdir ")]
+        if len(subdirs) == 1:
+            print(f"biga: its CMakeLists.txt is in {subdirs[0]}/", flush=True)
+            again = look("", subdirs[0])
+            if again[1]:
+                (run, lines), subdir = again, subdirs[0]
+        elif subdirs:
+            print(f"biga: it has a CMakeLists.txt in each of {', '.join(subdirs)}: to use one, SOURCE_SUBDIR <dir> in its import")
         options = wanted_standard(p, run) if lines and "fetched" in lines else ""
         if options:
             print(f"biga: it stops at its C++ standard, the compiler's default: trying OPTIONS {options}", flush=True)
-            again = look(options)
+            again = look(options, subdir)
             # Or past that, at something else.
             if again[1] and ("fetched" not in again[1] or not wanted_standard(p, again[0])):
                 run, lines = again
@@ -2957,13 +2973,14 @@ def build_root(directory, roots):
 
 
 def sources(db, skip):
-    """A compile_commands.json's own sources: generated ones (moc, CMakeFiles) and skip's
-    tree left out; skip None: everything in its build dir (Qt's qrc_*.cpp, .rcc/)."""
+    """A compile_commands.json's own sources, each with the definitions it's compiled with:
+    generated ones (moc, CMakeFiles) and skip's tree left out; skip None: everything in its
+    build dir (Qt's qrc_*.cpp, .rcc/)."""
     try:
         entries = json.loads(Path(db).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         die(f"can't read {db}: {e}")
-    found = set()
+    found = {}
     roots = {}
     for entry in entries:
         directory = Path(entry["directory"]).resolve()
@@ -2975,7 +2992,33 @@ def sources(db, skip):
         root = None if skip else build_root(directory, roots)
         if root and path.is_relative_to(root):
             continue
-        found.add(path)
+        found.setdefault(path, set()).update(definitions(entry))
+    return found
+
+
+# What biga gives its targets itself: checks of the standard library, its libs' export macros.
+BIGA_DEFINITIONS = re.compile(r"_FORTIFY_SOURCE|_GLIBCXX_(ASSERTIONS|DEBUG)|_LIBCPP_HARDENING_MODE|_MSVC_STL_HARDENING"
+                              r"|_ANNOTATE_(STRING|VECTOR|OPTIONAL)|\w+_(EXPORTS|STATIC_DEFINE)")
+
+
+def definitions(entry):
+    """The -D of a compile_commands.json entry, <NAME> or <NAME>=<value>, without biga's own."""
+    if "arguments" in entry:
+        words = entry["arguments"]
+    else:
+        # Windows: a backslash is a path's, but before a quote.
+        command = re.sub(r'\\(?!")', r"\\\\", entry["command"]) if os.name == "nt" else entry["command"]
+        try:
+            words = shlex.split(command)
+        except ValueError:
+            words = command.split()
+    flags = ("-D", "/D") if re.search(r"(^|[/\\])(clang-)?cl(\.exe)?$", words[0] if words else "", re.I) else ("-D",)
+    found = set()
+    for word, after in zip(words, [*words[1:], ""]):
+        if word.startswith(flags):
+            name = word[2:] or after
+            if not BIGA_DEFINITIONS.fullmatch(name.partition("=")[0]):
+                found.add(name.removesuffix("=1"))
     return found
 
 
@@ -3060,6 +3103,27 @@ def check_symbols(old, new):
         sys.exit(1)
 
 
+def show_definitions(p, files):
+    """files: (source, its definitions in the old build, in the new one). What differs, a
+    target's dir at a time. It may be meant, so `migrate-check` doesn't fail for it."""
+    dirs = {}
+    for path, was, now in files:
+        rel = path.relative_to(p.root).parts[:-1] if path.is_relative_to(p.root) else path.parts[:-1]
+        count, lost, added = dirs.setdefault("/".join(rel[:2]) or ".", (Counter(), Counter(), Counter()))
+        count["all"] += 1
+        lost.update(was - now)
+        added.update(now - was)
+    rows = {d: v for d, v in sorted(dirs.items()) if v[1] or v[2]}
+    if rows:
+        print("Compiled with other definitions (-D), by directory:")
+    for d, (count, lost, added) in rows.items():
+        print(f"  {d}/ ({count['all']} sources)")
+        for title, names in (("only in the old build", lost), ("only in the new build", added)):
+            if names:
+                print(f"    {title}: " + ", ".join(name + ("" if n == count["all"] else f" (in {n})")
+                                                   for name, n in sorted(names.items())))
+
+
 def cmd_migrate_check(p, args, rest):
     """Two libs are check_symbols', before a project is looked for. Pairs each source of the new build with the old build's of the same name
     whose path ends the same way (longest common tail first): layouts move. Among
@@ -3084,6 +3148,7 @@ def cmd_migrate_check(p, args, rest):
     def shown(path):
         return (path.relative_to(p.root) if path.is_relative_to(p.root) else path).as_posix()
 
+    pairs_of = []
     matched, extra, missing, ambiguous = 0, [], [], []
     for name, (olds, news) in sorted(by_name.items()):
         least = 2 if len(olds) > 1 or len(news) > 1 else 1
@@ -3094,6 +3159,7 @@ def cmd_migrate_check(p, args, rest):
                 left_old.discard(o)
                 left_new.discard(n)
                 matched += 1
+                pairs_of.append((o, n))
         if left_old and left_new:
             ambiguous.append((name, sorted(left_new), sorted(left_old)))
             continue
@@ -3124,6 +3190,7 @@ def cmd_migrate_check(p, args, rest):
                 print(f"    new: {shown(path)}")
             for path in olds:
                 print(f"    old: {path.as_posix()}")
+    show_definitions(p, [(n, old[o], new[n]) for o, n in pairs_of])
     legacy = p.legacy()
     if legacy:
         print(f"Legacy, plain CMake (biga_add_legacy), {len(legacy)} targets not biga yet; convert in this order "
@@ -3151,6 +3218,14 @@ def cmd_self_docs(args):
         hint = f"did you mean `biga self docs {close[0]}`? " if close else ""
         die(f"no docs topic '{args.topic}': {hint}(biga self docs lists them)")
     sys.stdout.write(topics[args.topic].read_text(encoding="utf-8"))
+
+
+def own_code(root):
+    """C and C++ files under root, not in dirs that start with a dot (.git, .build)."""
+    for where, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        yield from (Path(where) / f for f in files
+                    if f.lower().endswith((".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".ixx", ".cppm", ".m", ".mm")))
 
 
 def cmd_init(args):
@@ -3184,13 +3259,19 @@ def cmd_init(args):
     if loader.parent.is_dir():
         remove_tree(loader.parent)
 
+    # A style of its own, maybe with no file for it: `biga fmt` would change every line.
+    has_code = any(True for _ in own_code(dest)) and not (dest / ".clang-format").exists()
+
     # The dir's own files win: merging them (.gitignore, a CMakeLists.txt) is the user's call.
     kept = []
     dest.mkdir(parents=True, exist_ok=True)
     for src in sorted(TEMPLATE.rglob("*")):
         rel = src.relative_to(TEMPLATE)
         out = dest / rel
-        if src.is_dir():
+        if has_code and rel.as_posix() == ".clang-format":
+            print("biga: no .clang-format added, as there's code already and `biga fmt` would reformat it all. "
+                  f"To use biga's style, copy {src}")
+        elif src.is_dir():
             out.mkdir(parents=True, exist_ok=True)
         elif out.exists():
             kept.append(rel.as_posix())
@@ -3215,7 +3296,7 @@ def cmd_init(args):
     if kept:
         print(f"biga: kept the dir's own {', '.join(kept)}: merge in the template's by hand ({TEMPLATE})")
 
-    # Not inside an existing repo (a monorepo's projects/): it already tracks the dir.
+    # Not inside an existing repo (a monorepo's): it already tracks the dir.
     inside = subprocess.run([git_exe, "-C", dest, "rev-parse", "--is-inside-work-tree"], capture_output=True)
     if inside.returncode:
         call([git_exe, "init", "-q", dest])
@@ -3397,7 +3478,7 @@ def parser():
                    help="go on in a dir that isn't empty: the template's files are added, its own kept")
     s.set_defaults(func=None)
 
-    s = add("new", cmd_new, "new target in projects/<name>/: an executable unless a lib kind is given; "
+    s = add("new", cmd_new, "new target in targets/<name>/: an executable unless a lib kind is given; "
             "--test: tests/test_<name>.cpp, --example: examples/<name>.cpp")
     s.add_argument("name")
     kind = s.add_mutually_exclusive_group()
@@ -3456,7 +3537,7 @@ def parser():
         "target", nargs="?", help="may be left out when the project has only one")
     add("test", cmd_test, "build and run the given tests, or all: biga test [<tests>] [-- <ctest args>]",
         [build]).add_argument("tests", nargs="*")
-    add("coverage", cmd_coverage, "coverage of projects/ by the tests: summary and HTML report", [coverage])
+    add("coverage", cmd_coverage, "coverage of targets/ by the tests: summary and HTML report", [coverage])
     s = add("doc", cmd_doc, "web of the project's libraries, from the comments in their headers (needs Doxygen; "
             "biga's own docs: biga self docs)", [preset])
     s.add_argument("--open", action="store_true", help="then open it in the browser")
@@ -3482,7 +3563,7 @@ def parser():
     add("user-preset", cmd_user_preset, "personal presets: cmake/biga/user_presets/<name>.json (committed), "
         "included by this machine's CMakeUserPresets.json").add_argument("name", help="your name, as the file's")
     add("set-remote", cmd_set_remote, "set the project's git remote origin (added, or replaced)").add_argument("url")
-    add("fmt", cmd_fmt, "clang-format over projects/, tests/ and examples/").add_argument(
+    add("fmt", cmd_fmt, "clang-format over targets/, tests/ and examples/").add_argument(
         "--check", action="store_true", help="fail on unformatted files instead (what CI runs)")
 
     s = add("crash", cmd_crash, "the target's last crash as the OS recorded it: cause and stack")

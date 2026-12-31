@@ -8,7 +8,7 @@ project(nest)
 biga_post_project()
 
 add_subdirectory(../libs_with_deps lib)
-add_subdirectory(projects)
+add_subdirectory(targets)
 biga_setup_testing()
 add_subdirectory(tests)
 

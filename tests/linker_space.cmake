@@ -6,13 +6,13 @@ cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 set(src "${WORK}/with space")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
-file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(util)\nadd_subdirectory(app)\n")
-file(WRITE "${src}/projects/util/CMakeLists.txt" "biga_make_lib(util SHARED)\n")
-file(WRITE "${src}/projects/util/util.hpp"
+file(WRITE "${src}/targets/CMakeLists.txt" "add_subdirectory(util)\nadd_subdirectory(app)\n")
+file(WRITE "${src}/targets/util/CMakeLists.txt" "biga_make_lib(util SHARED)\n")
+file(WRITE "${src}/targets/util/util.hpp"
   "#pragma once\n#include \"myproj/util/export.hpp\"\nMYPROJ_UTIL_API int util_value();\n")
-file(WRITE "${src}/projects/util/util.cpp" "#include \"util.hpp\"\nint util_value() { return 42; }\n")
-file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS myproj::util)\n")
-file(WRITE "${src}/projects/app/main.cpp"
+file(WRITE "${src}/targets/util/util.cpp" "#include \"util.hpp\"\nint util_value() { return 42; }\n")
+file(WRITE "${src}/targets/app/CMakeLists.txt" "biga_make_exe(app DEPS myproj::util)\n")
+file(WRITE "${src}/targets/app/main.cpp"
   "#include \"myproj/util/util.hpp\"\nint main() { return util_value() == 42 ? 0 : 1; }\n")
 file(WRITE "${src}/tests/CMakeLists.txt" "")
 set(build "${src}/.build/debug")

@@ -2,7 +2,7 @@
 
 How to make executables, libraries, plugins and tests, and say what they use.
 
-Each directory under `projects/` is one target. `biga new` creates it:
+Each directory under `targets/` is one target. `biga new` creates it:
 
 ```sh
 biga new app              # an executable
@@ -23,7 +23,7 @@ biga_make_lib(encoder MODULE DEPS svt::svt)
 biga_make_test(test_util DEPS myproj::util)
 ```
 
-If you create a directory by hand, add it to `projects/CMakeLists.txt`:
+If you create a directory by hand, add it to `targets/CMakeLists.txt`:
 `add_subdirectory(<name>)`.
 
 ## Kinds of library
@@ -49,7 +49,7 @@ If you create a directory by hand, add it to `projects/CMakeLists.txt`:
 | `NO_INSTALL` | executables, libraries | Built, but not installed: [What is installed](install.md#what-is-installed). |
 | `INSTALL` | libraries | Installed even if only `NO_INSTALL` targets use it. |
 | `UNDEFINED_OK` | `MODULE` | It uses symbols of the program that loads it: [Plugins](#plugins). |
-| `VERSION <x.y.z>`, `VERSION OFF` | `SHARED` | Its own version, or none: [Version of SHARED libraries](#version-of-shared-libraries). |
+| `VERSION <x.y.z>`, `VERSION OFF` | `SHARED`, `STATIC` | Its own version, or none: [Version of SHARED libraries](#version-of-shared-libraries). |
 | `DUPLICATE_OK` | `STATIC` | No warning about its copies: [One copy per shared lib](#one-copy-per-shared-lib). |
 | `EXPORTS OWN`, `EXPORTS ALL` | `SHARED`, `STATIC` | The code has its own export macro, or none: [Code with its own way to export](#code-with-its-own-way-to-export). |
 | `PRIVATE_HEADERS` | `SHARED`, `STATIC` | Headers that aren't for the library's users: [Private headers](#private-headers). |
@@ -127,7 +127,7 @@ target_link_options(${BIGA_TARGET} PRIVATE LINKER:-z,undefs)
 Include a library's headers as `<project>/<library>/<path in its directory>`:
 
 ```cpp
-#include "myproj/util/geo/vec.hpp"   // projects/util/geo/vec.hpp
+#include "myproj/util/geo/vec.hpp"   // targets/util/geo/vec.hpp
 ```
 
 The path is the same once installed. You don't create the `myproj/util/`
@@ -274,6 +274,8 @@ biga_make_lib(gui STATIC
 ```
 
 - A file that isn't in any of them is compiled on every system.
+- They are for headers too. On the other systems, a header isn't installed, and
+  [`verify_headers`](#checking-includes) doesn't check it.
 - For two systems, put the file in both. For Linux and BSD but not macOS, which CMake projects write
   as `if(UNIX AND NOT APPLE)`, that is `ONLY_LINUX` and `ONLY_BSD`.
 - A pattern without files gives a warning, on every system.
@@ -302,7 +304,7 @@ global object and a static library would drop it), keep it in one program's dire
 add it to the other:
 
 ```cmake
-# projects/tool_bootstrap/CMakeLists.txt; the files are in projects/tool/
+# targets/tool_bootstrap/CMakeLists.txt; the files are in targets/tool/
 biga_make_exe(tool_bootstrap)
 target_sources(${BIGA_TARGET} PRIVATE ../tool/parse.cpp ../tool/emit.cpp)
 ```
@@ -402,7 +404,7 @@ biga_make_test(test_net DEPS myproj::net myproj::tests_common)
 `myproj::tests_common` is what `tests/common/` holds. If several directories call
 `biga_make_tests`, it is the first one's.
 
-Tests go in `tests/`. An `add_test()` in a directory under `projects/` runs too, but
+Tests go in `tests/`. An `add_test()` in a directory under `targets/` runs too, but
 configure warns. The tests of your dependencies never run.
 
 ## Examples
@@ -438,8 +440,8 @@ two options.
 STATIC one has no such limit. Put the code there, and link it from both:
 
 ```cmake
-biga_make_lib(util_core STATIC)                                  # projects/util_core/
-biga_make_lib(util SHARED PRIVATE_DEPS myproj::util_core)        # projects/util/
+biga_make_lib(util_core STATIC)                                  # targets/util_core/
+biga_make_lib(util SHARED PRIVATE_DEPS myproj::util_core)        # targets/util/
 biga_make_test(test_util_core DEPS myproj::util_core)            # tests/test_util_core/
 ```
 
@@ -471,10 +473,11 @@ biga build verify_headers
 
 It isn't part of a normal build. The template's CI runs it. It fails on:
 
-- A public header that doesn't compile on its own. It is missing an include.
+- A public header that doesn't compile on its own. It is missing an include, or it is for another
+  system: then list it in [`ONLY_WINDOWS` or the like](#files-of-one-system).
 - A public header that includes one of the library's [private headers](#private-headers).
 - A `../` include that leaves the target's directory, such as
-  `"../util/detail.hpp"` in `projects/app/`. It skips `DEPS`, so nothing gets
+  `"../util/detail.hpp"` in `targets/app/`. It skips `DEPS`, so nothing gets
   linked. List the library and include `"myproj/util/detail.hpp"`. In tests, share
   files through `tests/common/`.
 
@@ -586,6 +589,9 @@ A library can have its own version, or none:
 biga_make_lib(util SHARED VERSION 5.0.1)   # libmyproj_util.so.5
 biga_make_lib(util SHARED VERSION OFF)     # just libmyproj_util.so
 ```
+
+It does nothing in a STATIC library, so you can write it once if the kind is an option of your
+project.
 
 ## Desktop apps
 
@@ -729,7 +735,7 @@ Module files (`.cppm .ixx .ccm .cxxm`) in a target's directory are compiled into
 Implementation units (`module myproj.math;`) go in normal `.cpp` files.
 
 ```cpp
-// projects/mathm/math.cppm
+// targets/mathm/math.cppm
 module;
 #include "myproj/mathm/export.hpp"
 export module myproj.math;

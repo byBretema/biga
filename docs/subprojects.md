@@ -5,7 +5,7 @@ How a biga project grows, and what changes when another project includes it.
 ## Many targets in one project
 
 A biga project can hold one executable or many apps and libraries: one directory
-each under `projects/`. Each target lists only what it uses. Dependencies are
+each under `targets/`. Each target lists only what it uses. Dependencies are
 fetched and built once, and shared by all of them.
 
 ## Under any CMake project

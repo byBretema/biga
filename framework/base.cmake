@@ -125,6 +125,19 @@ macro(biga_post_project)
       "(biga_pre_project(BIGA_VERSION ${__biga_major_minor}) once adapted)")
   endif()
 
+  # biga's commands would see none of them. A nested one's targets are made as they are.
+  if(PROJECT_IS_TOP_LEVEL)
+    file(GLOB __old_dirs "${PROJECT_SOURCE_DIR}/projects/*/CMakeLists.txt")
+    foreach(__old_dir IN LISTS __old_dirs)
+      file(STRINGS "${__old_dir}" __old_dir REGEX "^[ \t]*biga_make_(exe|lib)[ \t]*\\(")
+      if(__old_dir)
+        biga_log_fatal("The project's targets are in projects/: rename it targets/, "
+          "here and in the add_subdirectory() of CMakeLists.txt (biga's CHANGELOG, 0.20.0)")
+      endif()
+    endforeach()
+    unset(__old_dirs)
+  endif()
+
   if(__biga_multi_config)
     string(JOIN "/" __build_type ${CMAKE_CONFIGURATION_TYPES})
     set(__build_type "multi-config: ${__build_type}")
@@ -156,9 +169,9 @@ macro(biga_post_project)
   # Objective-C++/C sources are globbed on Apple only (utils/sources.cmake):
   # their languages, when the project has some. File scope only, so here.
   if(APPLE)
-    file(GLOB_RECURSE __objcxx "${PROJECT_SOURCE_DIR}/projects/*.mm" "${PROJECT_SOURCE_DIR}/tests/*.mm"
+    file(GLOB_RECURSE __objcxx "${PROJECT_SOURCE_DIR}/targets/*.mm" "${PROJECT_SOURCE_DIR}/tests/*.mm"
       "${PROJECT_SOURCE_DIR}/examples/*.mm")
-    file(GLOB_RECURSE __objc "${PROJECT_SOURCE_DIR}/projects/*.m" "${PROJECT_SOURCE_DIR}/tests/*.m"
+    file(GLOB_RECURSE __objc "${PROJECT_SOURCE_DIR}/targets/*.m" "${PROJECT_SOURCE_DIR}/tests/*.m"
       "${PROJECT_SOURCE_DIR}/examples/*.m")
     if(__objcxx)
       enable_language(OBJCXX)
@@ -223,7 +236,7 @@ macro(biga_post_project)
     add_custom_target(verify_headers COMMAND ${CMAKE_COMMAND} -E cat "${CMAKE_BINARY_DIR}/biga_verify.txt" VERBATIM)
   endif()
 
-  # Testing on for every dir added from here (projects/, legacy dirs, tests/),
+  # Testing on for every dir added from here (targets/, legacy dirs, tests/),
   # not for deps' (added above): their add_test()s stay out of ctest.
   if(PROJECT_IS_TOP_LEVEL)
     enable_testing()

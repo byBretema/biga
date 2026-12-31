@@ -42,13 +42,13 @@ biga run hello
 source file in it is compiled:
 
 ```
-projects/hello/          your executable
-projects/utils/          your library
+targets/hello/          your executable
+targets/utils/          your library
 tests/                   one test per file
 cmake/biga/deps.cmake    third-party libraries (biga add <org>/<repo>)
 ```
 
-**3. Use it.** List it in `projects/hello/CMakeLists.txt`, then
+**3. Use it.** List it in `targets/hello/CMakeLists.txt`, then
 `#include "hello/utils/utils.hpp"` in your code:
 
 ```cmake

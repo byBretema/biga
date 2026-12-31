@@ -5,7 +5,7 @@
 .install/
 .deps/
 .cache/
-# Root only: projects/build/ or a lib named env is source.
+# Root only: targets/build/ or a lib named env is source.
 /build/
 /compile_commands.json
 # Personal presets (CMake reads it next to CMakePresets.json).

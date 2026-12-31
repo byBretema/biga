@@ -8,7 +8,7 @@ file(WRITE "${src}/cmake/biga/internal/biga.cmake" "")
 file(WRITE "${src}/cmake/biga/deps.cmake" "biga_import_dependency(fmt::fmt\n  GITHUB fmtlib/fmt\n  TAG 1)\n  biga_find_dependency( Qt6::Core )\n")
 file(WRITE "${src}/.build/active_preset" "debug\n${src}/.build/debug\n${src}\n")
 file(WRITE "${src}/.build/debug/biga_targets.txt" "exe app\nlib util SHARED myproj_util\ntest test_util\nexample hello\n")
-file(MAKE_DIRECTORY "${src}/projects/app")
+file(MAKE_DIRECTORY "${src}/targets/app")
 
 set(cases
   "biga vend|vendor"
@@ -50,7 +50,7 @@ foreach(shell bash fish pwsh powershell)
   endif()
   execute_process(COMMAND "${BIGA}" completions ${name} OUTPUT_VARIABLE script COMMAND_ERROR_IS_FATAL ANY)
   file(WRITE "${WORK}/t.${ext}" "${script}\n${${name}}")
-  execute_process(COMMAND "${${shell}_exe}" ${args} "${WORK}/t.${ext}" WORKING_DIRECTORY "${src}/projects/app"
+  execute_process(COMMAND "${${shell}_exe}" ${args} "${WORK}/t.${ext}" WORKING_DIRECTORY "${src}/targets/app"
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
   string(REPLACE "\r" "" out "${out}")
   string(REPLACE "\n" "|" out "${out}")

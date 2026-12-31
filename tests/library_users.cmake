@@ -65,7 +65,7 @@ endforeach()
 
 set(top "${WORK}/kit")
 file(COPY "${TEMPLATE}/" DESTINATION "${top}")
-file(REMOVE_RECURSE "${top}/projects")
+file(REMOVE_RECURSE "${top}/targets")
 file(READ "${top}/CMakeLists.txt" lists)
 string(REPLACE "project(myproj" "set(BIGA_CXX_STANDARD 14)\nproject(kit" lists "${lists}")
 string(REPLACE "biga_setup_export(" "biga_setup_export(PKGCONFIG " lists "${lists}")
@@ -84,7 +84,7 @@ if(NOT TARGET Sys::sys)
   set_target_properties(Sys::sys PROPERTIES INTERFACE_COMPILE_DEFINITIONS SYS=3)
 endif()\n")
 
-set(dir "${top}/projects")
+set(dir "${top}/targets")
 file(WRITE "${dir}/CMakeLists.txt" "add_subdirectory(Core)\nadd_subdirectory(all)\nadd_subdirectory(arch)\nadd_subdirectory(roof)\n")
 # Its own macro, in a header that Windows and macOS take for export.hpp.
 file(WRITE "${dir}/Core/CMakeLists.txt" "biga_make_lib(Core SHARED EXPORTS OWN PRIVATE_HEADERS ./detail/ *Impl.hpp)

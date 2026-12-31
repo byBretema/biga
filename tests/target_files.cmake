@@ -20,7 +20,7 @@ endfunction()
 
 set(src "${WORK}/proj")
 file(COPY "${TEMPLATE}/" DESTINATION "${src}")
-file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(os)\n")
+file(WRITE "${src}/targets/CMakeLists.txt" "add_subdirectory(os)\n")
 # Each file of another system doesn't compile here.
 foreach(system windows linux bsd macos)
   string(TOUPPER ${system} upper)
@@ -28,14 +28,14 @@ foreach(system windows linux bsd macos)
   set(guard_linux "defined(__linux__)")
   set(guard_bsd "defined(__FreeBSD__)")
   set(guard_macos "defined(__APPLE__)")
-  file(WRITE "${src}/projects/os/${system}/${system}.cpp" "#if !${guard_${system}}\n#error ${system}\n#endif\nint ${system}_only() { return 1; }\n")
+  file(WRITE "${src}/targets/os/${system}/${system}.cpp" "#if !${guard_${system}}\n#error ${system}\n#endif\nint ${system}_only() { return 1; }\n")
 endforeach()
-file(WRITE "${src}/projects/os/windows/CMakeLists.txt" "# another target's, but on Windows: excluded there\n")
-file(WRITE "${src}/projects/os/posix_tty.cpp" "#ifdef _WIN32\n#error posix\n#endif\nint tty() { return 1; }\n")
-file(WRITE "${src}/projects/os/left_out/left_out.cpp" "#error left out\n")
-file(WRITE "${src}/projects/os/desktop.cpp" "int desktop() { return 1; }\n")
-file(WRITE "${src}/projects/os/os.cpp" "int os() { return 1; }\n")
-file(WRITE "${src}/projects/os/CMakeLists.txt" "biga_make_lib(os STATIC
+file(WRITE "${src}/targets/os/windows/CMakeLists.txt" "# another target's, but on Windows: excluded there\n")
+file(WRITE "${src}/targets/os/posix_tty.cpp" "#ifdef _WIN32\n#error posix\n#endif\nint tty() { return 1; }\n")
+file(WRITE "${src}/targets/os/left_out/left_out.cpp" "#error left out\n")
+file(WRITE "${src}/targets/os/desktop.cpp" "int desktop() { return 1; }\n")
+file(WRITE "${src}/targets/os/os.cpp" "int os() { return 1; }\n")
+file(WRITE "${src}/targets/os/CMakeLists.txt" "biga_make_lib(os STATIC
   ONLY_WINDOWS ./windows desktop.cpp
   ONLY_LINUX   linux desktop.cpp
   ONLY_BSD     bsd/ desktop.cpp
@@ -115,9 +115,9 @@ file(WRITE "${src}/tests/CMakeLists.txt" "")
 
 # As on FreeBSD (configure only, with this compiler): its files, and what bsd: links.
 if(CMAKE_HOST_LINUX)
-  file(WRITE "${src}/projects/CMakeLists.txt" "add_subdirectory(os)\nadd_subdirectory(app)\n")
-  file(WRITE "${src}/projects/app/main.cpp" "int main() { return 0; }\n")
-  file(WRITE "${src}/projects/app/CMakeLists.txt" "biga_make_exe(app DEPS bsd:for_bsd linux:for_linux unix:for_unix macos:for_macos bsd:)\n")
+  file(WRITE "${src}/targets/CMakeLists.txt" "add_subdirectory(os)\nadd_subdirectory(app)\n")
+  file(WRITE "${src}/targets/app/main.cpp" "int main() { return 0; }\n")
+  file(WRITE "${src}/targets/app/CMakeLists.txt" "biga_make_exe(app DEPS bsd:for_bsd linux:for_linux unix:for_unix macos:for_macos bsd:)\n")
   foreach(case "FreeBSD|bsd.cpp;desktop.cpp;os.cpp;posix_tty.cpp|for_bsd|for_linux" "Linux|${here}|for_linux|for_bsd")
     string(REPLACE ";" "," case "${case}")
     string(REPLACE "|" ";" case "${case}")

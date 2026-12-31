@@ -30,7 +30,7 @@ function(project_named name)
 endfunction()
 
 project_named(child)
-set(dir "${WORK}/child/projects")
+set(dir "${WORK}/child/targets")
 file(WRITE "${dir}/CMakeLists.txt" "add_subdirectory(core)\nadd_subdirectory(bench)\n")
 file(WRITE "${dir}/core/CMakeLists.txt" "biga_make_lib(core SHARED)\n")
 file(WRITE "${dir}/core/core.hpp" "#pragma once\n#include <child/core/export.hpp>\nCHILD_CORE_API int core();\n")
@@ -40,7 +40,7 @@ file(WRITE "${dir}/bench/main.cpp" "#include <child/core/core.hpp>\nint main() {
 
 project_named(top)
 file(RENAME "${WORK}/child" "${WORK}/top/child")
-set(dir "${WORK}/top/projects")
+set(dir "${WORK}/top/targets")
 file(WRITE "${dir}/CMakeLists.txt" "add_subdirectory(\${PROJECT_SOURCE_DIR}/child \${PROJECT_BINARY_DIR}/child)
 add_subdirectory(util)\nadd_subdirectory(one)\nadd_subdirectory(two)\nadd_subdirectory(\${PROJECT_SOURCE_DIR}/examples/demo \${PROJECT_BINARY_DIR}/demo)\n")
 file(WRITE "${dir}/util/CMakeLists.txt" "biga_make_lib(util SHARED PRIVATE_HEADERS ./config.h made.hpp nothing.hpp DEPS child::core windows:ws2_32 unix:m)
