@@ -25,6 +25,9 @@ curl -fsSL https://github.com/byBretema/biga/releases/latest/download/install.sh
 irm https://github.com/byBretema/biga/releases/latest/download/install.ps1 | iex
 ```
 
+biga is still 0.x: a new minor release may break your project. Read the
+[changelog](CHANGELOG.md) before you update.
+
 ## Start
 
 **1. Create a project** with an executable, and run it:

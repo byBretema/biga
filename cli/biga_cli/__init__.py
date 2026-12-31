@@ -3283,6 +3283,17 @@ def merge_presets(path):
     return True
 
 
+def breaking_note(tag, repo):
+    """What to say before going to a release that may break projects, or ""."""
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", tag) or numbers(tag[1:]) < numbers(VERSION) or compat(tag) == compat(VERSION):
+        return ""
+    why = "in 0.x, any minor release may" if tag.startswith("v0.") else "a major release may"
+    github = re.fullmatch(r"(https://github\.com/[^/]+/[^/]+?)(?:\.git)?/?", repo)
+    where = f"{github[1]}/blob/{tag}/CHANGELOG.md" if github else "its CHANGELOG.md"
+    return (f"biga: {tag} may break your projects ({why}): read \"Breaking\" in the changelog before you upgrade one:\n"
+            f"    {where}")
+
+
 def cmd_self_update(args):
     uv = shutil.which("uv") or die("uv not found: biga is installed and updated with uv (https://docs.astral.sh/uv/)")
     installed = origin()
@@ -3323,6 +3334,9 @@ def cmd_self_update(args):
     if tag == f"v{VERSION}":
         print(f"biga: already biga {VERSION}")
         return
+    note = breaking_note(tag, repo)
+    if note:
+        print(note, flush=True)
     cmd = [uv, "tool", "install", "--force", f"git+{repo}@{tag}"]
     if subprocess.run(cmd).returncode:
         # Windows can refuse to replace the biga.exe that is running this.

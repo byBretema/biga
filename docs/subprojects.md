@@ -28,7 +28,8 @@ The biga project then leaves the top level to its parent:
 - A dependency that the parent has already is used, not fetched again.
   See [below](#dependencies-the-parent-has).
 - It installs only what the parent's executables load: its SHARED and MODULE
-  libraries, and the SHARED dependencies they link. The parent can
+  libraries, and the SHARED dependencies they link. All of them, as biga can't see which ones a
+  program loads by itself. Mark `NO_INSTALL` those that aren't for others. The parent can
   [ask for the rest](#installing-it-with-the-parent).
 
 ### Installing it with the parent

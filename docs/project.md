@@ -145,6 +145,10 @@ biga self update    # the biga command
 biga upgrade        # the project
 ```
 
+**While biga is 0.x, a minor release may break your project.** Before you go to one, read
+"Breaking" in the [changelog](../CHANGELOG.md): it lists the changes and what to do.
+`biga self update` says when the new release is one of those.
+
 `biga upgrade` moves the project to the release of the installed `biga` (for its
 dependencies, see [`biga update`](dependencies.md#biga-update)):
 

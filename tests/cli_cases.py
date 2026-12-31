@@ -7,7 +7,8 @@ Things biga did wrong once, in projects made in <dir>:
 - output in an old code page; no CMake; biga fmt after clean --deps;
 - files in other encodings and line endings, comments, quoted project names;
 - biga remove sees names in generator expressions; biga user-preset's two bad files;
-- biga upgrade puts an edited cmake/biga/internal/ back."""
+- biga upgrade puts an edited cmake/biga/internal/ back;
+- biga self update says when a release may break projects."""
 import os
 import shutil
 import signal
@@ -229,4 +230,16 @@ kept, = (demo / "cmake/biga").glob("internal_*.bak")
 assert (kept / "biga.cmake").read_bytes() == theirs + b"# mine\n"
 
 has(run("init", "demo/CMakeLists.txt", "--name", "x", cwd=work, rc=1), "is a file")
+
+# What biga self update says before a release (the update itself needs a network).
+sys.path.insert(0, str(repo / "cli"))
+sys.dont_write_bytecode = True
+import biga_cli  # noqa: E402
+
+url = "https://github.com/me/biga"
+for mine, tag, says in (("0.5.1", "v0.6.0", "in 0.x"), ("0.5.1", "v1.0.0", "a major release"), ("1.2.0", "v2.0.0", "a major release"),
+                        ("0.5.1", "v0.5.2", ""), ("0.5.1", "v0.4.0", ""), ("1.2.0", "v1.3.0", ""), ("0.5.1", "main", "")):
+    biga_cli.VERSION = mine
+    note = biga_cli.breaking_note(tag, url + ".git")
+    assert (says in note and f"{url}/blob/{tag}/CHANGELOG.md" in note) if says else note == "", f"{mine} to {tag}: '{note}'"
 print("cli cases: checked")

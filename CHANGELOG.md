@@ -50,6 +50,7 @@ Added:
 - Several targets of a repository in one `biga_import_dependency`, and of a package in one
   `biga_find_dependency`. A later import of a repository can leave out its `TAG`, `PATCH`,
   `SUBMODULES`, `OPTIONS` and `BUILD_TYPE`: the first one's are used.
+- `biga self update` says when the new release may break your projects, with its changelog.
 - `INCLUDE_PREFIX .`: headers included by their path in the library's directory.
 - A warning when `cmake/biga/internal/` was edited. `biga upgrade` puts its files back.
 - `biga_find_dependency(... LIBRARY ... HEADER ...)`: a system library without a CMake package. `biga
@@ -108,6 +109,8 @@ Fixed:
 - `verify_headers` failed if `PRIVATE_HEADERS` named a generated header.
 - A biga project inside one that already had one of its dependencies didn't configure: it brought
   a second copy, with the same target names. It uses the parent's.
+- A biga project installed as a dependency, with a `SHARED` library or a `MODULE` that nothing links,
+  stopped the install: "cannot find". They are built.
 - `find_package(<project> COMPONENTS <library>)` failed. Each library is a component.
 - The package of a static library lacked the dependencies that its dependencies use, or looked
   for them too late.
