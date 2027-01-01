@@ -9,14 +9,6 @@ done (the CHANGELOG has it then).
   has a cross-platform script to start from: ask for it before planning.
 - **Real projects**: moving the user's own projects to biga. What fails there goes before new features.
 
-## To decide with what moving DuckDB finds
-- **The same code as two libraries** (STATIC and SHARED, or a MODULE): `CODE_OF <lib>`, compiled once, the SHARED made
-  of the STATIC one's objects. Tried with POCO's Foundation on Linux (GCC): its macro on while the STATIC one is
-  compiled, empty for who links it; same tests, same API. It needs `-fno-semantic-interposition` on GCC (else the
-  STATIC one is some 3 % slower). The SHARED one has no LTO unless the STATIC one does. On Windows a dllexport in the
-  objects reaches every exe and DLL that links the STATIC one: there, the macro stays off and the DLL gets
-  `WINDOWS_EXPORT_ALL_SYMBOLS` (links with MinGW; not run, no MSVC tried).
-
 ## Later
 - **`biga publish`**: after everything else.
 - **Build times chart**: an idea, on top of `biga build --timings`.
@@ -31,6 +23,9 @@ done (the CHANGELOG has it then).
 
 ## Decided against
 Don't propose these again unless the user brings them up.
+- `CODE_OF <lib>`, a SHARED or MODULE made of a STATIC one's objects (DuckDB): other rules for each system (on Windows a
+  dllexport in the objects reaches all that links the STATIC one), and one project of seven makes both. A plugin has its
+  entry point in a file of its own and the STATIC lib in `DEPS`; a library is one kind for each build.
 - A `check` command, `proof`, `audit`, styles, `biga add <name>` without its owner.
 - `biga_topping()`, and pizza words (topping, menu, kitchen, slices, pantry) as names in the CLI or API.
 - `biga doc --missing`; renaming `--tidy` to `vet`.
