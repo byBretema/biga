@@ -15,14 +15,16 @@ benchmarks. There is no serious problem.
 
 ## After the review
 
-What changed in biga for it, in 0.20.0 too. 1 and 2 are still to decide.
+What changed in biga for it, in 0.20.0 too.
 
 | Finding | Now |
 |---|---|
+| 1 | No new keyword: biga could do it already, in a better way, and now the docs say how. The plugin has one file, with what the program calls to load it, and the static library in `DEPS`. Done here in `json`, `parquet`, `core_functions` and the tests' `debug_fs`: each exports 1 symbol, where they had 26, 40, 59 and 122. `icu`, `tpch`, `tpcds` and `demo_capi` were right already: they use DuckDB in another way as plugins, so their own file is compiled twice, and the code under it once |
+| 2 | No new keyword. The docs say how to let who builds choose the kind, and that shipping both takes two builds. DuckDB keeps the objects by hand, as its own CMake did, to compile its engine once |
 | 3 | Fixed: `biga migrate-check` looks inside unity files. Here it counts 2,781 sources in each build. Unity builds are in the docs |
 | 4 | Fixed: the error says what to use instead |
 | 5 | Fixed: a line for each library, and long lists are cut |
-| 6 | No change: they are copies of templates that the compiler makes, and GCC's library declares its namespace visible |
+| 6 | Solved by 1 in those four. In others, no change: they are copies of templates that the compiler makes, and GCC's library declares its namespace visible |
 | 7 | Fixed: `biga init` doesn't add its CI where there are workflows |
 
 The rest of this page is the review as it was.

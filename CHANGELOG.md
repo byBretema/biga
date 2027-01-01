@@ -27,6 +27,8 @@ Added:
 - `biga migrate-check` also says which definitions (`-D`) are only in the old build or in the new one.
 - When `biga build verify_headers` fails, it says where to list a header of another system.
 - `biga migrate-check` looks inside the files of a unity build, which are now in the docs too.
+- The docs say how to make a plugin whose code a program can also have inside, and how to let who
+  builds a library choose static or shared.
 
 Changed:
 - A dependency whose headers are all generated in its build directory, such as pcre2, needs no

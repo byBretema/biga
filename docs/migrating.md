@@ -33,6 +33,8 @@ You can also do it [a target at a time](#a-target-at-a-time).
 | Tests that another program starts | `LAUNCHER`: [Tests](targets.md#tests). |
 | `if(WIN32)` around a list of sources | `ONLY_WINDOWS` and the others: [Files of one system](targets.md#files-of-one-system). |
 | `catch_discover_tests`, `gtest_discover_tests` | Keep them, with `NO_CTEST`: [Tests](targets.md#tests). |
+| A library built as static and as shared | One kind for each build: [Static or shared](targets.md#static-or-shared). |
+| A plugin that is also linked into the program | A `STATIC` library, and a `MODULE` with only its entry point: [Plugins](targets.md#a-plugin-that-programs-can-also-have-inside). |
 | Every dependency given `BUILD_SHARED_LIBS=OFF` | `set(BIGA_DEPS_SHARED OFF)`: [Shared or static](dependencies.md#shared-or-static). |
 | `Q_OBJECT` classes in headers that several targets include | In a SHARED library: [Qt](targets.md#q_object-in-a-librarys-headers). |
 | Files missing from the source lists | They are compiled now. `EXCLUDE` them. |

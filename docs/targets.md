@@ -35,6 +35,25 @@ If you create a directory by hand, add it to `targets/CMakeLists.txt`:
 | `HEADER_ONLY` | Only headers, nothing to compile. |
 | `MODULE` | A plugin, loaded at run time: see [Plugins](#plugins). |
 
+### Static or shared
+
+A target is one kind of library in each build. To let who builds it choose, as many projects do:
+
+```cmake
+set(kind STATIC)
+if(BUILD_SHARED_LIBS)
+  set(kind SHARED)
+endif()
+biga_make_lib(core ${kind})
+```
+
+To ship both, build twice, with `-D BUILD_SHARED_LIBS=ON` and `OFF`, each in its own build
+directory, and install each in its own prefix: the package of one would replace the other's.
+
+A `SHARED` library with a `STATIC` one in its `DEPS` uses it, but doesn't export what it has.
+So a `SHARED` library can have a small API of its own, in its own files, over a `STATIC`
+one with the rest. For a plugin, see [this](#a-plugin-that-programs-can-also-have-inside).
+
 ## Keywords
 
 | Keyword | For | |
@@ -562,6 +581,27 @@ for DLLs in subdirectories, and configure warns.
 On macOS, each `GUI` app's bundle also gets a copy of a `MODULE`, in `Contents/PlugIns/` with the
 same subdirectory. The app must look there: `<exe dir>/../PlugIns/plugins`. Qt does
 it for you. biga doesn't sign bundles, so sign the installed one.
+
+### A plugin that programs can also have inside
+
+Put the code in a `STATIC` library, and in the plugin only what the app calls to load it:
+
+```cmake
+biga_make_lib(json_core STATIC)                         # targets/json_core/: all the code
+biga_make_lib(json MODULE DEPS myproj::json_core)       # targets/json/: one file
+biga_make_exe(app DEPS myproj::json_core)               # has it inside
+```
+
+```cpp
+// targets/json/json.cpp
+#include "myproj/json/export.hpp"
+#include "myproj/json_core/json_core.hpp"
+
+extern "C" MYPROJ_JSON_API int json_init() { return json_core_init(); }
+```
+
+The code is compiled once, and the plugin exports only `json_init`. Don't leave that function in the
+library: a plugin doesn't export what it takes from a static one, so the app wouldn't find it.
 
 ### File names of other libraries
 

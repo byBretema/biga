@@ -3,6 +3,9 @@
 # - a SHARED lib whose own output dir is in bin/ is installed there, and found by those
 #   that link it, installed and moved; any other one, wherever the project builds its
 #   libs, in lib/;
+# - a plugin whose code is in a STATIC lib that an exe has inside too: loaded, and it
+#   exports its entry point alone (docs/targets.md);
+# - a lib STATIC or SHARED by BUILD_SHARED_LIBS (docs/targets.md);
 # - INCLUDE_PREFIX .: headers by their path in the lib's dir, installed too.
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
@@ -132,6 +135,52 @@ if(NOT CMAKE_HOST_WIN32)
 endif()
 file(WRITE "${src}/targets/base/CMakeLists.txt" "biga_make_lib(base SHARED UNDEFINED_OK)\n")
 run(FAIL "UNDEFINED_OK is for MODULE libs" ${configure})
+
+# One code, in a plugin and inside a program. And a lib of the kind asked for.
+file(REMOVE_RECURSE "${src}/targets" "${build}")
+file(WRITE "${src}/targets/CMakeLists.txt" "foreach(dir IN ITEMS json_core json kind app)\n  add_subdirectory(\${dir})\nendforeach()\n")
+file(WRITE "${src}/targets/json_core/CMakeLists.txt" "biga_make_lib(json_core STATIC)\n")
+file(WRITE "${src}/targets/json_core/json_core.hpp" "#pragma once\n#include <myproj/json_core/export.hpp>\nMYPROJ_JSON_CORE_API int json_core_init();\n")
+file(WRITE "${src}/targets/json_core/json_core.cpp" "#include \"json_core.hpp\"\nint json_core_init() { static int calls = 41; return ++calls; }\n")
+file(WRITE "${src}/targets/json/CMakeLists.txt" "biga_make_lib(json MODULE DEPS myproj::json_core)\n")
+file(WRITE "${src}/targets/json/json.cpp" "#include <myproj/json/export.hpp>\n#include <myproj/json_core/json_core.hpp>
+extern \"C\" MYPROJ_JSON_API int json_init();\nint json_init() { return json_core_init(); }\n")
+file(WRITE "${src}/targets/kind/CMakeLists.txt" "set(kind STATIC)\nif(BUILD_SHARED_LIBS)\n  set(kind SHARED)\nendif()\nbiga_make_lib(kind \${kind})\n")
+file(WRITE "${src}/targets/kind/kind.hpp" "#pragma once\n#include <myproj/kind/export.hpp>\nMYPROJ_KIND_API int kind();\n")
+file(WRITE "${src}/targets/kind/kind.cpp" "#include \"kind.hpp\"\nint kind() { return 7; }\n")
+file(WRITE "${src}/targets/app/CMakeLists.txt" "biga_make_exe(app DEPS myproj::json_core myproj::kind)\ntarget_link_libraries(\${BIGA_TARGET} PRIVATE \${CMAKE_DL_LIBS})\n")
+file(WRITE "${src}/targets/app/main.cpp" "#include <myproj/json_core/json_core.hpp>\n#include <myproj/kind/kind.hpp>
+#ifdef _WIN32
+#include <windows.h>
+static void* load(const char* path) { return reinterpret_cast<void*>(LoadLibraryA(path)); }
+static void* find(void* lib, const char* name) { return reinterpret_cast<void*>(GetProcAddress(reinterpret_cast<HMODULE>(lib), name)); }
+#else
+#include <dlfcn.h>
+static void* load(const char* path) { return dlopen(path, RTLD_NOW); }
+static void* find(void* lib, const char* name) { return dlsym(lib, name); }
+#endif
+int main(int, char** argv) {
+  if (json_core_init() != 42 || kind() != 7) return 1;
+  void* lib = load(argv[1]);
+  if (!lib) return 2;
+  void* init = find(lib, \"json_init\");
+  if (!init) return 3;
+  // Its own copy, and nothing else to find in it.
+  if (reinterpret_cast<int (*)()>(init)() != 42) return 4;
+  return find(lib, \"json_core_init\") || find(lib, \"_Z14json_core_initv\") || find(lib, \"?json_core_init@@YAHXZ\") ? 5 : 0;
+}\n")
+foreach(shared OFF ON)
+  run(OK "" ${configure} -D BUILD_SHARED_LIBS=${shared})
+  run(OK "" "${CMAKE_COMMAND}" --build "${build}")
+  file(GLOB plug "${build}/bin/*json.dll" "${build}/bin/*json.so" "${build}/bin/*json.dylib")
+  file(TO_NATIVE_PATH "${plug}" plug)
+  run(OK "" "${build}/bin/app" "${plug}")
+  file(GLOB_RECURSE libs "${build}/bin/*_kind.dll" "${build}/lib/*_kind.so" "${build}/lib/*_kind.dylib")
+  if((shared AND NOT libs) OR (libs AND NOT shared))
+    message(FATAL_ERROR "BUILD_SHARED_LIBS=${shared}: ${libs}")
+  endif()
+  file(REMOVE_RECURSE "${build}")
+endforeach()
 
 # INCLUDE_PREFIX .: two top dirs, one in the root, a private one, a generated one.
 file(REMOVE_RECURSE "${src}/targets" "${build}")
