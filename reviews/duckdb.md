@@ -58,6 +58,8 @@ with `LEGACY_INCLUDES`. Here they are four, of tests and benchmarks.
   extension alone (`EXTENSION_CONFIG_BUILD`).
 - The scripts, the `Makefile` and the CI of the repository still have the old paths: 63 files. They make single-file sources,
   generated code and releases.
+- Two tests of `test_capi_v2_virtual_file_system.cpp` fail at random, in the original too. The one that failed with Clang, run 120
+  times in each: 6 fail in the original, 3 in biga with GCC and 5 with Clang.
 - Extensions of other repositories build as they are, with `duckdb_extension_load()`, unless they use paths inside DuckDB that
   no longer exist.
 
@@ -84,12 +86,17 @@ with `LEGACY_INCLUDES`. Here they are four, of tests and benchmarks.
 | Installed headers | 1,773 | the same, and 7 more that they include |
 | Old program with the installed package, shared and static | runs | runs |
 | `fts`, an extension of another repository | not run | builds inside DuckDB and to load; its 21 tests pass |
-| DuckDB with `add_subdirectory` in a plain CMake project | not run | configures; build not finished yet |
-| Clean build of the engine, no cache | not measured yet | not measured yet |
-| Clang 18, everything | not run | not finished yet |
+| DuckDB with `add_subdirectory` in a plain CMake project | not run | builds, runs and installs |
+| Clean build of the engine, no cache | 594 s | 554 s (each measured once) |
+| Clang 18, everything | not run | builds; 11,187 pass, 76 skipped, 1 fails at random (below) |
+| `test/sql/aggregate`, the slow ones too | 323 pass, 1 fails, 1 skipped | the same, and the same one fails (`test_string_agg_overflow`) |
 | `verify_headers` | | 96 headers of DuckDB fail |
 
 ## Not checked
 
-Windows and macOS. The slow tests, which need hours. Sanitizers. Strict warnings: DuckDB isn't ready for them, so it uses
+Windows and macOS. The other slow tests, which need hours. Sanitizers. Strict warnings: DuckDB isn't ready for them, so it uses
 `baseline`.
+
+Only Clang found one mistake of the migration. A plugin of the tests needs `libatomic` there; the original checks for it, and the check
+was left behind. It linked, and failed when it was loaded: it has `UNDEFINED_OK`, as it uses the program's symbols, so
+nothing says that one is missing.
