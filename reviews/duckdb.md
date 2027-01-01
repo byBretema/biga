@@ -19,7 +19,7 @@ What changed in biga for it, in 0.20.0 too. 1 and 2 are still to decide.
 
 | Finding | Now |
 |---|---|
-| 3 | Fixed: `biga migrate-check` looks inside unity files. Here, the same 2,781 sources in both builds. Unity builds are in the docs |
+| 3 | Fixed: `biga migrate-check` looks inside unity files. Here it counts 2,781 sources in each build. Unity builds are in the docs |
 | 4 | Fixed: the error says what to use instead |
 | 5 | Fixed: a line for each library, and long lists are cut |
 | 6 | No change: they are copies of templates that the compiler makes, and GCC's library declares its namespace visible |
