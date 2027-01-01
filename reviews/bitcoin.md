@@ -68,6 +68,8 @@ None.
 - The hardening, sanitizers, hidden symbols, compiler cache and position-independent code are biga's: about 300 lines of checks not carried. The library exports
   825 symbols, before 2,700, with the same 149 functions of its interface.
 - The names of Bitcoin's `SANITIZERS` option become biga's options, and biga stops on the ones that don't go together.
+- `biga build verify_headers` found 5 headers of Bitcoin that don't compile alone, such as `util/hash_type.h`, which uses `std::vector`
+  without including it.
 - No warning in the whole build, with the project's own list of warnings on top of `baseline`.
 
 ## Checked
@@ -81,8 +83,10 @@ None.
 | A program with the installed `bitcoinkernel` | | builds and runs |
 | `bitcoinkernel` as a static library | | builds, and its example runs |
 | Without wallet, IPC and ASMap | | configures |
+| Fuzzing with Clang 18, address and undefined sanitizers | not run | builds with its 238 targets; four of them run 12 seconds each, no error |
+| `verify_headers` | | 5 headers of Bitcoin fail |
 
 ## Not checked
 
-Windows, macOS, and `depends/`, which cross-compiles the releases. The `translate` and `deploy` targets. `verify_headers`. The time of a clean
+Windows, macOS, and `depends/`, which cross-compiles the releases. The `translate` and `deploy` targets. The time of a clean
 build: the machine was busy with both.
