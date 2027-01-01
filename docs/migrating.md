@@ -17,6 +17,7 @@ the configure log after each step: they name most problems.
    `biga migrate-check <old build>/compile_commands.json`. For a shared library that others
    use, compare [its symbols](#comparing-a-librarys-symbols) too.
 6. Check what is installed: [Install](#install).
+7. Update what is outside CMake and still has the old paths: [The rest of the repository](#the-rest-of-the-repository).
 
 You can also do it [a target at a time](#a-target-at-a-time).
 
@@ -93,6 +94,9 @@ another system, or an old copy of a file. To find them:
 ```sh
 biga migrate-check <old build>/compile_commands.json
 ```
+
+The old build can be of another copy of the project, such as a clone that you keep as it was. Keep
+its source files: biga compares them when several have the same name.
 
 It matches the files of both builds, even if they moved, and lists the rest:
 
@@ -201,9 +205,31 @@ the configure log, which lists what is installed and what isn't.
 - A library for other projects that only an internal tool uses here needs `INSTALL`.
 - An app that ships no headers needs `biga_setup_export(NO_PACKAGE)`.
 - If the old build installed `pkg-config` files, `biga_setup_export(PKGCONFIG)` makes them:
-  [Using it without CMake](install.md#using-it-without-cmake).
+  [Using it without CMake](install.md#using-it-without-cmake). To keep a name that isn't the library's:
+  [A `.pc` file with another name](install.md#a-pc-file-with-another-name).
 
 See [What is installed](install.md#what-is-installed).
+
+## The rest of the repository
+
+No compiler tells you about a path in a script. Search the repository for the old directories
+(`git grep "src/"`) and for the options that the old `CMakeLists.txt` had, and check:
+
+| Where | What changes |
+|---|---|
+| CI | The configure and build commands, the old options (`-DFOO_BUILD_TESTS=ON`), the directories it caches or uploads |
+| Scripts, `Makefile`, `justfile` | Paths to sources, and to programs: now `.build/<preset>/bin` |
+| Scripts that write code | Where they read and write. Some have a list of sources too |
+| Docker, Conan, vcpkg, Nix, Homebrew files | The options, and the names of the installed files |
+| `.gitignore`, `.gitattributes`, `CODEOWNERS` | Patterns with the old directories |
+| `.clang-format`, `.clang-tidy`, linters, coverage | Lists of directories to check or skip |
+| Doxygen and other docs | The input directories, and the steps in `README` and `CONTRIBUTING` |
+| IDE files | Presets replace most of them |
+| Translations | The paths inside `.ts` and `.po` files. The next update of the strings rewrites them |
+| Submodules and copies of dependencies | Remove the ones that `cmake/biga/deps.cmake` has now |
+
+Precompiled headers and unity builds don't move over either. If the old build had them, see
+[Precompiled headers](targets.md#precompiled-headers) and [Unity builds](targets.md#unity-builds).
 
 ## Defaults that change behaviour
 

@@ -284,6 +284,24 @@ for skip in (None, (unity / ".build").resolve()):
     found = biga_cli.sources(unity / "db.json", skip)
     assert {path.name: defs for path, defs in found.items()} == {"a.cpp": {"U"}, "b.cpp": {"U"}, "c.c": {"U"}}, found
 
+# migrate-check against the old build of another clone: files of one name pair by
+# their content, and their definitions are compared.
+here, there = work / "here", work / "there"
+for root, place in ((here, "targets/{}/init.cpp"), (there, "src/{}/init.cpp")):
+    db = []
+    for dir in ("net", "db"):
+        file = root / place.format(dir if root == here else dir + "_old")
+        file.parent.mkdir(parents=True)
+        file.write_text(f"int {dir};\n")
+        db.append({"directory": str(root / ".build"), "file": str(file), "command": f"c++ {'-DLOST ' if root == there else ''}-c {file}"})
+    (root / "compile_commands.json").write_text(json.dumps(db))
+    (root / ".build").mkdir()
+    (root / ".build/CMakeCache.txt").write_text("")
+(here / "cmake/biga/internal").mkdir(parents=True)
+(here / "cmake/biga/internal/biga.cmake").write_text("")
+out = run("migrate-check", str(there / "compile_commands.json"), cwd=here)
+assert "2 sources in both builds" in out and "LOST" in out and "Only" not in out, out
+
 url = "https://github.com/me/biga"
 for mine, tag, says in (("0.5.1", "v0.6.0", "in 0.x"), ("0.5.1", "v1.0.0", "a major release"), ("1.2.0", "v2.0.0", "a major release"),
                         ("0.5.1", "v0.5.2", ""), ("0.5.1", "v0.4.0", ""), ("1.2.0", "v1.3.0", ""), ("0.5.1", "main", "")):

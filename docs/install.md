@@ -60,6 +60,33 @@ c++ main.cpp $(pkg-config --cflags --libs myproj_util)
 - System packages found with `biga_find_dependency()` are written as they were on your
   machine. Build the package on a system like the user's.
 
+### A `.pc` file with another name
+
+If your users already ask `pkg-config` for a name that isn't the library's, keep your own file.
+Leave out `PKGCONFIG`, and write the file with `@VARIABLES@` where CMake has to fill something in:
+
+```
+# libfoo.pc.in
+prefix=${pcfiledir}/../..
+libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+
+Name: foo
+Description: @PROJECT_DESCRIPTION@
+Version: @PROJECT_VERSION@
+Libs: -L${libdir} -lmyproj_util
+Cflags: -I${includedir}
+```
+
+Then two lines of plain CMake, in the library's `CMakeLists.txt`:
+
+```cmake
+configure_file(${PROJECT_SOURCE_DIR}/libfoo.pc.in libfoo.pc @ONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/libfoo.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
+```
+
+If the library is `STATIC`, add what it links to `Libs`: biga can't do it in your file.
+
 ## Installing somewhere else
 
 `biga install` and `cmake --install` use the preset's `installDir`, `.install/<preset>/`.
@@ -274,3 +301,40 @@ set(myproj_INSTALL ${MYPROJ_INSTALL})   # before biga_setup_export()
 ```cmake
 set(CPACK_GENERATOR ZIP)
 ```
+
+### DEB, RPM and a Windows installer
+
+`biga package` makes what `CPACK_GENERATOR` says. This has what each one needs:
+
+```cmake
+set(CPACK_PACKAGE_VENDOR "My Company")
+set(CPACK_PACKAGE_CONTACT "me@example.com")
+set(CPACK_RESOURCE_FILE_LICENSE "${PROJECT_SOURCE_DIR}/LICENSE")     # the installer shows it
+
+if(WIN32)
+  set(CPACK_GENERATOR NSIS)
+  set(CPACK_PACKAGE_INSTALL_DIRECTORY "My App")                      # in Program Files
+  set(CPACK_PACKAGE_EXECUTABLES app "My App")                        # target, name in the Start menu
+  set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)                 # offers to remove the old version
+elseif(NOT APPLE)
+  set(CPACK_GENERATOR DEB RPM)
+  set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)                            # myproj_0.1.0_amd64.deb
+  set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)                             # finds the system packages it needs
+  set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+  set(CPACK_RPM_PACKAGE_LICENSE "MIT")
+endif()
+
+biga_setup_export()
+```
+
+| Package | Tools to have installed |
+|---|---|
+| DEB | `dpkg-dev` |
+| RPM | `rpm-build` (`rpm` on Debian and Ubuntu). It lists the libraries it needs by itself |
+| NSIS | [NSIS](https://nsis.sourceforge.io) |
+
+- Build a DEB or RPM on the oldest system you support: it asks for the versions of the libraries
+  on the machine where you build it.
+- The description is `project()`'s `DESCRIPTION`.
+- [CPack's documentation](https://cmake.org/cmake/help/latest/manual/cpack-generators.7.html) has the
+  rest of the variables. biga doesn't change any that you set.

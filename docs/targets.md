@@ -424,7 +424,32 @@ biga_make_test(test_net DEPS myproj::net myproj::tests_common)
 `biga_make_tests`, it is the first one's.
 
 Tests go in `tests/`. An `add_test()` in a directory under `targets/` runs too, but
-configure warns. The tests of your dependencies never run.
+configure warns.
+
+### Tests of a dependency
+
+The tests of your dependencies aren't built and don't run: their authors run them. If a dependency
+is your own code in another repository, you may want them in `biga test`. It takes two steps, both
+plain CMake:
+
+1. Turn them on with the dependency's own option:
+
+   ```cmake
+   # cmake/biga/deps.cmake
+   biga_import_dependency(mylib::mylib GITHUB me/mylib TAG v1.0 OPTIONS MYLIB_BUILD_TESTS=ON)
+   ```
+
+2. In `tests/CMakeLists.txt`, build its test programs and add its list of tests to yours:
+
+   ```cmake
+   add_custom_target(mylib_tests ALL DEPENDS test_a test_b)     # the names of its test targets
+   get_target_property(dir test_a BINARY_DIR)
+   set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES ${dir}/CTestTestfile.cmake)
+   ```
+
+`TEST_INCLUDE_FILES` is a CMake property: `ctest` reads those files too. Every `add_test()` in the
+directory of `test_a` and below then runs with yours. This needs the dependency built with your
+project, so it doesn't work with [`BIGA_DEPS_CACHE`](dependencies.md).
 
 ## Examples
 

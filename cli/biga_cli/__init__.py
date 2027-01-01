@@ -3145,10 +3145,18 @@ def show_definitions(p, files):
                                                    for name, n in sorted(names.items())))
 
 
+def same_file(a, b):
+    try:
+        return a.read_bytes() == b.read_bytes()
+    except OSError:  # the old one, moved: gone
+        return False
+
+
 def cmd_migrate_check(p, args, rest):
     """Two libs are check_symbols', before a project is looked for. Pairs each source of the new build with the old build's of the same name
     whose path ends the same way (longest common tail first): layouts move. Among
-    several files of one name, the name alone pairs nothing: they are listed."""
+    several files of one name, the name alone pairs nothing: the same content does
+    (an old build of another clone), else they are listed."""
     new_db = p.root / "compile_commands.json"
     if not new_db.is_file():
         die(f"no {new_db}: `biga build` writes it")
@@ -3181,6 +3189,13 @@ def cmd_migrate_check(p, args, rest):
                 left_new.discard(n)
                 matched += 1
                 pairs_of.append((o, n))
+        for o in sorted(left_old) if left_new else ():
+            same = next((n for n in sorted(left_new) if same_file(o, n)), None)
+            if same:
+                left_old.discard(o)
+                left_new.discard(same)
+                matched += 1
+                pairs_of.append((o, same))
         if left_old and left_new:
             ambiguous.append((name, sorted(left_new), sorted(left_old)))
             continue

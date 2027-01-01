@@ -406,6 +406,24 @@ happens when a library has no CMake target, or its target declares no directory,
 if biga has to install the headers itself (`INSTALL_HEADERS`, or a library without install
 rules).
 
+It also happens when the library puts its directory inside a condition, as secp256k1 does:
+
+```cmake
+# in the library's CMakeLists.txt
+target_include_directories(secp256k1 INTERFACE
+  $<BUILD_INTERFACE:$<$<NOT:$<BOOL:${PROJECT_IS_TOP_LEVEL}>>:${PROJECT_SOURCE_DIR}/include>>)
+```
+
+biga doesn't work out conditions. Say which directory it is, from the root of the repository:
+
+```cmake
+biga_import_dependency(secp256k1::secp256k1
+  GITHUB bitcoin-core/secp256k1 TAG v0.7.0 INCLUDE_DIR include)
+```
+
+To find it, look at how its examples include the header. `#include <secp256k1.h>` and a file
+`include/secp256k1.h` mean `INCLUDE_DIR include`.
+
 ## Options
 
 Don't use generator expressions (`$<...>`) for conditions in `OPTIONS`: an `if()` in the

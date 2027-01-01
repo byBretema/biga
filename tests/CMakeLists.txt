@@ -769,6 +769,11 @@ if(NOT WIN32 AND NOT APPLE)
     COMMAND ${CMAKE_COMMAND} -D "PROJECT=${fixtures}/api_misuse" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/hardening_probe"
       -D "CXX=${CMAKE_CXX_COMPILER}" -D "ARGS=${linker_args}" -P "${CMAKE_CURRENT_SOURCE_DIR}/hardening_probe.cmake")
   set_tests_properties(hardening_probe PROPERTIES PASS_REGULAR_EXPRESSION "hardening checks notice each refused flag")
+  # The project's own flag of a family wins over biga's.
+  add_test(NAME hardening_own
+    COMMAND ${CMAKE_COMMAND} -D "BIGA_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/hardening_own"
+      -D "CXX=${CMAKE_CXX_COMPILER}" -D "ARGS=${linker_args}" -P "${CMAKE_CURRENT_SOURCE_DIR}/hardening_own.cmake")
+  set_tests_properties(hardening_own PROPERTIES PASS_REGULAR_EXPRESSION "the project's own hardening flags win")
   # LTO is probed with the C++ compiler alone only if C's is of the same toolchain.
   add_test(NAME ipo_other_c_compiler
     COMMAND ${CMAKE_COMMAND} -D "BIGA_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/ipo_other_c_compiler"

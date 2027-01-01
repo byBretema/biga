@@ -6,7 +6,7 @@ for its own minor and, from 0.10, the one before it.
 
 ## 0.20.0
 
-From moving POCO and DuckDB to biga (`reviews/poco.md`, `reviews/duckdb.md`).
+From moving POCO, DuckDB and Bitcoin Core to biga (`reviews/poco.md`, `reviews/duckdb.md`, `reviews/bitcoin.md`).
 
 Breaking:
 - A project's targets are in `targets/`, not `projects/`: it holds executables and libraries, not
@@ -29,6 +29,8 @@ Added:
 - `biga migrate-check` looks inside the files of a unity build, which are now in the docs too.
 - The docs say how to make a plugin whose code a program can also have inside, and how to let who
   builds a library choose static or shared.
+- Docs: packages for DEB, RPM and Windows, a `pkg-config` file with another name, running a dependency's
+  tests, and what to check outside CMake when migrating.
 
 Changed:
 - A dependency whose headers are all generated in its build directory, such as pcre2, needs no
@@ -40,8 +42,12 @@ Changed:
   lists: `--log-level=VERBOSE` has them whole.
 - `biga_add_legacy` with a directory outside the project says what to use instead.
 - `EXPORTS` in a `MODULE` library: the error says that it isn't needed.
+- `biga migrate-check` works with the old build of another clone of the project: files with the same name
+  are paired by their content.
 
 Fixed:
+- A hardening flag that the project sets wins over biga's. Before, biga's `-fstack-protector-strong`
+  undid an `add_compile_options(-fstack-protector-all)`, without a word.
 - "uses the system's ZLIB" for a dependency whose library doesn't use it: only one of its programs
   does, or it links yours.
 - "there's no such target" for `windows:x::x` in `DEPS` on another system.

@@ -10,6 +10,10 @@ done (the CHANGELOG has it then).
 - **Real projects**: moving the user's own projects to biga. What fails there goes before new features.
 
 ## Later
+- **Deploy**: biga runs the steps after the build that each system needs, as an orchestrator: `windeployqt`,
+  Inno Setup, signing of binaries, and the macOS app (copy its libraries, sign it). The user's idea: plan first.
+- **Emscripten**: three of eight projects (POCO, ImHex, DuckDB) build for the web. Nothing in biga covers it.
+- **Other architectures, Android, iOS, macOS frameworks**: start with ARM Linux.
 - **`biga publish`**: after everything else.
 - **Build times chart**: an idea, on top of `biga build --timings`.
 - **1.0**: parked until biga has been used in real projects. From then on, changes to what
@@ -37,4 +41,7 @@ Don't propose these again unless the user brings them up.
 - `src/` or `sources/` for `targets/`: read as a src + include layout, which biga hasn't.
 - Making a target from a find module's variables by guessing their names: each module names them its
   own way. `LIBRARY` and `HEADER` instead.
+- From the migrations: a package for each library (`PocoFoundation`; components do it), a version check in
+  `LIBRARY`/`HEADER` (a find module is right for it), a keyword for files of a project option (an `if()`), a name
+  for the `.pc` file and reading `INCLUDE_DIR` out of conditions (both documented), DuckDB's special builds.
 - Hidden commands, flags or aliases: what exists is in the help and the docs.

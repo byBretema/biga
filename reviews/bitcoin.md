@@ -13,6 +13,18 @@ but one that matters: biga weakened one of the project's security flags without 
 
 63 CMake files with 5,539 lines became 63 with 3,268. The five dependencies left the repository: 529 files, 151,000 lines.
 
+## After the review
+
+| Finding | Now |
+|---|---|
+| 1 | Fixed: the project's own flag wins, and the configure log says so |
+| 4 | Documented: [Tests of a dependency](../docs/targets.md#tests-of-a-dependency) |
+| 7 | Documented: when to write `INCLUDE_DIR`, and how to find it |
+| 8 | Fixed: files with the same name are paired by their content, so the old build can be of another clone |
+| 9 | Documented: [A `.pc` file with another name](../docs/install.md#a-pc-file-with-another-name) |
+
+The others are open. The rest of this page is the review as it was.
+
 ## Findings
 
 ### High

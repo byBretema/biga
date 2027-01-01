@@ -265,6 +265,21 @@ With GCC and Clang, biga adds what the compiler supports from:
 
 MSVC already does the equivalent by default.
 
+**Your own flags win.** If your project sets one of these, in any way
+(`add_compile_options`, `target_compile_options`, `CMAKE_CXX_FLAGS`, a definition), the compiler
+uses yours, and biga keeps the others. The configure log says it:
+
+```
+-- Hardening -> the project's -fstack-protector-all, over biga's
+```
+
+| To | |
+|---|---|
+| Turn it all off | `biga build --no-hardening`, or `set(BIGA_ENABLE_HARDENING OFF)` before `biga_post_project()` |
+| Check the standard library in every build, not only in Debug | `biga build --stl-assertions`, or `set(BIGA_ENABLE_STL_ASSERTIONS ON)` in the same place |
+| Change one flag for all your targets | `add_compile_options(-fstack-protector-all)` after `biga_post_project()` |
+| Change one flag for one target | `target_compile_options(${BIGA_TARGET} PRIVATE -fno-stack-protector)` after its `biga_make_*` |
+
 ## Formatting
 
 ```sh

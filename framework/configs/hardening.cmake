@@ -49,7 +49,7 @@ if(BIGA_ENABLE_HARDENING AND NOT MSVC)
   # Relocations read-only after startup (ELF only).
   check_linker_flag(CXX "LINKER:-z,relro,-z,now" __biga_link_relro_now)
   if(__biga_link_relro_now)
-    list(APPEND __biga_hardening_link "LINKER:-z,relro,-z,now")
+    list(APPEND __biga_hardening_link "LINKER:-z,relro" "LINKER:-z,now")
   endif()
   unset(CMAKE_REQUIRED_QUIET)
 
@@ -75,19 +75,71 @@ endif()
 
 set(__biga_stl_assertions _GLIBCXX_ASSERTIONS _LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST)
 
+# Each of `ARGN` is <biga's flag>=><the project's>, two regexes of one family.
+# Sets `out` to `flags` less the families that `flags_own` has; those, and the
+# ones in `options_own`, are said, once per project.
+function(__biga_yield_flags out flags flags_own options_own)
+  foreach(family IN LISTS ARGN)
+    string(REGEX MATCH "^(.*)=>(.*)$" family "${family}")
+    set(mine "${CMAKE_MATCH_1}")
+    set(theirs "${CMAKE_MATCH_2}")
+    set(kept "${flags}")
+    list(FILTER kept EXCLUDE REGEX "${mine}")
+    if(kept STREQUAL flags)
+      continue() # biga has none for this compiler
+    endif()
+    if(flags_own MATCHES "${theirs}")
+      set(flags "${kept}")
+    elseif(NOT options_own MATCHES "${theirs}")
+      continue()
+    endif()
+    set(found "${CMAKE_MATCH_0}")
+    get_property(said GLOBAL PROPERTY __biga_hardening_own_${PROJECT_NAME})
+    if(NOT found IN_LIST said)
+      set_property(GLOBAL APPEND PROPERTY __biga_hardening_own_${PROJECT_NAME} "${found}")
+      biga_log_status("Hardening -> the project's ${found}, over biga's")
+    endif()
+  endforeach()
+  set(${out} "${flags}" PARENT_SCOPE)
+endfunction()
+
+
+# What the project sets wins, as its launcher and linker do: a compiler takes the
+# last flag of a family, so biga's go before the project's options. Those in
+# CMAKE_<LANG>_FLAGS and the definitions come before any option: biga's is left out.
 function(__biga_setup_hardening project_name)
 
   if(NOT BIGA_ENABLE_HARDENING)
     return()
   endif()
 
-  target_compile_options(${project_name} PRIVATE ${__biga_hardening_compile})
-  target_link_options(${project_name} PRIVATE ${__biga_hardening_link})
+  string(TOUPPER "${CMAKE_BUILD_TYPE}" config)
+  get_target_property(options ${project_name} COMPILE_OPTIONS)
+  get_target_property(definitions ${project_name} COMPILE_DEFINITIONS)
+  # add_compile_definitions()'s: not copied to the target, as its options are.
+  get_directory_property(dir_definitions COMPILE_DEFINITIONS)
+  get_target_property(link_options ${project_name} LINK_OPTIONS)
+  set(own "${CMAKE_C_FLAGS} ${CMAKE_CXX_FLAGS} ${CMAKE_C_FLAGS_${config}} ${CMAKE_CXX_FLAGS_${config}} ${definitions} ${dir_definitions}")
+  set(own_link "${CMAKE_EXE_LINKER_FLAGS} ${CMAKE_SHARED_LINKER_FLAGS} ${CMAKE_MODULE_LINKER_FLAGS}")
+  __biga_yield_flags(compile "${__biga_hardening_compile}" "${own}" "${options}"
+    "stack-protector=>-f(no-)?stack-protector(-[a-z]+)*"
+    "stack-clash=>-f(no-)?stack-clash-protection"
+    "cf-protection=>-fcf-protection(=[a-z]+)?"
+    "branch-protection=>-mbranch-protection=[a-z+-]+")
+  # Also by name in an option: a second -D of another value is a warning.
+  __biga_yield_flags(compile "${compile}" "${own} ${options}" ""
+    "FORTIFY_SOURCE=>_FORTIFY_SOURCE(=[0-9])?")
+  __biga_yield_flags(assertions "${__biga_stl_assertions}" "${own} ${options}" ""
+    "GLIBCXX=>_GLIBCXX_ASSERTIONS" "LIBCPP=>_LIBCPP_HARDENING_MODE(=[A-Z_]+)?")
+  __biga_yield_flags(link "${__biga_hardening_link}" "${own_link}" "${link_options}"
+    "relro=>-z,? ?norelro" "now=>-z,? ?lazy")
+  target_compile_options(${project_name} BEFORE PRIVATE ${compile})
+  target_link_options(${project_name} BEFORE PRIVATE ${link})
   # Xcode 16+ defines libc++'s mode by itself in Debug, and two are an error
   # with -Werror: options go after its own, and undefine it first.
   if(CMAKE_GENERATOR STREQUAL "Xcode")
     set(options -U_LIBCPP_HARDENING_MODE)
-    foreach(definition IN LISTS __biga_stl_assertions)
+    foreach(definition IN LISTS assertions)
       list(APPEND options "-D${definition}")
     endforeach()
     set(only "$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>") # not Swift or assembly
@@ -97,9 +149,9 @@ function(__biga_setup_hardening project_name)
     set(options "$<${only}:${options}>")
     target_compile_options(${project_name} PRIVATE "${options}")
   elseif(BIGA_ENABLE_STL_ASSERTIONS)
-    target_compile_definitions(${project_name} PRIVATE ${__biga_stl_assertions})
+    target_compile_definitions(${project_name} PRIVATE ${assertions})
   else()
-    target_compile_definitions(${project_name} PRIVATE $<$<CONFIG:Debug>:${__biga_stl_assertions}>)
+    target_compile_definitions(${project_name} PRIVATE $<$<CONFIG:Debug>:${assertions}>)
   endif()
 
 endfunction()
