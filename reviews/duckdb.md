@@ -13,6 +13,20 @@ benchmarks. There is no serious problem.
 
 250 `CMakeLists.txt` with 7,286 lines, and 1,403 more in `.cmake` files, became 73 files with about 950 lines.
 
+## After the review
+
+What changed in biga for it, in 0.20.0 too. 1 and 2 are still to decide.
+
+| Finding | Now |
+|---|---|
+| 3 | Fixed: `biga migrate-check` looks inside unity files. Here, the same 2,781 sources in both builds. Unity builds are in the docs |
+| 4 | Fixed: the error says what to use instead |
+| 5 | Fixed: a line for each library, and long lists are cut |
+| 6 | No change: they are copies of templates that the compiler makes, and GCC's library declares its namespace visible |
+| 7 | Fixed: `biga init` doesn't add its CI where there are workflows |
+
+The rest of this page is the review as it was.
+
 ## Findings
 
 ### High

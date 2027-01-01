@@ -42,6 +42,12 @@ function(biga_add_legacy dir)
   if(NOT EXISTS "${src}/CMakeLists.txt")
     biga_log_fatal("biga_add_legacy(${dir}) (${site}): no ${src}/CMakeLists.txt")
   endif()
+  cmake_path(IS_PREFIX PROJECT_SOURCE_DIR "${src}" NORMALIZE inside)
+  if(NOT inside)
+    biga_log_fatal("biga_add_legacy(${dir}) (${site}): ${src} isn't in this project, and legacy dirs are its own code, "
+      "not moved to biga yet. Code of others is a dependency: biga_import_dependency in cmake/biga/deps.cmake, or "
+      "add_subdirectory(<dir> <build dir>) to add it as it is")
+  endif()
 
   # biga's defaults for own targets: none of them reach legacy ones (function
   # scope). The toolchain's (PIC, output dirs, ccache, the linker) do.

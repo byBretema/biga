@@ -412,8 +412,14 @@ add_test(NAME duplicate_archive
   COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B duplicate_archive -G Ninja
     -D CASE=duplicate_archive -D "BIGA_DEPS_DIR=${deps_dir}" -D BIGA_DEPS_LOCK=)
 set_tests_properties(duplicate_archive PROPERTIES
-  PASS_REGULAR_EXPRESSION "biga warning: Static libs copied into several shared libs[^\n]*: api_misuse::state \\(in api_misuse::a, api_misuse::b\\), fmt::fmt \\(in api_misuse::a, api_misuse::c\\)\\."
+  PASS_REGULAR_EXPRESSION "biga warning: Static libs copied into several shared libs[^\n]*:\n  api_misuse::state \\(in api_misuse::a, api_misuse::b\\)\n  fmt::fmt \\(in api_misuse::a, api_misuse::c\\)\nOne copy"
   FAIL_REGULAR_EXPRESSION "CMake Error")
+add_test(NAME duplicate_archive_many
+  COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B duplicate_archive_many -G Ninja
+    -D CASE=duplicate_many -D "BIGA_DEPS_DIR=${deps_dir}" -D BIGA_DEPS_LOCK=)
+set_tests_properties(duplicate_archive_many PROPERTIES
+  PASS_REGULAR_EXPRESSION "api_misuse::s10 \\(in api_misuse::d1, api_misuse::d2, api_misuse::d3 and 2 more\\)\n  and 2 more\n  all of them: configure with --log-level=VERBOSE\nOne copy"
+  FAIL_REGULAR_EXPRESSION "CMake Error;api_misuse::s11 \\(in")
 add_test(NAME duplicate_archive_ok
   COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B duplicate_archive_ok -G Ninja
     -D CASE=duplicate_archive -D DUP_OK=DUPLICATE_OK -D "BIGA_DEPS_DIR=${deps_dir}" -D BIGA_DEPS_LOCK=)
@@ -428,7 +434,7 @@ add_test(NAME duplicate_archive_nested
   COMMAND ${CMAKE_COMMAND} --fresh -S "${fixtures}/api_misuse" -B duplicate_archive_nested -G Ninja
     -D CASE=duplicate_nested -D "BIGA_DEPS_DIR=${deps_dir}" -D BIGA_DEPS_LOCK=)
 set_tests_properties(duplicate_archive_nested PROPERTIES
-  PASS_REGULAR_EXPRESSION "copied into several shared libs[^\n]*: fmt::fmt \\(in api_misuse::a, child::x\\)\\. "
+  PASS_REGULAR_EXPRESSION "copied into several shared libs[^\n]*:\n  fmt::fmt \\(in api_misuse::a, child::x\\)\nOne copy "
   FAIL_REGULAR_EXPRESSION "CMake Error|api_misuse::state \\(in|copied into several[^\n]*\n(.*\n)*.*copied into several|defaults[ \n]+changed")
 
 # A nested biga project's option defaults don't fight the parent's: a second
@@ -884,6 +890,7 @@ foreach(case_regex
     "legacy_interface|badlib[ \n]+\\(legacy[ \n]+legacy_bad[ \n]+INSTALL,[ \n]+[^)]*api_misuse/CMakeLists\\.txt:[0-9]+\\)[ \n]+is[ \n]+installed[ \n]+with[ \n]+include[ \n]+dirs[ \n]+in[ \n]+the[ \n]+source[ \n]+or[ \n]+build[ \n]+tree:[ \n]+[^\n]*legacy_bad/include\\."
     "legacy_not_installed|okl[ \n]+\\(legacy[ \n]+legacy_ok,[ \n]+[^)]*\\)[ \n]+isn't[ \n]+installed,[ \n]+but[ \n]+installed[ \n]+targets[ \n]+need[ \n]+it:[ \n]+biga_add_legacy\\(legacy_ok[ \n]+INSTALL\\)"
     "legacy_unknown|biga_add_legacy\\(legacy_ok\\):[ \n]+unknown[ \n]+arguments[ \n]+'INSTAL'"
+    "legacy_outside|biga_add_legacy\\(../legacy_migration/targets/old\\)[ \n]+\\([^)]*CMakeLists\\.txt:[0-9]+\\):[ \n]+[^\n]*old[ \n]+isn't[ \n]+in[ \n]+this[ \n]+project"
     "cxx_modules_header_only|cxx_modules/header:[ \n]+C\\+\\+20[ \n]+module[ \n]+units[ \n]+\\(hm\\.cppm\\)[ \n]+are[ \n]+compiled:[ \n]+a[ \n]+STATIC[ \n]+or[ \n]+SHARED[ \n]+lib"
     "cxx_modules_standard|cxx_modules/lib:[ \n]+C\\+\\+20[ \n]+module[ \n]+units[ \n]+\\(ml\\.cppm\\)[ \n]+need[ \n]+C\\+\\+20[ \n]+or[ \n]+later,[ \n]+the[ \n]+project[ \n]+is[ \n]+on[ \n]+17"
     "cxx_modules_tests_stray|C\\+\\+20[ \n]+module[ \n]+units[ \n]+go[ \n]+in[ \n]+[^\n]*tests_stray/common/[ \n]+\\(a[ \n]+lib[ \n]+each[ \n]+test[ \n]+links\\),[ \n]+got[ \n]+[^\n]*stray\\.cppm"
@@ -929,7 +936,7 @@ set(legacy_bin "${legacy}/.build/test")
 add_fixture(legacy_migration SOURCE "${legacy}" BIN "${legacy_bin}" AFTER prepared
   ARGS "-DCMAKE_INSTALL_PREFIX=${legacy}/.install/test")
 set_tests_properties(legacy_migration_configure PROPERTIES PASS_REGULAR_EXPRESSION
-  "biga_add_legacy\\(old WRITES_SOURCES\\): its configure may write.*Legacy old -> oldcore, oldshared, oldtool \\(plain CMake: no biga warnings, checks, hardening or layout, INSTALL, WRITES_SOURCES\\).*myproj::oldshared -> [^\n]*oldshared[^\n]* \\(legacy\\)\n.*copied into several shared libs[^\n]*: fmt::fmt \\(in myproj::oldshared, myproj::bigashared\\).*Legacy -> 1 dir, 3 targets outside biga \\(biga migrate-check"
+  "biga_add_legacy\\(old WRITES_SOURCES\\): its configure may write.*Legacy old -> oldcore, oldshared, oldtool \\(plain CMake: no biga warnings, checks, hardening or layout, INSTALL, WRITES_SOURCES\\).*myproj::oldshared -> [^\n]*oldshared[^\n]* \\(legacy\\)\n.*copied into several shared libs[^\n]*:\n  fmt::fmt \\(in myproj::oldshared, myproj::bigashared\\).*Legacy -> 1 dir, 3 targets outside biga \\(biga migrate-check"
   FAIL_REGULAR_EXPRESSION "CMake Error|Visibility ->")
 add_test(NAME legacy_migration_test COMMAND ${CMAKE_CTEST_COMMAND} --test-dir "${legacy_bin}")
 add_test(NAME legacy_migration_run

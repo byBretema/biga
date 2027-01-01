@@ -99,7 +99,8 @@ It matches the files of both builds, even if they moved, and lists the rest:
 - **Only the name matches**: files with a common name, such as `main.cpp`. Check them
   yourself.
 
-It ignores sources that the old build generated.
+It ignores sources that the old build generated. In a [unity build](targets.md#unity-builds), it
+looks at the files inside each generated one.
 
 It also compares the definitions (`-D`) of the files in both builds, without those that biga adds:
 
@@ -296,5 +297,8 @@ With `INSTALL`:
 `biga list` and `biga migrate-check` list the targets left, in the best order to convert
 them: first those that no other old target uses. For each one, make a directory with its
 `biga_make_*`, and remove it from the old one.
+
+The directory must be in your project. Code from another repository is a
+[dependency](dependencies.md), or goes in with `add_subdirectory(<dir> <build dir>)`.
 
 A project with `biga_add_legacy` can't be inside another one.

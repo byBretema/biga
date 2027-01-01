@@ -667,6 +667,28 @@ file includes what it uses. They help in builds from scratch, such as CI.
 Users of a library don't get its precompiled headers. `verify_headers` and
 clang-tidy never use them.
 
+## Unity builds
+
+A unity build compiles several `.cpp` files as if they were one, which can be much faster from
+scratch. It is a property of CMake's:
+
+```cmake
+biga_make_lib(core STATIC)
+set_target_properties(${BIGA_TARGET} PROPERTIES UNITY_BUILD ON)
+```
+
+For all your targets, and not your dependencies, `set(CMAKE_UNITY_BUILD ON)` after
+`biga_post_project()`.
+
+Files that are fine on their own may not compile together: two with a static function of the same
+name, or a macro that one of them leaves defined. Leave those out:
+
+```cmake
+set_source_files_properties(parser.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+```
+
+A change in one file compiles again all those with it, so it is better for CI than for daily work.
+
 ## Generated headers
 
 Write them to `${BIGA_GENERATED_DIR}`. Every target includes that directory:

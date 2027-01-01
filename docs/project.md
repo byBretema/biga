@@ -22,7 +22,7 @@ downloads nothing. It also makes it a git repo, unless it is inside one already.
   skips the question. Your own files are kept, and biga lists the ones you should
   merge with the template's by hand. Only `cmake/biga/internal/` is replaced.
   If there's C or C++ code, it doesn't add `.clang-format`: `biga fmt` would
-  reformat it all.
+  reformat it all. If there are GitHub workflows, it doesn't add its own `ci.yml`.
 
 To start without the `biga` command, copy `template/` from the biga repo and rename
 `myproj` in its `CMakeLists.txt`.

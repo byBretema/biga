@@ -2972,6 +2972,20 @@ def build_root(directory, roots):
     return roots[directory]
 
 
+def unity(path):
+    """The sources a unity build's file includes (CMake's own, or a project's that does the
+    same); none if it's any other file."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    lines = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S).split("\n")
+    included = [re.match(r'\s*#\s*include\s*"([^"]+\.(?:c|cc|cpp|cxx|m|mm))"\s*$', line) for line in lines]
+    if not any(included) or any(line.strip() and not line.lstrip().startswith("#") for line in lines):
+        return []
+    return [(path.parent / found[1]).resolve() for found in included if found]
+
+
 def sources(db, skip):
     """A compile_commands.json's own sources, each with the definitions it's compiled with:
     generated ones (moc, CMakeFiles) and skip's tree left out; skip None: everything in its
@@ -2985,6 +2999,13 @@ def sources(db, skip):
     for entry in entries:
         directory = Path(entry["directory"]).resolve()
         path = (directory / entry["file"]).resolve()
+        built = build_root(directory, roots)
+        united = unity(path) if built and path.is_relative_to(built) else []
+        if united:
+            for source in united:
+                if not source.is_relative_to(skip or built):
+                    found.setdefault(source, set()).update(definitions(entry))
+            continue
         if any(part == "CMakeFiles" or part.endswith("_autogen") for part in path.parts):
             continue
         if skip and path.is_relative_to(skip):
@@ -3261,6 +3282,9 @@ def cmd_init(args):
 
     # A style of its own, maybe with no file for it: `biga fmt` would change every line.
     has_code = any(True for _ in own_code(dest)) and not (dest / ".clang-format").exists()
+    # CI of its own, whatever its files are called.
+    workflows = dest / ".github/workflows"
+    has_ci = workflows.is_dir() and any(f.suffix in (".yml", ".yaml") and f.name != "ci.yml" for f in workflows.iterdir())
 
     # The dir's own files win: merging them (.gitignore, a CMakeLists.txt) is the user's call.
     kept = []
@@ -3271,6 +3295,8 @@ def cmd_init(args):
         if has_code and rel.as_posix() == ".clang-format":
             print("biga: no .clang-format added, as there's code already and `biga fmt` would reformat it all. "
                   f"To use biga's style, copy {src}")
+        elif has_ci and rel.as_posix() == ".github/workflows/ci.yml" and not out.exists():
+            print(f"biga: no .github/workflows/ci.yml added, as there are workflows already. To use biga's, copy {src}")
         elif src.is_dir():
             out.mkdir(parents=True, exist_ok=True)
         elif out.exists():

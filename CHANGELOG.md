@@ -6,7 +6,7 @@ for its own minor and, from 0.10, the one before it.
 
 ## 0.20.0
 
-From moving POCO to biga (`reviews/poco.md`).
+From moving POCO and DuckDB to biga (`reviews/poco.md`, `reviews/duckdb.md`).
 
 Breaking:
 - A project's targets are in `targets/`, not `projects/`: it holds executables and libraries, not
@@ -26,13 +26,17 @@ Added:
   of its repository, such as expat, lz4 and zstd. `biga add` finds it and writes it.
 - `biga migrate-check` also says which definitions (`-D`) are only in the old build or in the new one.
 - When `biga build verify_headers` fails, it says where to list a header of another system.
+- `biga migrate-check` looks inside the files of a unity build, which are now in the docs too.
 
 Changed:
 - A dependency whose headers are all generated in its build directory, such as pcre2, needs no
   `INCLUDE_DIR`.
 - `VERSION` in a `STATIC` library does nothing, instead of stopping configure.
 - `biga init` in a directory with C or C++ code doesn't add `.clang-format`, as `biga fmt` would
-  reformat it all. It says so.
+  reformat it all. It says so. Nor does it add its CI to a project that has its own workflows.
+- The warning about static libraries copied into several shared ones has a line for each, and cuts long
+  lists: `--log-level=VERBOSE` has them whole.
+- `biga_add_legacy` with a directory outside the project says what to use instead.
 - `EXPORTS` in a `MODULE` library: the error says that it isn't needed.
 
 Fixed:
