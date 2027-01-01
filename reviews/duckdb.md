@@ -1,0 +1,95 @@
+# Review: DuckDB moved to biga
+
+biga 0.20.0 (not released yet), DuckDB `093c3df` (2.1.0, in development). Linux only: GCC 13, Clang 18. Nothing in biga
+was changed for it. The migrated code is in the private repository `biga-migrations`, `duckdb/`.
+
+DuckDB is one engine of 1,700 sources, made into a shared and a static library. Around it: 24 libraries inside the
+repository (most are changed copies of others), 7 extensions, a shell, and the tests, which are extensions too. It has no
+external dependency: this review is about biga's targets, not its imports.
+
+**Result**: the same 11,188 SQL and C++ tests pass and the same 76 are skipped. Old programs that use the installed package
+build and run unchanged. No source of the engine was changed: only some paths and includes in the tests, `tpch` and the
+benchmarks. There is no serious problem.
+
+250 `CMakeLists.txt` with 7,286 lines, and 1,403 more in `.cmake` files, became 73 files with about 950 lines.
+
+## Findings
+
+### High
+
+None.
+
+### Medium
+
+1. **The same code as a library and as a plugin takes two targets, one of them without sources.** Each extension is a static
+   library, to put it in the program, and a file that DuckDB loads. biga makes one target per directory, so there is
+   `targets/json_extension/`, with the code, and `targets/json/`, with only a `CMakeLists.txt` that takes the objects of the
+   other by hand (`target_sources(... $<TARGET_OBJECTS:...>)`). That's 7 directories and a helper function here. Any program
+   with plugins that can also be built in has this: Qt, GStreamer, OBS, game engines.
+2. **A shared and a static library of the same code, the same.** `duckdb` and `duckdb_static` are both installed. In biga, a
+   SHARED library that lists a static one in `DEPS` uses it, but hides it: nothing of the engine is exported. Again
+   the objects go by hand. The docs don't say how to do it, and nothing warns: the library links, and its users find
+   nothing in it.
+3. **Unity builds: nothing in the docs, and `biga migrate-check` doesn't see inside them.** CMake's `UNITY_BUILD` works on a
+   biga target, and DuckDB has it on by default. But `migrate-check` compared 583 sources of
+   about 2,700, and gave as lost ones that are compiled inside a unity file. A script of 50 lines that reads those files was
+   needed to be sure.
+4. **`biga_add_legacy` takes only directories of the project.** With one outside, such as an extension of another repository,
+   the error is CMake's own: "add_subdirectory not given a binary directory". It doesn't say what to do. The
+   migration uses `add_subdirectory` with its second argument.
+
+### Low
+
+5. **The warning of static libraries copied into several shared ones can't be read when there are many.** It is one line of
+   6,575 characters, with 21 libraries and where each one is. Here each plugin has its own engine on purpose, and
+   silencing it takes `DUPLICATE_OK` in 35 targets.
+6. **A MODULE library exports some functions of the C++ standard library.** `json.duckdb_extension` has 26 symbols, and only
+   one is its own. With DuckDB's CMake, which gives the linker a list, it is only that one. biga hides the code and the static
+   libraries, but GCC marks `std::` templates as visible. No harm seen.
+7. **`biga init` adds `.github/workflows/ci.yml` to a project that has its own workflows.** Deleted by hand. 0.20.0 did the same
+   change for `.clang-format`.
+
+Seen again, and already decided in the POCO review (finding 6): a library that isn't installed can keep its old includes only
+with `LEGACY_INCLUDES`. Here they are four, of tests and benchmarks.
+
+### Out of biga's reach
+
+- **Not carried**: WebAssembly, building from a binary already made, `NATIVE_LTO`, universal binaries for macOS, and the build of an
+  extension alone (`EXTENSION_CONFIG_BUILD`).
+- The scripts, the `Makefile` and the CI of the repository still have the old paths: 63 files. They make single-file sources,
+  generated code and releases.
+- Extensions of other repositories build as they are, with `duckdb_extension_load()`, unless they use paths inside DuckDB that
+  no longer exist.
+
+## What went well
+
+- The engine, whole: `biga_make_lib(duckdb_static STATIC ...)` and a list of what not to put in unity files, in place of 150
+  `CMakeLists.txt` that list each source.
+- **`biga build verify_headers` found 96 headers of DuckDB that don't compile alone.** 78 of them include `fmt`, `utf8proc` or other libraries whose
+  headers DuckDB doesn't install, so no user can include them. It's so in the original too.
+- Static libraries that need each other (`mbedtls` calls the engine) work with each one in the other's `DEPS`.
+- The package loads a `.cmake` file with the old names, so `find_package(DuckDB)` with `duckdb`, `DuckDB_LIBRARIES` and
+  `DuckDB_INCLUDE_DIRS` is as before. `DuckDB::duckdb` works too.
+- Hidden by default: `libduckdb.so` no longer exports the copies of `fmt`, `mbedtls` or `httplib` it has inside. 53,755 symbols,
+  before 60,748.
+- The sanitizers, LTO, linker, compiler cache, clang-tidy and coverage options are biga's: no line for them was carried.
+
+## Checked
+
+| | DuckDB's CMake | biga |
+|---|---|---|
+| Tests, default options (11,264) | 11,188 pass, 76 skipped | the same |
+| Names of the tests | | the same |
+| Sources compiled, definitions of each one | | the same |
+| Installed headers | 1,773 | the same, and 7 more that they include |
+| Old program with the installed package, shared and static | runs | runs |
+| `fts`, an extension of another repository | not run | builds inside DuckDB and to load; its 21 tests pass |
+| DuckDB with `add_subdirectory` in a plain CMake project | not run | configures; build not finished yet |
+| Clean build of the engine, no cache | not measured yet | not measured yet |
+| Clang 18, everything | not run | not finished yet |
+| `verify_headers` | | 96 headers of DuckDB fail |
+
+## Not checked
+
+Windows and macOS. The slow tests, which need hours. Sanitizers. Strict warnings: DuckDB isn't ready for them, so it uses
+`baseline`.
