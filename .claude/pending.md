@@ -10,10 +10,12 @@ done (the CHANGELOG has it then).
 - **Real projects**: moving the user's own projects to biga. What fails there goes before new features.
 
 ## To decide with what moving DuckDB finds
-- **The same code as two libraries** (STATIC and SHARED, or a MODULE): `CODE_OF <lib>`, compiled once. Reusing the
-  objects of a STATIC one exports nothing with biga's macro, which is empty there: it has to be on while that one is
-  compiled, and empty for who links it (tried on Linux, not on Windows). Then a SHARED that links the STATIC one
-  exports its API too.
+- **The same code as two libraries** (STATIC and SHARED, or a MODULE): `CODE_OF <lib>`, compiled once, the SHARED made
+  of the STATIC one's objects. Tried with POCO's Foundation on Linux (GCC): its macro on while the STATIC one is
+  compiled, empty for who links it; same tests, same API. It needs `-fno-semantic-interposition` on GCC (else the
+  STATIC one is some 3 % slower). The SHARED one has no LTO unless the STATIC one does. On Windows a dllexport in the
+  objects reaches every exe and DLL that links the STATIC one: there, the macro stays off and the DLL gets
+  `WINDOWS_EXPORT_ALL_SYMBOLS` (links with MinGW; not run, no MSVC tried).
 
 ## Later
 - **`biga publish`**: after everything else.
