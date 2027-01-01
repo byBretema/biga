@@ -28,8 +28,8 @@ None.
    with plugins that can also be built in has this: Qt, GStreamer, OBS, game engines.
 2. **A shared and a static library of the same code, the same.** `duckdb` and `duckdb_static` are both installed. In biga, a
    SHARED library that lists a static one in `DEPS` uses it, but hides it: nothing of the engine is exported. Again
-   the objects go by hand. The docs don't say how to do it, and nothing warns: the library links, and its users find
-   nothing in it.
+   the objects go by hand. The docs don't say how to do it. If the SHARED one has no source of its own, CMake stops with "No SOURCES given
+   to target"; with one, as here, it links without a word and its users find nothing in it.
 3. **Unity builds: nothing in the docs, and `biga migrate-check` doesn't see inside them.** CMake's `UNITY_BUILD` works on a
    biga target, and DuckDB has it on by default. But `migrate-check` compared 583 sources of
    about 2,700, and gave as lost ones that are compiled inside a unity file. A script of 50 lines that reads those files was
