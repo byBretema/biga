@@ -10,12 +10,10 @@ done (the CHANGELOG has it then).
 - **Real projects**: moving the user's own projects to biga. What fails there goes before new features.
 
 ## To decide with what moving DuckDB finds
-- **The same code as two libraries** (STATIC and SHARED, or a MODULE): `CODE_OF <lib>`. Reusing a STATIC one's
-  objects exports nothing with biga's macro (it is empty there): those are compiled again, with an `export.hpp` of
-  their own. With `EXPORTS OWN|ALL` the objects can be reused.
-- **A dep that installs a program of its own** through its own macro (expat's `xmlwf`): `biga install` fails with "file
-  INSTALL cannot find". Seen by `__biga_installed_names` it is built and installed, but then needs an RPATH to
-  the installed libraries. Without programs, packages that name theirs (protobuf's `protoc`) fail.
+- **The same code as two libraries** (STATIC and SHARED, or a MODULE): `CODE_OF <lib>`, compiled once. Reusing the
+  objects of a STATIC one exports nothing with biga's macro, which is empty there: it has to be on while that one is
+  compiled, and empty for who links it (tried on Linux, not on Windows). Then a SHARED that links the STATIC one
+  exports its API too.
 
 ## Later
 - **`biga publish`**: after everything else.

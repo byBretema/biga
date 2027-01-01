@@ -43,6 +43,11 @@ Fixed:
 - "uses the system's ZLIB" for a dependency whose library doesn't use it: only one of its programs
   does, or it links yours.
 - "there's no such target" for `windows:x::x` in `DEPS` on another system.
+- `biga install` failed with "file INSTALL cannot find" when a dependency installs a program through a
+  CMake function or macro of its own, as expat does with `xmlwf`.
+- A dependency's installed programs and shared libraries find the shared libraries installed with them.
+  Before, on Linux and macOS, a program of yours using a shared library that uses another one didn't
+  start from the install, unless the dependency's CMake took care of it.
 
 ## 0.19.0
 

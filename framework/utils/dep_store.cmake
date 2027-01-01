@@ -29,7 +29,7 @@ include_guard(GLOBAL)
 include("${CMAKE_CURRENT_LIST_DIR}/dep_reach.cmake")
 
 # Part of every key: raise it when what this file makes changes.
-set_property(GLOBAL PROPERTY __biga_store_format 4)
+set_property(GLOBAL PROPERTY __biga_store_format 5)
 
 
 # <out>_problem: why biga's own dir (~/.biga/cache) can't be it. A dir the user

@@ -65,8 +65,8 @@ LIBS = {
     "magic_enum": ("Neargye/magic_enum", "magic_enum::magic_enum", "magic_enum/magic_enum.hpp",
                    "[] { enum class E { a, b }; return magic_enum::enum_count<E>() != 2; }()", ""),
     "stduuid": ("mariusbancila/stduuid --include-dir include", "stduuid::stduuid", "uuid.h", "!uuids::uuid().is_nil()", ""),
-    # SOURCE_SUBDIR, which biga add writes.
-    "expat": ("libexpat/libexpat", "expat::expat", "expat.h", "XML_ExpatVersionInfo().major != XML_MAJOR_VERSION", "EXPAT_BUILD_TOOLS=OFF"),
+    # SOURCE_SUBDIR, which biga add writes; its program, which it installs through a macro.
+    "expat": ("libexpat/libexpat", "expat::expat", "expat.h", "XML_ExpatVersionInfo().major != XML_MAJOR_VERSION", ""),
     "lz4": ("lz4/lz4", "LZ4::lz4", "lz4.h", "LZ4_versionNumber() != LZ4_VERSION_NUMBER",
             "LZ4_BUNDLED_MODE=OFF LZ4_BUILD_CLI=OFF"),
     "sqlitecpp": ("SRombauts/SQLiteCpp", "SQLiteCpp::SQLiteCpp", "SQLiteCpp/SQLiteCpp.h",
