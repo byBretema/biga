@@ -27,6 +27,15 @@ What changed in biga for it, in 0.19.0 too, checked on ImHex itself. None is ope
 | 9 | Fixed: `INCLUDE_PREFIX .` |
 | 10 | Fixed |
 
+Done later, in the migration only:
+
+- ImGui is a dependency: its version 1.93.1 (docking) and a patch of 2,000 lines with ImHex's changes, in place of a
+  copy of 83,875 lines. It installs the same headers.
+- Unity build and precompiled headers, as options. biga needed no change. From scratch, 4 cores, no compiler cache, GCC 14:
+  531 s as it is, 361 s with unity build, 592 s with precompiled headers.
+- The tests give the same results in the three. `CommandLineOpenFile` fails now and then when several run at once, seen only
+  with the two options; the interface test stopped once in 4 runs, without a known cause.
+
 The rest of this page is the review as it was.
 
 ## Findings
