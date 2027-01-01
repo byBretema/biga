@@ -18,8 +18,8 @@ downloads nothing. It also makes it a git repo, unless it is inside one already.
 - The directory names the project, with `-` changed to `_`. `--name <name>`
   picks another name.
 - Without a directory, `biga init` uses the current one.
-- If the directory isn't empty, `biga init` asks before it goes on. `--force`
-  skips the question. Your own files are kept, and biga lists the ones you should
+- If the directory isn't empty, `biga init` says what it adds and changes, and asks. `--force`
+  skips the question, for scripts. Your own files are kept, and biga lists the ones you should
   merge with the template's by hand. Only `cmake/biga/internal/` is replaced.
   If there's C or C++ code, it doesn't add `.clang-format`: `biga fmt` would
   reformat it all. If there are GitHub workflows, it doesn't add its own `ci.yml`.

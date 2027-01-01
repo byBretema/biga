@@ -402,7 +402,7 @@ Formulas (`@f$ x^2 @f$`) need LaTeX installed, or `set(DOXYGEN_USE_MATHJAX YES)`
 browser draws them, with a script from the internet.
 
 A project made with an earlier biga doesn't have the file, and works without it. To add
-it, run `biga init --force` in the project: it keeps your files.
+it, run `biga init` in the project: it keeps your files.
 
 Without `biga`: `cmake --build --preset debug --target <project>_doc`. If you
 have a library named `doc`, it's `biga_<project>_doc`.

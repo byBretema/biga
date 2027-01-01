@@ -607,7 +607,7 @@ add_test(NAME target_files
 add_test(NAME plugin_libs
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/plugin_libs" -P "${CMAKE_CURRENT_SOURCE_DIR}/plugin_libs.cmake")
-set_tests_properties(plugin_libs PROPERTIES PASS_REGULAR_EXPRESSION "INCLUDE_PREFIX [.]: checked")
+set_tests_properties(plugin_libs PROPERTIES PASS_REGULAR_EXPRESSION "INCLUDE_PREFIX [.], headers only, .qrc: checked")
 
 # Which copies DUPLICATE_OK is for.
 add_test(NAME duplicate_ok
@@ -893,7 +893,7 @@ foreach(case_regex
     "system_too_old|sysdep[ \n]+2\\.0\\+[ \n]+\\(alpha\\)[ \n]+not[ \n]+found\\.[ \n]+Found[ \n]+only[ \n]+1\\.4"
     "system_no_target|has[ \n]+no[ \n]+sysdep::gamma\\.[ \n]+Its[ \n]+sysdep::[ \n]+targets:[ \n]+sysdep::alpha"
     "legacy_interface|badlib[ \n]+\\(legacy[ \n]+legacy_bad[ \n]+INSTALL,[ \n]+[^)]*api_misuse/CMakeLists\\.txt:[0-9]+\\)[ \n]+is[ \n]+installed[ \n]+with[ \n]+include[ \n]+dirs[ \n]+in[ \n]+the[ \n]+source[ \n]+or[ \n]+build[ \n]+tree:[ \n]+[^\n]*legacy_bad/include\\."
-    "legacy_not_installed|okl[ \n]+\\(legacy[ \n]+legacy_ok,[ \n]+[^)]*\\)[ \n]+isn't[ \n]+installed,[ \n]+but[ \n]+installed[ \n]+targets[ \n]+need[ \n]+it:[ \n]+biga_add_legacy\\(legacy_ok[ \n]+INSTALL\\)"
+    "legacy_not_installed|okl[ \n]+\\(legacy[ \n]+legacy_ok,[ \n]+[^)]*\\)[ \n]+isn't[ \n]+installed,[ \n]+but[ \n]+installed[ \n]+targets[ \n]+need[ \n]+it[^:]*:[ \n]+biga_add_legacy\\(legacy_ok[ \n]+INSTALL\\)"
     "legacy_unknown|biga_add_legacy\\(legacy_ok\\):[ \n]+unknown[ \n]+arguments[ \n]+'INSTAL'"
     "legacy_outside|biga_add_legacy\\(../legacy_migration/targets/old\\)[ \n]+\\([^)]*CMakeLists\\.txt:[0-9]+\\):[ \n]+[^\n]*old[ \n]+isn't[ \n]+in[ \n]+this[ \n]+project"
     "cxx_modules_header_only|cxx_modules/header:[ \n]+C\\+\\+20[ \n]+module[ \n]+units[ \n]+\\(hm\\.cppm\\)[ \n]+are[ \n]+compiled:[ \n]+a[ \n]+STATIC[ \n]+or[ \n]+SHARED[ \n]+lib"

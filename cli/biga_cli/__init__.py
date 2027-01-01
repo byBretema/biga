@@ -3281,7 +3281,12 @@ def cmd_init(args):
     if not args.force and dest.is_dir() and any(e.name != ".git" for e in dest.iterdir()):
         if not sys.stdin.isatty():
             die(f"{dest} isn't empty: --force to add the template's files, keeping the ones it has")
-        answer = input(f"biga: {dest} isn't empty; the template's files are added, its own kept. Continue? [y/N] ")
+        adds, changes = init_plan(dest)
+        print(f"biga: {dest} isn't empty. Its files are kept.")
+        for title, paths in (("adds", adds), ("changes", changes)):
+            if paths:
+                print(f"  {title}: {', '.join(paths)}")
+        answer = input("Continue? [y/N] ")
         if not answer.lower().startswith("y"):
             die("aborted")
     git_exe = git()
@@ -3358,6 +3363,24 @@ def cmd_init(args):
     print(f"  biga new {name}\n  biga run {name}")
 
 
+def init_plan(dest):
+    """What `init` adds to a dir with files (a whole new dir once, as dir/), and the
+    files of its own it changes: what biga needs a part of, and cmake/biga/internal/."""
+    adds, changes = [], []
+    for src in sorted(TEMPLATE.rglob("*")):
+        rel = src.relative_to(TEMPLATE)
+        path = rel.as_posix()
+        if any(path.startswith(done) for done in adds + changes if done.endswith("/")):
+            continue
+        if path == "cmake/biga/internal" and (dest / rel).is_dir():
+            changes.append(path + "/")
+        elif not (dest / rel).exists():
+            adds.append(path + ("/" if src.is_dir() else ""))
+        elif path in (".gitignore", "CMakePresets.json"):
+            changes.append(path)
+    return adds, changes
+
+
 # .gitignore lines biga needs: its dirs and per-machine files.
 BIGA_IGNORES = (".build/", ".install/", ".deps/", ".cache/", "/compile_commands.json", "CMakeUserPresets.json")
 
@@ -3374,6 +3397,26 @@ def merge_gitignore(path):
     with open(path, "a", encoding="utf-8", newline="") as f:
         f.write(("" if text.endswith("\n") or not text else "\n") + block)
     print(f"biga: added to .gitignore: {' '.join(missing)}")
+
+
+def presets_with(text, data, rel):
+    """The presets file's text with data's version and rel first in its include, the
+    rest as written; None if that isn't what comes out (the caller writes it whole)."""
+    version = re.compile(r'("version"\s*:\s*)\d+')
+    edited = version.sub(rf"\g<1>{data['version']}", text, count=1)
+    if data["include"] == [rel]:
+        # After the version's line, with its indent.
+        found = re.search(r'^([ \t]*)"version"\s*:\s*\d+,(\r?\n)', edited, re.M)
+        if not found:
+            return None
+        edited = edited[:found.end()] + f'{found[1]}"include": ["{rel}"],{found[2]}' + edited[found.end():]
+    else:
+        edited = re.sub(r'("include"\s*:\s*\[)(\s*)', rf'\g<1>\g<2>"{rel}",\g<2>', edited, count=1)
+        edited = edited.replace(f'"{rel}","', f'"{rel}", "', 1)
+    try:
+        return edited if json.loads(edited) == data else None
+    except ValueError:
+        return None
 
 
 def merge_presets(path):
@@ -3400,7 +3443,11 @@ def merge_presets(path):
     data["include"] = [rel, *include]
     # include needs version 4; biga's own presets are 8.
     data["version"] = max(int(data.get("version", 0)), 8)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    with open(path, encoding="utf-8", newline="") as f:
+        text = f.read()
+    edited = presets_with(text, data, rel)
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(edited or json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     print(f"biga: CMakePresets.json includes {rel} (biga's debug, profile, release)")
     return True
 

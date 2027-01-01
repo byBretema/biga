@@ -266,6 +266,7 @@ it links to itself, so they can't conflict with another copy in the program.
 | C++20 modules | `.cppm .ixx .ccm .cxxm`: see [C++20 modules](#c20-modules) |
 | Objective-C++ and Objective-C, on macOS only | `.mm .m` |
 | Windows resources, on Windows only | `.rc` (icon, version info) |
+| Qt resources, if the project finds Qt | `.qrc`: see [Qt](#qml-resources-and-shaders) |
 
 Adding or removing a file reconfigures at the next build.
 
@@ -875,7 +876,16 @@ target does it. Configure still warns.
 
 ### QML, resources and shaders
 
-biga compiles only C and C++. List the other files, or find them with
+A `.qrc` in a target's directory is compiled into it, like a `.cpp`. Two cases need something more:
+
+- In a STATIC library, the linker drops the resources if no code names them. Write
+  `Q_INIT_RESOURCE(icons);`, for `icons.qrc`, in a function outside any namespace, and call it
+  from the program.
+- If a `.qrc` lists a file that isn't there, biga leaves it out and says so. When the build makes that
+  file, such as a `.qm` translation, `EXCLUDE` the `.qrc` and pass it to `qt_add_resources()`
+  after `biga_make_*`.
+
+biga doesn't compile QML or shaders. List those files, or find them with
 [`biga_glob`](#globbing-other-files), and pass them to Qt's commands after
 `biga_make_*`:
 

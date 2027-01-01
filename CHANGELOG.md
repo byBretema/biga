@@ -31,8 +31,14 @@ Added:
   builds a library choose static or shared.
 - Docs: packages for DEB, RPM and Windows, a `pkg-config` file with another name, running a dependency's
   tests, and what to check outside CMake when migrating.
+- A `.qrc` in a target's directory is compiled, like a `.cpp`, if the project finds Qt. One that lists a
+  file that isn't there is left out, with a warning.
+- The configure log says which generated headers an `INCLUDE_PREFIX .` library installs.
 
 Changed:
+- `biga init` in a directory with files says what it adds and changes before it asks. It edits only its
+  lines of `CMakePresets.json`, and doesn't format the rest again.
+- "is NO_INSTALL, but installed targets need it" says through which libraries.
 - A dependency whose headers are all generated in its build directory, such as pcre2, needs no
   `INCLUDE_DIR`.
 - `VERSION` in a `STATIC` library does nothing, instead of stopping configure.
@@ -46,6 +52,8 @@ Changed:
   are paired by their content.
 
 Fixed:
+- An installed `STATIC` library can have `$<COMPILE_ONLY:x>` in `PRIVATE_DEPS` when `x` isn't installed:
+  nobody needs it.
 - A hardening flag that the project sets wins over biga's. Before, biga's `-fstack-protector-strong`
   undid an `add_compile_options(-fstack-protector-all)`, without a word.
 - "uses the system's ZLIB" for a dependency whose library doesn't use it: only one of its programs

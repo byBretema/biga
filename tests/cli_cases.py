@@ -259,10 +259,33 @@ for name, file, added in (("ci_own", "build.yaml", False), ("ci_none", "README.m
     assert (work / name / ".github/workflows/ci.yml").exists() == added, name
     assert ("no .github/workflows/ci.yml added" in " ".join(out.split())) != added, out
 
+# init keeps a presets file as it's written: only biga's include and the version.
+inc = '"cmake/biga/internal/presets.json"'
+for name, before, after in (
+        ("presets_new", '{\n    "version": 3,\n    "configurePresets": [\n        {"name": "dev", "generator": "Ninja"}\n    ]\n}\n',
+         f'{{\n    "version": 8,\n    "include": [{inc}],\n    "configurePresets": [\n        {{"name": "dev", "generator": "Ninja"}}\n    ]\n}}\n'),
+        ("presets_more", '{\r\n\t"version": 9,\r\n\t"include": ["ci.json"]\r\n}\r\n',
+         f'{{\r\n\t"version": 9,\r\n\t"include": [{inc}, "ci.json"]\r\n}}\r\n'),
+        ("presets_line", '{"configurePresets": [{"name": "dev"}], "version": 6}', None)):
+    (work / name).mkdir()
+    (work / name / "CMakePresets.json").write_bytes(before.encode())
+    run("init", name, "--force", cwd=work)
+    text = (work / name / "CMakePresets.json").read_bytes().decode()
+    data = json.loads(text)
+    assert (text == after) if after else (data["version"] == 8 and data["include"] == [inc.strip('"')]), text
+
 # What biga self update says before a release (the update itself needs a network).
 sys.path.insert(0, str(repo / "cli"))
 sys.dont_write_bytecode = True
 import biga_cli  # noqa: E402
+
+# What init says before it asks.
+plan = work / "plan"
+(plan / "tests").mkdir(parents=True)
+(plan / ".gitignore").write_text("")
+adds, changes = biga_cli.init_plan(plan)
+assert changes == [".gitignore"] and "targets/" in adds and "cmake/" in adds and "tests/" not in adds, (adds, changes)
+assert not any(path.startswith("cmake/") and path != "cmake/" for path in adds), adds
 
 # migrate-check counts the sources inside a unity build's files: CMake's, in both
 # builds, and one that the project writes itself. Not other generated ones.

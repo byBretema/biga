@@ -6,8 +6,8 @@ the configure log after each step: they name most problems.
 
 ## Steps
 
-1. Add biga to the project. In its directory, run `biga init --force`. Use
-   `--name <name>` if the directory isn't named like the project. Your files are kept,
+1. Add biga to the project. In its directory, run `biga init`: it says what
+   it adds and changes, and asks. Use `--name <name>` if the directory isn't named like the project. Your files are kept,
    and biga lists the ones to merge with the template's. biga's go in `cmake/biga/`. The rest
    of `cmake/` is yours: biga doesn't change it.
 2. Move each target to `targets/<name>/`: [Layout](#layout).
@@ -157,7 +157,7 @@ biga_make_lib(core SHARED INCLUDE_PREFIX .)    # core/foo.hpp is <foo.hpp>, core
 biga's own `export.hpp` stays in `<project>/<lib>/`.
 
 Every header in `BIGA_GENERATED_DIR` that isn't under another library's path is then this one's,
-and is installed. Name the private ones in `PRIVATE_HEADERS`.
+and is installed. The configure log says how many, and the first ones. Name the private ones in `PRIVATE_HEADERS`.
 
 A header can only be in one library. If two of them share all their headers, such as a
 compiled and a header-only version, put the headers in a third one that both have in `DEPS`.

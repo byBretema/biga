@@ -133,7 +133,8 @@ For a library:
 `MODULE` libraries are installed unless they are `NO_INSTALL`.
 
 The `Export` section of the configure log lists what is installed and what isn't,
-and why. Configure stops if an installed target needs a `NO_INSTALL` one.
+and why. Configure stops if an installed target needs a `NO_INSTALL` one, and says
+which libraries lead to it. One that only gives its headers (`PRIVATE_DEPS $<COMPILE_ONLY:myproj::x>`) isn't needed.
 
 ## Runtime and development files
 

@@ -18,12 +18,16 @@ but one that matters: biga weakened one of the project's security flags without 
 | Finding | Now |
 |---|---|
 | 1 | Fixed: the project's own flag wins, and the configure log says so |
+| 2 | Fixed: nobody needs it, so it isn't refused. The error says through which libraries |
+| 3 | The configure log says how many generated headers are installed, and the first ones |
 | 4 | Documented: [Tests of a dependency](../docs/targets.md#tests-of-a-dependency) |
 | 7 | Documented: when to write `INCLUDE_DIR`, and how to find it |
 | 8 | Fixed: files with the same name are paired by their content, so the old build can be of another clone |
 | 9 | Documented: [A `.pc` file with another name](../docs/install.md#a-pc-file-with-another-name) |
 
-The others are open. The rest of this page is the review as it was.
+5 and 6 too: a `.qrc` is compiled like a `.cpp`, and `biga init` says what it adds and changes before it asks.
+
+The rest of this page is the review as it was.
 
 ## Findings
 
