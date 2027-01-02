@@ -6,6 +6,7 @@ import argparse
 import atexit
 import contextlib
 import difflib
+import functools
 import hashlib
 import io
 import json
@@ -3002,10 +3003,10 @@ def unity(path):
     return [(path.parent / found[1]).resolve() for found in included if found]
 
 
-def sources(db, skip):
+def sources(db, skip, standards=False):
     """A compile_commands.json's own sources, each with the definitions it's compiled with:
     flags (flags_of); generated ones (moc, CMakeFiles) and skip's tree left out; skip None: everything in its
-    build dir (Qt's qrc_*.cpp, .rcc/)."""
+    build dir (Qt's qrc_*.cpp, .rcc/). standards: one with no -std has its compiler's."""
     try:
         entries = json.loads(Path(db).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -3017,10 +3018,13 @@ def sources(db, skip):
         path = (directory / entry["file"]).resolve()
         built = build_root(directory, roots)
         united = unity(path) if built and path.is_relative_to(built) else []
+        flags = flags_of(entry)
+        if standards and not any(re.match("[-/]std[=:]", flag) for flag in flags):
+            flags |= {default_standard(compiler_of(entry), path.suffix == ".c")} - {""}
         if united:
             for source in united:
                 if not source.is_relative_to(skip or built):
-                    found.setdefault(source, set()).update(flags_of(entry))
+                    found.setdefault(source, set()).update(flags)
             continue
         if any(part == "CMakeFiles" or part.endswith("_autogen") for part in path.parts):
             continue
@@ -3029,7 +3033,7 @@ def sources(db, skip):
         root = None if skip else build_root(directory, roots)
         if root and path.is_relative_to(root):
             continue
-        found.setdefault(path, set()).update(flags_of(entry))
+        found.setdefault(path, set()).update(flags)
     return found
 
 
@@ -3044,18 +3048,51 @@ CODE_FLAG = re.compile(r"-std=.+|-m(?!branch-protection|llvm|linker|macos|iphone
 CL_FLAG = re.compile(r"[-/](std|arch):\S+", re.I)
 
 
+def words_of(entry):
+    """A compile_commands.json entry's command."""
+    if "arguments" in entry:
+        return entry["arguments"]
+    # Windows: a backslash is a path's, but before a quote.
+    command = re.sub(r'\\(?!")', r"\\\\", entry["command"]) if os.name == "nt" else entry["command"]
+    try:
+        return shlex.split(command)
+    except ValueError:
+        return command.split()
+
+
+def compiler_of(entry):
+    """The words before its first option: the compiler, and a launcher (ccache)."""
+    words = words_of(entry)
+    return tuple(words[:next((i for i, word in enumerate(words) if word.startswith("-")), 0)])
+
+
+# What __STDC_VERSION__ and __cplusplus say of each standard.
+STANDARDS = {"199901": "99", "201112": "11", "201710": "17", "202000": "23", "202311": "23",
+             "199711": "98", "201103": "11", "201402": "14", "201703": "17", "202002": "20", "202100": "23", "202302": "23"}
+
+
+@functools.cache
+def default_standard(compiler, c):
+    """The -std= a GCC or Clang takes when none is given: CMake leaves it out if it is the one
+    asked for. "" when it can't be known."""
+    if not compiler:
+        return ""
+    try:
+        done = subprocess.run([*compiler, "-dM", "-E", "-x", "c" if c else "c++", os.devnull],
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    macro = re.search(rf"#define {'__STDC_VERSION__' if c else '__cplusplus'} (\d+)L", done.stdout)
+    if done.returncode or not macro or macro[1] not in STANDARDS:
+        return ""
+    dialect = "c" if "#define __STRICT_ANSI__" in done.stdout else "gnu"
+    return f"-std={dialect}{'' if c else '++'}{STANDARDS[macro[1]]}"
+
+
 def flags_of(entry):
     """How a compile_commands.json entry is compiled: its -D, as <NAME> or <NAME>=<value>,
     without biga's own, and its CODE_FLAG ones (the last -std, as the compiler)."""
-    if "arguments" in entry:
-        words = entry["arguments"]
-    else:
-        # Windows: a backslash is a path's, but before a quote.
-        command = re.sub(r'\\(?!")', r"\\\\", entry["command"]) if os.name == "nt" else entry["command"]
-        try:
-            words = shlex.split(command)
-        except ValueError:
-            words = command.split()
+    words = words_of(entry)
     cl = bool(re.search(r"(^|[/\\])(clang-)?cl(\.exe)?$", words[0] if words else "", re.I))
     flags, standard = ("-D", "/D") if cl else ("-D",), ""
     found = set()
@@ -3198,8 +3235,8 @@ def cmd_migrate_check(p, args, rest):
     new_db = p.root / "compile_commands.json"
     if not new_db.is_file():
         die(f"no {new_db}: `biga build` writes it")
-    old = sources(args.old, None)
-    new = sources(new_db, p.root / ".build")
+    old = sources(args.old, None, standards=True)
+    new = sources(new_db, p.root / ".build", standards=True)
     # A file both compile (migrated in place) is in both lists, and pairs with itself.
     by_name = {}
     for side, paths in enumerate((old, new)):

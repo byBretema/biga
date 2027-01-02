@@ -23,7 +23,7 @@ keeps the ones it had.
 | Flag | Option | Default | |
 |---|---|---|---|
 | `--strict` | `BIGA_WARNINGS_AS_ERRORS` | `OFF` | Warnings are errors. |
-| `--warnings <level>` | `BIGA_WARNINGS` | `strict` | `baseline`: only `-Wall -Wextra -Wpedantic` (`/W4`), for code not ready for `strict`. |
+| `--warnings <level>` | `BIGA_WARNINGS` | `strict` | `baseline`: only `-Wall -Wextra -Wpedantic` (`/W4`), for code not ready for `strict`. In C, without `-Wpedantic`. |
 | `--asan` | `BIGA_ENABLE_ASAN` | `OFF` | Out-of-bounds access, use after free, leaks on Linux. |
 | `--ubsan` | `BIGA_ENABLE_UBSAN` | `OFF` | Undefined behaviour: overflow, bad casts, null access. |
 | `--tsan` | `BIGA_ENABLE_TSAN` | `OFF` | Data races. 5 to 15 times slower. |
@@ -188,7 +188,7 @@ biga_post_project()
 | Your default for a `BIGA_*` option | Before `biga_post_project()`. `-D` and `biga` flags still win. Set later, it has no effect, and configure warns. |
 | `BIGA_EXTRA_WARNINGS`: flags added after biga's, so they can also turn one off | Before the targets it is for: in the root, or in one target's `CMakeLists.txt` before its `biga_make_*`. |
 | `CMAKE_RUNTIME_OUTPUT_DIRECTORY`, `CMAKE_LIBRARY_OUTPUT_DIRECTORY`, `CMAKE_ARCHIVE_OUTPUT_DIRECTORY` | Before `biga_post_project()`. |
-| `CMAKE_INSTALL_RPATH` | Before `biga_post_project()`. |
+| `CMAKE_INSTALL_RPATH`, `CMAKE_BUILD_RPATH` | Before `biga_post_project()`. |
 | Variables a `find_package` needs | At the top of `cmake/biga/deps.cmake`. |
 | Other CMake variables biga sets, such as `CMAKE_CXX_VISIBILITY_PRESET` | After `biga_post_project()`. For LTO, use [biga's own settings](targets.md#lto). |
 | `CMAKE_CXX_EXTENSIONS`: the compiler's extensions to C++, off by default: [Compiler extensions](migrating.md#compiler-extensions) | Before or after `biga_post_project()`. |

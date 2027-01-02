@@ -6,8 +6,8 @@ for its own minor and, from 0.10, the one before it.
 
 ## 0.20.0
 
-From moving POCO, DuckDB, Bitcoin Core and Folly to biga (`reviews/poco.md`, `reviews/duckdb.md`,
-`reviews/bitcoin.md`, `reviews/folly.md`).
+From moving POCO, DuckDB, Bitcoin Core, Folly and OBS Studio to biga (`reviews/poco.md`, `reviews/duckdb.md`,
+`reviews/bitcoin.md`, `reviews/folly.md`, `reviews/obs.md`).
 
 Breaking:
 - A project's targets are in `targets/`, not `projects/`: it holds executables and libraries, not
@@ -27,6 +27,8 @@ Breaking:
   If you add yours with `target_sources`, nothing changes. `EXCLUDE` those of other processors.
 - `CMAKE_CXX_EXTENSIONS` set before `biga_post_project()` counts for your targets. Before, biga
   turned it off. Dependencies don't get it.
+- A `SHARED` library hides its C functions too, as it did with C++. If one that others use isn't marked,
+  linking says `undefined reference`: mark it with the library's macro, or `EXPORTS ALL`.
 
 Added:
 - `SOURCE_SUBDIR` in `biga_import_dependency`: a dependency whose `CMakeLists.txt` isn't at the root
@@ -50,6 +52,10 @@ Added:
 - The configure log says which generated headers an `INCLUDE_PREFIX .` library installs.
 
 Changed:
+- `--warnings baseline` has no `-Wpedantic` for C, where GNU's extensions are on.
+- In the build directory, a program or library also looks for shared libraries in its own directory, as when
+  installed: one opened by its name (`dlopen`) is found.
+- `verify_headers` says "maybe", and doesn't fail, for one of `PRIVATE_HEADERS` included inside an `#if`.
 - `biga init` in a directory with files says what it adds and changes before it asks. It edits only its
   lines of `CMakePresets.json`, and doesn't format the rest again.
 - "is NO_INSTALL, but installed targets need it" says through which libraries.
@@ -69,6 +75,10 @@ Changed:
   are paired by their content.
 
 Fixed:
+- `biga migrate-check` said that the C or C++ standard changed when one build didn't write it because it is
+  the compiler's default.
+- A generated header was taken for any library's: `verify_headers` could say to link one that has nothing to do
+  with it, and the log said that several libraries install it.
 - An installed `STATIC` library can have `$<COMPILE_ONLY:x>` in `PRIVATE_DEPS` when `x` isn't installed:
   nobody needs it.
 - A hardening flag that the project sets wins over biga's. Before, biga's `-fstack-protector-strong`

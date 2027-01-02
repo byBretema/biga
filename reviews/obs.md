@@ -9,7 +9,7 @@ headers. All its dependencies are the system's, and it has two scripting languag
 
 **Result**: it starts, loads the same 25 plugins, writes the same log, and records: an empty scene gives the same 12.8 MB
 file, byte by byte, as in the original build. The same files are installed, except those of the CMake package. A plugin of someone
-else builds against it without changes. No bug of biga stopped the migration, and none of these findings is high.
+else builds against it without changes. No bug of biga stopped the migration, and none of these findings is high. 1, 3, 4, 7, 8 and 9 are fixed in biga 0.20.0; 6 stays as it is.
 
 The CMake code went from 8,185 lines to 2,928, without the files only for macOS and the `Find` modules, which are OBS's in both.
 
@@ -67,7 +67,7 @@ The CMake code went from 8,185 lines to 2,928, without the files only for macOS 
 - **Linking with `--no-undefined` found three targets of OBS that don't link all they use**: libobs uses GLib and GObject,
   libobs-opengl Xlib, and the screen capture `libX11-xcb`. They work because something else loaded those first.
 - **`verify_headers` found** that who uses obs-frontend-api needs libobs too, which OBS's CMake doesn't say, a typo in `dvtcc.h` (`#defing`),
-  and five internal headers that only compile after another one.
+  and 16 headers that only compile after another one.
 - Forms, `moc` and the `.qrc` file needed nothing. The program's list of 394 files, written in 24, is now the directory, and what each option leaves out.
 - OBS's 36 `Find` modules work with `biga_find_dependency` as they are.
 - OBS runs from the build directory. The original needs a second copy of everything, `rundir/`.
@@ -82,11 +82,12 @@ The CMake code went from 8,185 lines to 2,928, without the files only for macOS 
 | Symbols of libobs, libobs-opengl, obs-frontend-api, obs-scripting | | the same |
 | Starts in a virtual screen, and its log | 25 of 27 plugins; `decklink` and `obs-nvenc` need their cards' libraries | the same lines |
 | `obs --startrecording`, x264 | 12.8 MB | the same bytes |
-| A plugin with `find_package(libobs)`, `obs-frontend-api`, `obs-websocket-api` | builds | builds |
+| A plugin with `find_package(libobs)`, `obs-frontend-api`, `obs-websocket-api`, each alone | builds | builds; also gives the targets of the whole package |
+| The same, asking for version 30 | refused | the same. My first version took it: a mistake of the migration, fixed |
 | `pkg-config libobs obs-frontend-api` | | the same flags |
 | `obs-x264-test` | passes | passes |
 | The 4 test programs of libobs, with cmocka | not tried | pass |
-| `verify_headers` | | 5 headers fail, as said above, and libobs for findings 8 and 9 |
+| `verify_headers` | | 16 of OBS's headers need others before them: 5 of its shared libraries, as said above, and 11 of libobs, seen once biga had findings 8 and 9 fixed |
 | Configure, from nothing | 6.2 s | 6.5 s |
 | Clean build, 4 cores, no cache | 240 s | 235 s (each measured once) |
 

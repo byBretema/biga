@@ -1541,7 +1541,10 @@ function(__biga_verify_deps out target name headers private_headers generated pu
   if(NOT headers MATCHES "[^;]" OR NOT (public OR private OR generated))
     return()
   endif()
-  set(lines "name|${name}\nroot|${CMAKE_CURRENT_BINARY_DIR}/biga_include\n")
+  set(lines "name|${name}\nroot|${CMAKE_CURRENT_BINARY_DIR}/biga_include\ngenerated_dir|${BIGA_GENERATED_DIR}\n")
+  # Whose each generated header is: its own, then below the deps'.
+  string(APPEND lines "made|${PROJECT_NAME}::${name}|$<TARGET_PROPERTY:${target},__biga_generated_dir>|"
+    "$<JOIN:$<FILTER:$<TARGET_PROPERTY:${target},SOURCES>,INCLUDE,/biga_generated/>,|>\n")
   set(implicit ${CMAKE_C_IMPLICIT_INCLUDE_DIRECTORIES} ${CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES})
   list(REMOVE_DUPLICATES implicit)
   foreach(dir IN LISTS implicit)
@@ -1568,6 +1571,10 @@ function(__biga_verify_deps out target name headers private_headers generated pu
       endif()
       string(APPEND lines "$<$<TARGET_EXISTS:${link}>:${kind}|${dep}|"
         "$<JOIN:$<TARGET_PROPERTY:${link},INTERFACE_INCLUDE_DIRECTORIES>,|>>\n")
+      if(dep MATCHES "^${PROJECT_NAME}::")
+        string(APPEND lines "$<$<TARGET_EXISTS:${link}>:made|${dep}|$<TARGET_PROPERTY:${link},__biga_generated_dir>|"
+          "$<JOIN:$<FILTER:$<TARGET_PROPERTY:${link},SOURCES>,INCLUDE,/biga_generated/>,|>>\n")
+      endif()
     endforeach()
   endforeach()
   set(file "${CMAKE_CURRENT_BINARY_DIR}/biga_verify/${target}.$<CONFIG>.deps")

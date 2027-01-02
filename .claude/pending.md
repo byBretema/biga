@@ -10,6 +10,12 @@ done (the CHANGELOG has it then).
 - **Real projects**: moving the user's own projects to biga. What fails there goes before new features.
 
 ## Later
+- **Less reading of dependencies' CMake**: about 970 lines of regexes read their `install()`, `find_package()`,
+  `option()` and variables, as CMake has no way to ask for them while it configures. Slow it isn't (Folly: 3% of a first
+  configure, 5% of the next), but fragile. Not in the middle of the migrations (the user). Ideas: drop the evaluation of
+  `if()` (`__biga_track_if`, `__biga_ifs_off`), which only helps a message; a rule, names yes, logic no; try taking the
+  `install()` calls as they run. And `__biga_cxx_modules` walks every target's links when no target has modules: 28% of
+  Folly's second configure.
 - **Deploy**: biga runs the steps after the build that each system needs, as an orchestrator: `windeployqt`,
   Inno Setup, signing of binaries, and the macOS app (copy its libraries, sign it). The user's idea: plan first.
 - **Emscripten**: three of eight projects (POCO, ImHex, DuckDB) build for the web. Nothing in biga covers it.

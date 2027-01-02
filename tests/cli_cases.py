@@ -11,6 +11,7 @@ Things biga did wrong once, in projects made in <dir>:
 - biga self update says when a release may break projects."""
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -337,6 +338,19 @@ assert "Every C++ source: -std=gnu++17 in the old build, -std=c++23 in the new o
 assert "net/ (1 sources)" in out and out.count("-msse4.2") == 1 and "branch" not in out, out
 cl = {"command": "cl.exe /std:c++17 /DA -std:c++20 /arch:AVX2 -mfoo a.cpp"}
 assert biga_cli.flags_of(cl) == {"A", "-std:c++20", "/arch:AVX2"}, biga_cli.flags_of(cl)
+
+# One that CMake leaves out, as it is the compiler's own, is the same standard.
+if cc := shutil.which("gcc") or shutil.which("clang"):
+    own = biga_cli.default_standard((cc,), True)
+    assert re.fullmatch(r"-std=gnu\d\d", own), own
+    sides = []
+    for name, flags in (("with", own), ("without", ""), ("other", "-std=gnu99")):
+        (unity / f"{name}.json").write_text(json.dumps([
+            {"directory": str(unity / ".build"), "file": str(unity / "c.c"), "command": f"{Path(cc).as_posix()} {flags} -c c.c"}]))
+        sides.append(biga_cli.sources(unity / f"{name}.json", None, standards=True)[(unity / "c.c").resolve()])
+    assert sides[0] == sides[1] == {own} and sides[2] == {"-std=gnu99"}, sides
+assert biga_cli.default_standard((), True) == biga_cli.default_standard(("no-such-compiler",), False) == ""
+assert biga_cli.compiler_of({"command": "ccache /usr/bin/cc -c a.c"}) == ("ccache", "/usr/bin/cc")
 
 url = "https://github.com/me/biga"
 for mine, tag, says in (("0.5.1", "v0.6.0", "in 0.x"), ("0.5.1", "v1.0.0", "a major release"), ("1.2.0", "v2.0.0", "a major release"),

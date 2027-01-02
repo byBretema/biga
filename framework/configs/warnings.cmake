@@ -66,7 +66,8 @@ function(__biga_setup_warnings project_name)
 
   if(BIGA_WARNINGS STREQUAL "baseline")
     set(MSVC_WARNINGS /W4 /permissive-)
-    set(COMMON_WARNINGS -Wall -Wextra -Wpedantic)
+    # Not for C: its GNU extensions are on there.
+    set(COMMON_WARNINGS -Wall -Wextra $<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-Wpedantic>)
     set(GCC_WARNINGS "")
   endif()
 

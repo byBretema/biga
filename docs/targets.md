@@ -220,6 +220,8 @@ nothing is hidden by default and it links anyway; exceptions are the usual ones.
   set_target_properties(${BIGA_TARGET} PROPERTIES CXX_VISIBILITY_PRESET default VISIBILITY_INLINES_HIDDEN OFF)
   ```
 
+  For C code, `C_VISIBILITY_PRESET default`.
+
 With `EXPORTS ALL`, Windows DLLs export all functions, but not global variables: those
 still need a macro.
 
@@ -587,7 +589,8 @@ Headers with inline code aren't compiled on their own, as another header include
 `.ipp`, `.tpp` and `.tcc`, and those whose name ends in `-inl.h`.
 
 When biga can't be sure, the line starts with `maybe:` and gives the reason: a header
-includes a macro, imports a module, or includes the library inside an `#if`. It is said
+includes a macro, imports a module, or includes the library inside an `#if`. Also for a header of
+`PRIVATE_HEADERS` inside an `#if`: it may be for another system. It is said
 once, not at every run, so you can ignore it if it's fine.
 
 Headers in the directories that the compiler always searches, such as `/usr/include`, don't
@@ -822,6 +825,14 @@ installed, unless `PRIVATE_HEADERS` names them. The others aren't installed (wit
 biga_make_lib(util SHARED PRIVATE_HEADERS config.hpp)
 configure_file(version.hpp.in "${BIGA_GENERATED_DIR}/myproj/util/version.hpp")   # installed
 configure_file(config.hpp.in "${BIGA_GENERATED_DIR}/myproj/util/config.hpp")     # not installed
+```
+
+If several libraries have `INCLUDE_PREFIX .`, biga can't tell whose a header is, and each installs it.
+Add it to its library's sources, and it goes with that one alone:
+
+```cmake
+configure_file(config.h.in "${BIGA_GENERATED_DIR}/config.h")
+target_sources(${BIGA_TARGET} PRIVATE "${BIGA_GENERATED_DIR}/config.h")
 ```
 
 The install takes what is in that directory. If you rename a generated header, the old one is
