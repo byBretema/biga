@@ -191,7 +191,7 @@ biga_post_project()
 | `CMAKE_INSTALL_RPATH` | Before `biga_post_project()`. |
 | Variables a `find_package` needs | At the top of `cmake/biga/deps.cmake`. |
 | Other CMake variables biga sets, such as `CMAKE_CXX_VISIBILITY_PRESET` | After `biga_post_project()`. For LTO, use [biga's own settings](targets.md#lto). |
-| `CMAKE_CXX_EXTENSIONS`: the compiler's extensions to C++, off by default: [Compiler extensions](migrating.md#compiler-extensions) | After `biga_post_project()`. |
+| `CMAKE_CXX_EXTENSIONS`: the compiler's extensions to C++, off by default: [Compiler extensions](migrating.md#compiler-extensions) | Before or after `biga_post_project()`. |
 | `CPACK_*` | Before `biga_setup_export()`. |
 | One target | After its `biga_make_*`, with [`${BIGA_TARGET}`](targets.md#changing-a-target-further). |
 
@@ -283,7 +283,7 @@ uses yours, and biga keeps the others. The configure log says it:
 ## Formatting
 
 ```sh
-biga fmt            # clang-format over targets/, tests/ and examples/
+biga fmt            # clang-format over targets/, tests/, examples/ and benchmarks/
 biga fmt --check    # fails on unformatted files (CI)
 ```
 

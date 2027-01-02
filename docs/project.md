@@ -66,6 +66,7 @@ targets/<name>/      one target per directory: an executable or a library
 tests/*.cpp           one test per file, tests/common/ shared
 tests/test_<name>/    a test with its own files or dependencies
 examples/*.cpp        one program per file, not installed
+benchmarks/*.cpp      the same, to measure (biga new <name> --benchmark)
 .github/workflows/    CI with GCC and Clang
 
 .build/  .deps/  .install/  .cache/     generated, ignored by git
@@ -216,7 +217,7 @@ This covers:
 
 - **Functions and their keywords**: `biga_pre_project`, `biga_post_project`,
   `biga_make_exe`, `biga_make_lib`, `biga_make_test`, `biga_make_tests`, `biga_make_manual_test`,
-  `biga_make_examples`,
+  `biga_make_examples`, `biga_make_benchmarks`,
   `biga_setup_testing`, `biga_setup_export`, `biga_import_dependency`,
   `biga_find_dependency`, `biga_import_prebuilt`, `biga_dep_source_dir`,
   `biga_runtime_files`, `biga_glob`, `biga_add_legacy` and the

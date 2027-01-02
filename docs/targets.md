@@ -9,6 +9,7 @@ biga new app              # an executable
 biga new util --lib       # a shared library (--static, --header and --module: other kinds)
 biga new util --test      # a test, tests/test_util.cpp
 biga new hello --example  # a program that shows how to use it, examples/hello.cpp
+biga new speed --benchmark # a program that measures it, benchmarks/speed.cpp
 ```
 
 Its `CMakeLists.txt` is usually one line. Every source file in the directory is
@@ -265,6 +266,7 @@ it links to itself, so they can't conflict with another copy in the program.
 | Inline code that headers include | `.inl .ipp .tpp .tcc` |
 | C++20 modules | `.cppm .ixx .ccm .cxxm`: see [C++20 modules](#c20-modules) |
 | Objective-C++ and Objective-C, on macOS only | `.mm .m` |
+| Assembly, if the project enables it | `.S .s`: see [Assembly](#assembly) |
 | Windows resources, on Windows only | `.rc` (icon, version info) |
 | Qt resources, if the project finds Qt | `.qrc`: see [Qt](#qml-resources-and-shaders) |
 
@@ -279,6 +281,29 @@ biga_make_lib(osc STATIC EXCLUDE samples *_test.cpp)
 
 A second `CMakeLists.txt` inside a target's directory is an error, unless its
 directory is excluded.
+
+### Assembly
+
+`.S` and `.s` files are compiled like a `.cpp` if the project enables the language:
+
+```cmake
+project(myproj VERSION 0.1.0 LANGUAGES C CXX ASM)
+```
+
+Without `ASM` there, CMake ignores them. biga warns, with their names.
+
+An assembly file is for one processor, and often for one system. Leave out the others with
+`EXCLUDE`, or put `#if defined(__x86_64__)` or the like around their content, as a `.S` goes
+through the preprocessor.
+
+Visual Studio's compiler doesn't understand `.S`. biga leaves them out there, and says so. Nor does
+it compile `.asm` files, on any system: they can be for MASM or for NASM. Enable yours
+and add them:
+
+```cmake
+enable_language(ASM_MASM)
+target_sources(${BIGA_TARGET} PRIVATE fast.asm)   # after biga_make_*
+```
 
 ### Files of one system
 
@@ -475,6 +500,25 @@ A header there is for all of them. An example with more files gets a directory,
 `examples/<name>/`, with `biga_make_exe(<name> NO_INSTALL ...)` in its `CMakeLists.txt`, and an
 `add_subdirectory(<name>)` in `examples/CMakeLists.txt`.
 
+## Benchmarks
+
+Programs that measure your code go in `benchmarks/`. They work as the
+[examples](#examples) do: one program for each source file, which is never installed.
+
+```sh
+biga new speed --benchmark        # benchmarks/speed.cpp
+biga link util benchmarks         # what they all link
+biga run --preset release speed
+```
+
+```cmake
+biga_make_benchmarks(DEPS myproj::util benchmark::benchmark)
+```
+
+`biga run` says so when a benchmark is a debug build, as its times say little. If you use a
+library such as Google Benchmark, `biga add google/benchmark --dev` adds it: a parent project
+doesn't fetch it.
+
 ## Testing unexported code
 
 Test a library through its public API by default. It is what its users call, and
@@ -538,6 +582,9 @@ wrong list:
   don't need it.
 - In `PRIVATE_DEPS`, but a public header includes it. That header doesn't compile for
   users of your library: `biga link fmt util` moves it to `DEPS`.
+
+Headers with inline code aren't compiled on their own, as another header includes them: `.inl`,
+`.ipp`, `.tpp` and `.tcc`, and those whose name ends in `-inl.h`.
 
 When biga can't be sure, the line starts with `maybe:` and gives the reason: a header
 includes a macro, imports a module, or includes the library inside an `#if`. It is said

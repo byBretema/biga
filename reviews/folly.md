@@ -1,6 +1,6 @@
 # Review: Folly moved to biga
 
-biga 0.20.0 (not released yet), Folly `52859f4` (v2026.12.28.00). Linux only: GCC 13 and Clang 18. Nothing in biga was changed for it.
+biga 0.20.0 (not released yet), Folly `52859f4` (v2026.12.28.00). Linux only: GCC 13 and Clang 18. The nine findings are solved in biga since: [below](#solved).
 The migrated code is in the private repository `biga-migrations`, `folly/`.
 
 Folly is Facebook's C++ library: 371 sources in one static library, 1,050 installed headers, and about 290 test programs of
@@ -58,6 +58,22 @@ and 1,100 in `cmake/`. Most of those are Folly's own: its checks of the system, 
    alone: Google's naming, used in many projects. biga already leaves out `.inl`, `.ipp`, `.tpp` and `.tcc`. The other 23 are real: 13 need Python, and 10
    have other reasons. They hide among the 73.
 
+### Solved
+
+| Finding | In biga now |
+|---|---|
+| 1 | Each different set of libraries is looked at once. Folly configures in 8 seconds. A test counts the commands that biga runs for a project, and for one twice as big |
+| 2 | A name that a macro puts together isn't taken for a target, and the empty item of a `foreach` counts. The three lines of the project are gone |
+| 3 | The migration guide has the way used here: one library, and the old names in a `.cmake` file. Two libraries in one directory stop configure; before, they built and didn't install |
+| 4 | `.S` and `.s` files are compiled if `project()` has `ASM`, and there is a warning if it doesn't. Here `memcpy.S` and `memset.S` come in by themselves. Those of `external/` are for 11 processors and systems, so they are in `EXCLUDE`, and Folly's own CMake chooses |
+| 5 | `biga migrate-check` compares `-std` and the processor's options too |
+| 6 | `benchmarks/`, with `biga_make_benchmarks` and `biga new <name> --benchmark`. `biga run` warns about one in a debug build |
+| 7 | A warning with the dependency's name, the condition that isn't met and the option that would change it. lz4's is right. gflags' is near: it says `INSTALL_STATIC_LIBS`, and it is `GFLAGS_INSTALL_STATIC_LIBS` |
+| 8 | Set before `biga_post_project()`, it counts, for the project's own targets only |
+| 9 | `verify_headers` leaves out the headers whose name ends in `-inl.h` |
+
+With these changes the generated build of Folly is the same, and it installs the same files.
+
 ### Out of biga's reach
 
 - **gflags' package gives its targets without `gflags::`**, unless whoever calls it asks for them. glog and Folly link `gflags::`, so
@@ -101,7 +117,7 @@ and 1,100 in `cmake/`. Most of those are Folly's own: its checks of the system, 
 | Configure, the second time | 7 s | 157 s; 8 s with finding 1 solved |
 | `verify_headers` | | 96 headers fail (finding 9) |
 
-Everything was built with the copy of biga that has finding 1 solved. With biga as it is, the generated build is the same.
+Everything was built with the copy of biga that had finding 1 solved. With biga as it was, the generated build is the same.
 
 ## Not checked
 

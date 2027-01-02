@@ -220,8 +220,10 @@ man pages. A license there stays: biga knows it by its file's name.
 ### "requires target ... that is not in any export set"
 
 CMake prints this when a dependency of an installed library has no install rules.
-Many libraries turn them off when they are built inside another project. To fix it,
-do one of these:
+Many libraries turn them off when they are built inside another project. If biga can tell why,
+it warns before, with the dependency's name, the condition in its CMake that isn't met, and the
+option that would change it. It reads the dependency's CMake files without running them, so it can be
+wrong. To fix it, do one of these:
 
 - Turn the rules on with the dependency's own switch, for example
   `OPTIONS FMT_INSTALL=ON`. `biga link` finds it and adds it for you, when it is what

@@ -1,7 +1,12 @@
 # Defaults for own targets (included after deps).
 
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
+# Not if the project set them, before biga_post_project() too: kept from its deps till here.
+if(DEFINED __biga_own_extensions)
+  set(CMAKE_CXX_EXTENSIONS ${__biga_own_extensions})
+elseif(NOT DEFINED CACHE{CMAKE_CXX_EXTENSIONS})
+  set(CMAKE_CXX_EXTENSIONS OFF)
+endif()
 
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)

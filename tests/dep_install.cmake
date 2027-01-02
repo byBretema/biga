@@ -10,7 +10,9 @@
 # inside it has one, which the project's looks for. An OBJECT library's code is in what
 # has it in its DEPS, itself or by a header-only lib, and in no one else.
 # Programs it installs through a function or macro of its own are built too, and
-# run from the install with its shared libs, one of which uses another.
+# run from the install with its shared libs, one of which uses another. So are the
+# libs of a macro that puts their name together, and those of a foreach() with an empty
+# item (foreach(suffix IN ITEMS "" _more)).
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${WORK}")
 find_program(GIT git REQUIRED)
@@ -24,6 +26,9 @@ target_include_directories(both PUBLIC \"\$<BUILD_INTERFACE:\${CMAKE_CURRENT_SOU
 add_library(both_static STATIC both.cpp)
 add_library(never STATIC never.cpp)
 set(kind static)
+set(code \"
+  if (__builtin_expect(1, 1)) { return 0; }
+\") # C code: no if() of CMake
 set(LIBS both both_\${kind}) # install(TARGETS never)
 include(GNUInstallDirs)
 install(TARGETS \${LIBS} EXPORT both-targets
@@ -71,6 +76,11 @@ foreach(t IN ITEMS loop loop_\${kind})
   install(TARGETS both_\${t} DESTINATION lib)
 endforeach()
 include(cmake/rules.cmake)
+foreach(suffix IN ITEMS \"\" _more)
+  add_library(both_empty\${suffix} STATIC both.cpp)
+  install(TARGETS both_empty\${suffix} DESTINATION lib)
+endforeach()
+both_named(both made)
 add_library(both_off EXCLUDE_FROM_ALL STATIC never.cpp)
 if(BOTH_OFF)
   install(TARGETS both_off DESTINATION lib)
@@ -100,6 +110,10 @@ macro(both_install)
   if(BOTH_BUILD_INSTALL)
     install(\${ARGN})
   endif()
+endmacro()
+macro(both_named first second)
+  add_library(\"\${first}_\${second}\" STATIC both.cpp)
+  install(TARGETS \"\${first}_\${second}\" DESTINATION lib)
 endmacro()
 function(both_programs)
   install(TARGETS \${ARGN} RUNTIME DESTINATION bin)
@@ -131,13 +145,13 @@ set(ENV{BIGA_DEPS_DIR} "${WORK}/deps")
 foreach(args "-S;${src};-B;${WORK}/build;-G;Ninja;-D;CMAKE_BUILD_TYPE=Debug;-D;BIGA_DIR=${BIGA_DIR};-D;BIGA_DEPS_DIR=${WORK}/deps;-D;BIGA_DEPS_LOCK=;-D;CMAKE_INSTALL_PREFIX=${WORK}/install"
     "--build;${WORK}/build" "--build;${WORK}/build;--target;both_same;both_app" "--install;${WORK}/build")
   execute_process(COMMAND "${CMAKE_COMMAND}" ${args} OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
-  if(rc OR out MATCHES "does nothing")
+  if(rc OR out MATCHES "does nothing|doesn.t install its")
     message(FATAL_ERROR "cmake ${args} failed:\n${out}")
   endif()
 endforeach()
 file(GLOB_RECURSE installed RELATIVE "${WORK}/install" "${WORK}/install/*")
 foreach(file "both_static\\.(a|lib)" "bin/both_tool" "both\\.(so|dll|dylib)"
-    both_below both_loop\\. both_loop_static both_helped_one both_included "share/both/both\\.txt" "share/doc/[^;]*COPYING\\.txt")
+    both_below both_loop\\. both_loop_static both_helped_one both_included "both_empty\\." both_empty_more both_made "share/both/both\\.txt" "share/doc/[^;]*COPYING\\.txt")
   if(NOT installed MATCHES "${file}")
     message(FATAL_ERROR "${file} not installed: ${installed}")
   endif()

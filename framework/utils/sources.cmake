@@ -18,6 +18,13 @@ set(__biga_header_exts hpp hh hxx h ${__biga_inline_exts})
 # sources. The extensions CMake knows as C++, but c++m (a glob's +).
 set(__biga_module_exts cppm ixx ccm cxxm)
 list(JOIN __biga_inline_exts "|" __biga_inline_ext_regex)
+# -inl.h: Google's name for them.
+set(__biga_inline_ext_regex "(\\.(${__biga_inline_ext_regex})|-inl\\.(h|hh|hpp|hxx))$")
+# Assembly: sources when the project enables its language (__biga_asm_sources).
+set(__biga_asm_exts S s)
+
+# A project's dirs with code of its own.
+set(__biga_code_dirs targets tests examples benchmarks)
 
 # file(GLOB_RECURSE) patterns: every extension of ARGN under each of `dirs`.
 function(__biga_ext_patterns out dirs)

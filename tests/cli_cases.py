@@ -325,6 +325,19 @@ for root, place in ((here, "targets/{}/init.cpp"), (there, "src/{}/init.cpp")):
 out = run("migrate-check", str(there / "compile_commands.json"), cwd=here)
 assert "2 sources in both builds" in out and "LOST" in out and "Only" not in out, out
 
+# The standard and the processor's options too: one that all the sources have, once.
+flags = {here: "-std=c++23 -mbranch-protection=standard", there: "-std=gnu++17"}
+for root in (here, there):
+    db = json.loads((root / "compile_commands.json").read_text())
+    for i, entry in enumerate(db):
+        entry["command"] += f" {flags[root]}{' -msse4.2' if root == there and i == 0 else ''}"
+    (root / "compile_commands.json").write_text(json.dumps(db))
+out = run("migrate-check", str(there / "compile_commands.json"), cwd=here)
+assert "Every C++ source: -std=gnu++17 in the old build, -std=c++23 in the new one" in out and out.count("-std=") == 2, out
+assert "net/ (1 sources)" in out and out.count("-msse4.2") == 1 and "branch" not in out, out
+cl = {"command": "cl.exe /std:c++17 /DA -std:c++20 /arch:AVX2 -mfoo a.cpp"}
+assert biga_cli.flags_of(cl) == {"A", "-std:c++20", "/arch:AVX2"}, biga_cli.flags_of(cl)
+
 url = "https://github.com/me/biga"
 for mine, tag, says in (("0.5.1", "v0.6.0", "in 0.x"), ("0.5.1", "v1.0.0", "a major release"), ("1.2.0", "v2.0.0", "a major release"),
                         ("0.5.1", "v0.5.2", ""), ("0.5.1", "v0.4.0", ""), ("1.2.0", "v1.3.0", ""), ("0.5.1", "main", "")):

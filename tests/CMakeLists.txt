@@ -127,9 +127,11 @@ if(uv_exe)
     -P "${CMAKE_CURRENT_SOURCE_DIR}/run_only_exe.cmake")
   set_tests_properties(biga_cli_run_only_exe PROPERTIES FIXTURES_REQUIRED biga_cli
     PASS_REGULAR_EXPRESSION "biga run without a name: checked")
-  add_test(NAME biga_cli_examples COMMAND ${CMAKE_COMMAND} -D "BIGA=${biga_cli}" -D "TEMPLATE=${repo}/template"
-    -D "BIGA_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/examples" -P "${CMAKE_CURRENT_SOURCE_DIR}/examples.cmake")
-  set_tests_properties(biga_cli_examples PROPERTIES FIXTURES_REQUIRED biga_cli PASS_REGULAR_EXPRESSION "examples: checked")
+  foreach(kind example benchmark)
+    add_test(NAME biga_cli_${kind}s COMMAND ${CMAKE_COMMAND} -D "BIGA=${biga_cli}" -D "TEMPLATE=${repo}/template" -D KIND=${kind}
+      -D "BIGA_DIR=${repo}/framework" -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/${kind}s" -P "${CMAKE_CURRENT_SOURCE_DIR}/examples.cmake")
+    set_tests_properties(biga_cli_${kind}s PROPERTIES FIXTURES_REQUIRED biga_cli PASS_REGULAR_EXPRESSION "${kind}s: checked")
+  endforeach()
   # In the shells there are.
   add_test(NAME biga_cli_completions COMMAND ${CMAKE_COMMAND} -D "BIGA=${biga_cli}"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/completions" -P "${CMAKE_CURRENT_SOURCE_DIR}/completions.cmake")
@@ -673,6 +675,13 @@ add_test(NAME target_cases
   COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
     -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/target_cases" -P "${CMAKE_CURRENT_SOURCE_DIR}/target_cases.cmake")
 set_tests_properties(target_cases PROPERTIES PASS_REGULAR_EXPRESSION "target cases: checked")
+foreach(name target_rules configure_steps)
+  string(REPLACE "_" " " said ${name})
+  add_test(NAME ${name}
+    COMMAND ${CMAKE_COMMAND} -D "TEMPLATE=${repo}/template" -D "BIGA_DIR=${repo}/framework"
+      -D "WORK=${CMAKE_CURRENT_BINARY_DIR}/${name}" -P "${CMAKE_CURRENT_SOURCE_DIR}/${name}.cmake")
+  set_tests_properties(${name} PROPERTIES PASS_REGULAR_EXPRESSION "${said}: checked")
+endforeach()
 
 # An installed library's package, for who uses it, and what a migrated one keeps.
 add_test(NAME library_users

@@ -51,6 +51,11 @@ macro(biga_pre_project)
   include(${__biga_base_dir}/utils/dep_cache.cmake)
   __biga_stash_dep_caches()
 
+  # A parent's isn't this project's: one set from here on is.
+  if(NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    unset(CMAKE_CXX_EXTENSIONS)
+  endif()
+
   # For biga (the CLI): preset, build dir, biga dir. Before project():
   # PROJECT_IS_TOP_LEVEL isn't set yet.
   if(BIGA_ACTIVE_PRESET AND CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
@@ -106,6 +111,13 @@ macro(biga_post_project)
 
   # Inherited from a parent biga project; would block dep fetches. Set again at the end.
   unset(CMAKE_DISABLE_SOURCE_CHANGES)
+
+  # Own targets only, as the C++ standard: put back after the deps (configs/defaults.cmake).
+  unset(__biga_own_extensions)
+  if(DEFINED CMAKE_CXX_EXTENSIONS AND NOT DEFINED CACHE{CMAKE_CXX_EXTENSIONS})
+    set(__biga_own_extensions ${CMAKE_CXX_EXTENSIONS})
+  endif()
+  unset(CMAKE_CXX_EXTENSIONS)
 
   include(${__biga_base_dir}/utils/scaffolding.cmake)
 
@@ -169,10 +181,12 @@ macro(biga_post_project)
   # Objective-C++/C sources are globbed on Apple only (utils/sources.cmake):
   # their languages, when the project has some. File scope only, so here.
   if(APPLE)
-    file(GLOB_RECURSE __objcxx "${PROJECT_SOURCE_DIR}/targets/*.mm" "${PROJECT_SOURCE_DIR}/tests/*.mm"
-      "${PROJECT_SOURCE_DIR}/examples/*.mm")
-    file(GLOB_RECURSE __objc "${PROJECT_SOURCE_DIR}/targets/*.m" "${PROJECT_SOURCE_DIR}/tests/*.m"
-      "${PROJECT_SOURCE_DIR}/examples/*.m")
+    set(__code_dirs ${__biga_code_dirs})
+    list(TRANSFORM __code_dirs PREPEND "${PROJECT_SOURCE_DIR}/")
+    __biga_ext_patterns(__objcxx "${__code_dirs}" mm)
+    __biga_ext_patterns(__objc "${__code_dirs}" m)
+    file(GLOB_RECURSE __objcxx ${__objcxx})
+    file(GLOB_RECURSE __objc ${__objc})
     if(__objcxx)
       enable_language(OBJCXX)
       biga_log_status("Compiler for Objective-C++ -> ${CMAKE_OBJCXX_COMPILER_ID} ${CMAKE_OBJCXX_COMPILER_VERSION}")
@@ -252,7 +266,7 @@ endmacro()
 # by its subdirs. Every other __ variable biga_post_project() set is dropped,
 # but not those the project's cmake/biga/deps.cmake set.
 set(__biga_state
-  __biga_multi_config __biga_cxx_std __biga_header_exts __biga_source_exts __biga_inline_ext_regex __biga_module_exts
+  __biga_multi_config __biga_cxx_std __biga_header_exts __biga_source_exts __biga_asm_exts __biga_inline_ext_regex __biga_module_exts
   __biga_origin __biga_default_rpath __biga_lto __biga_thinlto_cache __biga_ccache __biga_cache_launcher __biga_linker_flag __biga_msvc_debug_format
   __biga_clang_tidy __biga_cov_backend __biga_cov_compile __biga_cov_link __biga_cov_tools
   __biga_hardening_compile __biga_hardening_link __biga_stl_assertions __biga_san_clang_cl __biga_san_flags

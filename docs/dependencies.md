@@ -57,7 +57,7 @@ name. Without a terminal, as in CI, it doesn't ask: it fails and lists the names
   `@<version>`.
 - A library without CMake is added for its headers, from `include/` or the root.
   `--include-dir` changes the directory.
-- `--dev` is for a library that only your tests or examples use:
+- `--dev` is for a library that only your tests, examples or benchmarks use:
   [Only for tests](#only-for-tests).
 - For `OPTIONS` or other keywords, edit the block afterwards.
 
@@ -343,13 +343,13 @@ With `BIGA_DEPS_CACHE`, a library built in the cache isn't checked.
 | `PACKAGE` | Its `find_package` name, if it isn't the part before `::`. |
 | `COMPONENTS` | The components that your project's package asks it for, if `find_package` needs them named: [Dependencies in the package](install.md#a-dependency-that-needs-its-components-named). |
 | `INSTALL_HEADERS` | biga installs its headers, instead of running its install rules. With directories or files after it, only those and what they include: `INSTALL_HEADERS Eigen unsupported`. For header-only libraries. |
-| `DEV` | Only your `tests/` and `examples/` use it: [Only for tests](#only-for-tests). |
+| `DEV` | Only your `tests/`, `examples/` and `benchmarks/` use it: [Only for tests](#only-for-tests). |
 | `CACHE` | `OFF`: built in your project, not [once per machine](#build-dependencies-once). |
 | `DUPLICATE_OK` | No warning if several shared libraries have a copy of it, whoever links it: [One copy per shared lib](targets.md#one-copy-per-shared-lib). |
 
 ### Only for tests
 
-`biga add catchorg/Catch2 --dev` adds a library that only your tests or examples use:
+`biga add catchorg/Catch2 --dev` adds a library that only your tests, examples or benchmarks use:
 
 ```cmake
 biga_import_dependency(Catch2::Catch2WithMain
@@ -735,7 +735,7 @@ biga_make_exe(app DEPS Qt6::Widgets Qt6::Network OpenSSL::SSL)
 | `VERSION` | Minimum version. |
 | `COMPONENTS` | `find_package` components. |
 | `COMPILERS` | Minimum compiler versions, as in `biga_import_dependency`. |
-| `DEV` | Only your `tests/` and `examples/` use it: [Only for tests](#only-for-tests). |
+| `DEV` | Only your `tests/`, `examples/` and `benchmarks/` use it: [Only for tests](#only-for-tests). |
 | `OPTIONAL` | If it isn't found, go on without the target. Check with `if(TARGET ...)`. |
 
 A `Find<package>.cmake` of your own works too, if it makes a target. Add its directory to `CMAKE_MODULE_PATH` in

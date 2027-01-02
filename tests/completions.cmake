@@ -7,13 +7,13 @@ set(src "${WORK}/my project")
 file(WRITE "${src}/cmake/biga/internal/biga.cmake" "")
 file(WRITE "${src}/cmake/biga/deps.cmake" "biga_import_dependency(fmt::fmt\n  GITHUB fmtlib/fmt\n  TAG 1)\n  biga_find_dependency( Qt6::Core )\n")
 file(WRITE "${src}/.build/active_preset" "debug\n${src}/.build/debug\n${src}\n")
-file(WRITE "${src}/.build/debug/biga_targets.txt" "exe app\nlib util SHARED myproj_util\ntest test_util\nexample hello\n")
+file(WRITE "${src}/.build/debug/biga_targets.txt" "exe app\nlib util SHARED myproj_util\ntest test_util\nexample hello\nbenchmark speed\n")
 file(MAKE_DIRECTORY "${src}/targets/app")
 
 set(cases
   "biga vend|vendor"
-  "biga run |app hello test_util"
-  "biga build |app hello test_util util"
+  "biga run |app hello speed test_util"
+  "biga build |app hello speed test_util util"
   "biga test |test_util"
   "biga build --asa|--asan"
   "biga build --warnings |baseline strict"

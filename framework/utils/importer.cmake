@@ -33,7 +33,7 @@
 #   CACHE OFF        with BIGA_DEPS_CACHE: built in the project, as without it, its
 #                    sources in BIGA_DEPS_DIR (to edit or debug them, or when it
 #                    can't be built apart)
-#   DEV              for tests/ and examples/ only: skipped when the project is
+#   DEV              for tests/, examples/ and benchmarks/ only: skipped when the project is
 #                    inside another one; targets/ can't use it
 #   DUPLICATE_OK     a copy in each shared lib linking it is fine (no state to
 #                    share): no end-of-configure warning about it
@@ -667,7 +667,7 @@ endmacro()
 # data): copied into the runtime output dir (bin/, bin/<config>/ with
 # multi-config generators) at build, when changed, and
 # installed into bin/ if the dir's target is: not a test's, a NO_INSTALL
-# target's, nor those of tests/ and examples/ without a target of the dir's
+# target's, nor those of tests/, examples/ and benchmarks/ without a target of the dir's
 # (__biga_install_runtime). A dir goes as a whole (bin/<dir>/), its files tracked
 # at configure: an added file needs no reconfigure by hand. In another project,
 # installed only with <project>_INSTALL ON, as biga_setup_export.
@@ -786,7 +786,7 @@ function(__biga_install_runtime dest files dirs)
     endif()
   else()
     file(RELATIVE_PATH rel "${PROJECT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}")
-    if(rel MATCHES "^(tests|examples)(/|$)")
+    if(rel MATCHES "^(tests|examples|benchmarks)(/|$)")
       return()
     endif()
   endif()
@@ -1003,7 +1003,7 @@ function(__biga_check_dev target dep)
     set(own_targets "${PROJECT_SOURCE_DIR}/targets")
     cmake_path(IS_PREFIX own_targets "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE inside)
     if(inside)
-      biga_log_fatal("${target} uses ${dep}, which is DEV in cmake/biga/deps.cmake: only for tests/ and examples/. Projects "
+      biga_log_fatal("${target} uses ${dep}, which is DEV in cmake/biga/deps.cmake: only for tests/, examples/ and benchmarks/. Projects "
         "that use this one build targets/ without it: remove DEV")
     endif()
   endif()

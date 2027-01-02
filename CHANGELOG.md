@@ -6,7 +6,8 @@ for its own minor and, from 0.10, the one before it.
 
 ## 0.20.0
 
-From moving POCO, DuckDB and Bitcoin Core to biga (`reviews/poco.md`, `reviews/duckdb.md`, `reviews/bitcoin.md`).
+From moving POCO, DuckDB, Bitcoin Core and Folly to biga (`reviews/poco.md`, `reviews/duckdb.md`,
+`reviews/bitcoin.md`, `reviews/folly.md`).
 
 Breaking:
 - A project's targets are in `targets/`, not `projects/`: it holds executables and libraries, not
@@ -20,11 +21,24 @@ Breaking:
 - `find_package(<project> COMPONENTS a b)` searches only for the dependencies of `a`, `b` and the
   libraries they use, not for all the project's. If a program names some libraries and links another
   one, add it to its `COMPONENTS`: CMake may now say that a target of a dependency is missing.
+- Two libraries in one directory stop configure, as every file would be in both. Before, they built but
+  didn't install. Give each its own directory.
+- `.S` and `.s` files in a target's directory are compiled if `project()` has `ASM` in its `LANGUAGES`.
+  If you add yours with `target_sources`, nothing changes. `EXCLUDE` those of other processors.
+- `CMAKE_CXX_EXTENSIONS` set before `biga_post_project()` counts for your targets. Before, biga
+  turned it off. Dependencies don't get it.
 
 Added:
 - `SOURCE_SUBDIR` in `biga_import_dependency`: a dependency whose `CMakeLists.txt` isn't at the root
   of its repository, such as expat, lz4 and zstd. `biga add` finds it and writes it.
-- `biga migrate-check` also says which definitions (`-D`) are only in the old build or in the new one.
+- Benchmarks: `biga new <name> --benchmark` makes `benchmarks/<name>.cpp`, and `biga_make_benchmarks` a
+  program of each file there, as `biga_make_examples` does. `biga list`, `biga link` and `biga run` know
+  them, and `biga run` warns about one in a debug build.
+- `biga migrate-check` also says which definitions (`-D`) are only in the old build or in the new one,
+  which C++ standard each one uses, and which options for the processor (`-mavx2`).
+- A warning about assembly files that aren't compiled, with what to do.
+- When an installed library needs a dependency that doesn't install itself, a warning says which one, why,
+  and the option that may turn it on. `biga link` tries that option first.
 - When `biga build verify_headers` fails, it says where to list a header of another system.
 - `biga migrate-check` looks inside the files of a unity build, which are now in the docs too.
 - The docs say how to make a plugin whose code a program can also have inside, and how to let who
@@ -46,6 +60,9 @@ Changed:
   reformat it all. It says so. Nor does it add its CI to a project that has its own workflows.
 - The warning about static libraries copied into several shared ones has a line for each, and cuts long
   lists: `--log-level=VERBOSE` has them whole.
+- Configuring a project with many targets and dependencies is faster: Folly, with 285 tests, went from
+  157 seconds to 8.
+- `verify_headers` doesn't compile headers whose name ends in `-inl.h` on their own.
 - `biga_add_legacy` with a directory outside the project says what to use instead.
 - `EXPORTS` in a `MODULE` library: the error says that it isn't needed.
 - `biga migrate-check` works with the old build of another clone of the project: files with the same name
@@ -60,7 +77,8 @@ Fixed:
   does, or it links yours.
 - "there's no such target" for `windows:x::x` in `DEPS` on another system.
 - `biga install` failed with "file INSTALL cannot find" when a dependency installs a program through a
-  CMake function or macro of its own, as expat does with `xmlwf`.
+  CMake function or macro of its own, as expat does with `xmlwf`. Also when a macro puts the library's
+  name together, as in libevent, and when a `foreach` has an empty item, as in gflags.
 - A dependency's installed programs and shared libraries find the shared libraries installed with them.
   Before, on Linux and macOS, a program of yours using a shared library that uses another one didn't
   start from the install, unless the dependency's CMake took care of it.

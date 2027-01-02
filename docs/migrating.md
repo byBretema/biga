@@ -83,8 +83,46 @@ code that watches files.
   old directory in the file's name: `tests/core/math/geo.cpp` becomes
   `tests/core_math_geo.cpp`.
 - A test with its own dependencies gets a directory: [Tests](targets.md#tests).
+- Benchmarks go in `benchmarks/`, one program per file: [Benchmarks](targets.md#benchmarks).
+- Two libraries can't be in one directory: every file there would be in both. Give each its own, or
+  make them one: [One library with many names](#one-library-with-many-names).
 - A second `CMakeLists.txt` inside a target's directory stops configure. Move it out, make
   it a test, or `EXCLUDE` its directory.
+
+### One library with many names
+
+Some projects build many small libraries from the same directories, and join them in a big one that
+people also use. Folly has more than two hundred: `Folly::folly`, and others such as `Folly::json`.
+With biga, it is simpler to have only the big one.
+
+To keep the old names for who uses them, write them in a `.cmake` file. Each one links the library:
+
+```cmake
+# cmake/ParserNames.cmake
+foreach(name IN ITEMS ast lexer json)
+  if(NOT TARGET Parser::${name})
+    add_library(Parser::${name} INTERFACE IMPORTED GLOBAL)
+    target_link_libraries(Parser::${name} INTERFACE parser::parser)
+  endif()
+endforeach()
+```
+
+Include it after the targets, for your own code and for a project that has yours inside. Install it
+next to the package, where `find_package(parser)` loads it too:
+
+```cmake
+add_subdirectory(targets)
+include(cmake/ParserNames.cmake)
+# ...
+install(FILES cmake/ParserNames.cmake DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/parser COMPONENT Development)
+biga_setup_export()
+```
+
+Who used one part now links the whole library. With a static one, the linker takes only the objects
+that the program needs.
+
+If people need to choose a part without the dependencies of the rest, make that part a library of its
+own, in its own directory.
 
 ### Comparing with the old build
 
@@ -108,16 +146,18 @@ It matches the files of both builds, even if they moved, and lists the rest:
 It ignores sources that the old build generated. In a [unity build](targets.md#unity-builds), it
 looks at the files inside each generated one.
 
-It also compares the definitions (`-D`) of the files in both builds, without those that biga adds:
+It also compares how the files in both builds are compiled: the definitions (`-D`), without those that
+biga adds, the C++ standard (`-std`) and the options for the processor (`-mavx2`, `-march=native`):
 
 ```
-Compiled with other definitions (-D), by directory:
+Every C++ source: -std=gnu++17 in the old build, -std=c++17 in the new one
+Compiled with other definitions (-D), standard or processor options, by directory:
   targets/core/ (24 sources)
-    only in the old build: CORE_THREADS, CORE_MAX=64 (in 2)
+    only in the old build: -msse4.2 (in 1), CORE_MAX=64 (in 2), CORE_THREADS
 ```
 
-A definition that is missing may turn something off without an error. The rest can be fine, so this
-alone doesn't make the command fail.
+A definition or an option that is missing may turn something off without an error. The rest can be
+fine, so this alone doesn't make the command fail.
 
 ## Includes and names
 
@@ -266,7 +306,7 @@ The best fix is in the code: ask for `__int128` by name (`std::same_as<T, __int1
 
 ```cmake
 set_target_properties(${BIGA_TARGET} PROPERTIES CXX_EXTENSIONS ON)   # after its biga_make_*
-set(CMAKE_CXX_EXTENSIONS ON)                                         # after biga_post_project()
+set(CMAKE_CXX_EXTENSIONS ON)                                         # in the root, before biga_post_project() or after it
 ```
 
 If the code is in a header, everything that includes it needs the same setting, so turn them
